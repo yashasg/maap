@@ -217,11 +217,22 @@ test.describe('Session data', () => {
     });
 
     expect(response.status).toBe(200);
-    expect(Object.keys(response.body).sort()).toEqual(['average', 'max', 'median', 'min', 'total']);
+    expect(Object.keys(response.body).sort()).toEqual([
+      'average',
+      'count',
+      'max',
+      'median',
+      'min',
+      'p95',
+      'total',
+    ]);
     expect(Number(response.body.min)).toBe(5);
     expect(Number(response.body.max)).toBe(7);
     expect(Number(response.body.average)).toBeCloseTo(6, 5);
     expect(Number(response.body.median)).toBeCloseTo(6, 5);
+    expect(Number(response.body.p95)).toBeGreaterThanOrEqual(5);
+    expect(Number(response.body.p95)).toBeLessThanOrEqual(7);
+    expect(Number(response.body.count)).toBeGreaterThan(0);
     expect(Number(response.body.total)).toBe(SEATS_TOTAL);
 
     expect(shared.status).toBe(200);

@@ -126,7 +126,17 @@ test.describe('MCP API-key authentication', () => {
     const { tools } = await rpc(apiKey, 'tools/list');
     expect(tools.map(tool => tool.name)).toContain('list_websites');
     expect(tools.map(tool => tool.name)).toContain('get_website_stats');
-    expect(tools.every(tool => tool.annotations?.readOnlyHint === true)).toBe(true);
+    const writeTools = new Set([
+      'create_board',
+      'update_board',
+      'delete_board',
+      'create_goal',
+      'create_funnel',
+    ]);
+    for (const tool of tools) {
+      expect(tool.annotations?.readOnlyHint).toBe(!writeTools.has(tool.name));
+      expect(tool.annotations?.destructiveHint).toBe(tool.name === 'delete_board');
+    }
     expect(tools.map(tool => tool.name)).toEqual(
       expect.arrayContaining(addedToolCalls(seed).map(([name]) => name)),
     );
