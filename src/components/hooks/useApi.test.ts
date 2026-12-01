@@ -35,3 +35,14 @@ test('sends the current auth token from callbacks created before it changed', as
     expect.objectContaining({ authorization: 'Bearer new-token' }),
   );
 });
+
+test('rejects empty non-OK responses with the HTTP status and no error code', async () => {
+  vi.mocked(httpGet).mockResolvedValueOnce({ ok: false, status: 500, data: undefined });
+  const { get } = renderHook(() => useApi()).result.current;
+
+  await expect(get('/auth/login')).rejects.toMatchObject({
+    message: '',
+    code: undefined,
+    status: 500,
+  });
+});

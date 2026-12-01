@@ -42,6 +42,9 @@ if [[ -n "${GHCR_TOKEN:-}" ]]; then
   unset GHCR_TOKEN
 fi
 
+# ponytail: reclaim unused SHA-tagged images before backup/pull so the 30 GB root disk cannot hit ENOSPC
+docker image prune -af >/dev/null || true
+
 if [[ -n "$(docker compose ps -q db 2>/dev/null || true)" ]] && docker compose exec -T db pg_isready -qh 127.0.0.1 -U umami -d umami 2>/dev/null; then
   BACKUP_DIR="${BACKUP_DIR:-/var/backups/maap}"
   if [[ -d $BACKUP_DIR ]]; then
@@ -62,5 +65,5 @@ if [[ -n $tunnel_token && $tunnel_token != "pending-cloudflare-tunnel-token" ]];
   docker compose up -d cloudflared
 fi
 
-docker image prune -f >/dev/null
+docker image prune -af >/dev/null
 printf 'Deployed %s\n' "$tag"

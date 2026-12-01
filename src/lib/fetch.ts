@@ -31,7 +31,7 @@ export async function request(
     },
     body,
   }).then(async res => {
-    const data = await res.json();
+    const data = await res.json().catch(() => undefined);
 
     return {
       ok: res.ok,
