@@ -70,7 +70,7 @@ export default function NotebooksScreen({ websiteId }: { websiteId: string }) {
     return (
       <LoadingPanel
         className={styles.screen}
-        minHeight="430px"
+        minHeight="27rem"
         data={detailQuery.data}
         isLoading={detailQuery.isLoading}
         error={detailQuery.error}

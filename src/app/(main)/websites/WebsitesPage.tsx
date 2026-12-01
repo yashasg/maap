@@ -306,7 +306,9 @@ export function WebsitesPage() {
               </>
             )}
           </section>
-          <WorkspacePoll />
+          <div className={styles.survey}>
+            <WorkspacePoll />
+          </div>
         </div>
 
         <WorkspaceFooter />
@@ -382,8 +384,8 @@ function FolderSection({
 
 function FolderHeading({ label, count }: { label: string; count: number }) {
   return (
-    <div>
-      <h2 style={{ display: 'inline', margin: 0, fontSize: '1rem' }}>{label}</h2>{' '}
+    <div className={styles.folderHeading}>
+      <h2>{label}</h2>
       <span className={styles.folderCount}>{count}</span>
     </div>
   );

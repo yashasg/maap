@@ -1,26 +1,115 @@
 .workspace {
   display: grid;
   grid-template-columns: minmax(220px, 280px) minmax(0, 1fr);
-  gap: 24px;
+  align-items: start;
+  gap: 1.5rem;
 }
 
 .workspaceExpanded {
   grid-template-columns: minmax(0, 1fr);
 }
 
+.screen > *,
+.workspace > *,
+.pageHeader > *,
+.boardHeader > *,
+.formActions > *,
+.sidebar > *,
+.boardList > * {
+  min-width: 0;
+}
+
+.titleBlock {
+  flex: 1 1 20rem;
+}
+
+.headerAction,
+.boardAction {
+  flex: 0 0 auto;
+}
+
+.sidebar {
+  position: sticky;
+  top: 5rem;
+  align-self: start;
+  max-height: calc(100dvh - 6rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0.25rem;
+}
+
+.sidebar button {
+  width: 100%;
+  max-width: 100%;
+}
+
+.sidebar button span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.boardList {
+  width: 100%;
+}
+
+.canvas {
+  width: 100%;
+  min-width: 0;
+}
+
+.fileField {
+  display: grid;
+  min-width: 0;
+  gap: 0.5rem;
+}
+
+.fileField input {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.formActions {
+  row-gap: 0.5rem;
+}
+
 .error {
   margin: 0;
-  color: #b91c1c;
+  color: var(--zen-status-error);
   font-size: 0.875rem;
   line-height: 1.5;
 }
 
-:global([data-theme="dark"]) .error {
-  color: #fca5a5;
-}
-
-@media (max-width: 700px) {
+@media (max-width: 860px) {
   .workspace {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sidebar {
+    position: static;
+    max-height: none;
+    overflow-y: visible;
+    overscroll-behavior: auto;
+  }
+}
+
+@media (max-width: 560px) {
+  .pageHeader,
+  .boardHeader {
+    align-items: stretch;
+  }
+
+  .titleBlock {
+    flex-basis: 100%;
+  }
+
+  .headerAction,
+  .boardAction {
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .formActions > * {
+    flex: 1 1 10rem;
   }
 }

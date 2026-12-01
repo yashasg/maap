@@ -1,6 +1,6 @@
 'use client';
 
-import { Column, Text } from '@umami/react-zen';
+import { Column, Heading, Text } from '@umami/react-zen';
 import { Empty } from '@/components/common/Empty';
 import Link from '@/components/common/Link';
 import { LoadingPanel } from '@/components/common/LoadingPanel';
@@ -46,7 +46,8 @@ export default function EventTypesScreen({ websiteId }: { websiteId: string }) {
         showBorder={false}
       />
 
-      <Panel title="Event Types" paddingX="0" paddingBottom="0">
+      <Panel paddingX="0" paddingBottom="0">
+        <Heading className={styles.panelTitle}>Event Types</Heading>
         <LoadingPanel
           data={eventTypes.data}
           isLoading={eventTypes.isLoading}
@@ -85,9 +86,11 @@ export default function EventTypesScreen({ websiteId }: { websiteId: string }) {
               </tbody>
             </table>
           </div>
-          <Text className={styles.note} color="muted" size="sm">
-            Signals without an SDK user identity are included in Events, but not Users.
-          </Text>
+          <div className={styles.noteRow}>
+            <Text className={styles.note} color="muted" size="sm">
+              Signals without an SDK user identity are included in Events, but not Users.
+            </Text>
+          </div>
         </LoadingPanel>
       </Panel>
     </Column>

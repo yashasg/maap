@@ -135,13 +135,13 @@ function Report({ report }: { report: AcquisitionReport }) {
   }
 
   return (
-    <Column gap="6">
+    <div className={styles.report}>
       <section className={styles.identity} aria-labelledby="acquisition-method">
         <div>
-          <span className={styles.status}>First-seen app users</span>
           <Heading id="acquisition-method" size="sm">
             What Maap counts as a new user
           </Heading>
+          <span className={styles.status}>First-seen app users</span>
           <Text color="muted">
             The first stored signal for each SDK <code>clientUser</code>, including history before
             the selected range. Unidentified signals are excluded rather than counted as sessions.
@@ -164,29 +164,31 @@ function Report({ report }: { report: AcquisitionReport }) {
         </dl>
       </section>
 
-      {(
-        [
-          ['hourly', 'Hourly', 'last 24h'],
-          ['daily', 'Daily', 'selected range'],
-          ['weekly', 'Weekly', 'past 3 months'],
-          ['monthly', 'Monthly', 'past year'],
-        ] as const
-      ).map(([key, label, window]) => (
-        <CardGrid key={key}>
-          <SeriesCard
-            title={`${label} New Users`}
-            subtitle={window}
-            points={report.series[key]}
-            values={['newUsers']}
-          />
-          <SeriesCard
-            title={`${label} Active vs New Users`}
-            subtitle={window}
-            points={report.series[key]}
-            values={['activeUsers', 'newUsers']}
-          />
-        </CardGrid>
-      ))}
+      <div className={styles.timeSeries}>
+        {(
+          [
+            ['hourly', 'Hourly', 'last 24h'],
+            ['daily', 'Daily', 'selected range'],
+            ['weekly', 'Weekly', 'past 3 months'],
+            ['monthly', 'Monthly', 'past year'],
+          ] as const
+        ).map(([key, label, window]) => (
+          <CardGrid key={key}>
+            <SeriesCard
+              title={`${label} New Users`}
+              subtitle={window}
+              points={report.series[key]}
+              values={['newUsers']}
+            />
+            <SeriesCard
+              title={`${label} Active vs New Users`}
+              subtitle={window}
+              points={report.series[key]}
+              values={['activeUsers', 'newUsers']}
+            />
+          </CardGrid>
+        ))}
+      </div>
 
       <ReportSection title="Acquisition Time Patterns">
         <CardGrid>
@@ -240,7 +242,7 @@ function Report({ report }: { report: AcquisitionReport }) {
           <DonutCard title="New Users by Preferred Language" points={report.breakdowns.language} />
         </CardGrid>
       </ReportSection>
-    </Column>
+    </div>
   );
 }
 
@@ -248,7 +250,7 @@ function ReportSection({ title, children }: { title: string; children: React.Rea
   const id = title.replaceAll(' ', '-').replace('&', 'and').toLowerCase();
 
   return (
-    <section aria-labelledby={id}>
+    <section className={styles.reportSection} aria-labelledby={id}>
       <Heading id={id} size="sm" className={styles.sectionTitle}>
         {title}
       </Heading>

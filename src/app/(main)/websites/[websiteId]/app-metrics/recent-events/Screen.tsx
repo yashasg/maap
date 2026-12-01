@@ -61,7 +61,7 @@ export default function RecentEventsScreen({ websiteId }: { websiteId: string })
         <Column
           alignItems="center"
           justifyContent="center"
-          gap="3"
+          gap="4"
           minHeight="300px"
           border
           borderRadius="md"
@@ -71,7 +71,9 @@ export default function RecentEventsScreen({ websiteId }: { websiteId: string })
             <AlertTriangle />
           </Icon>
           <Heading size="base">Events could not be loaded</Heading>
-          <Text color="muted">Check your connection and try loading this range again.</Text>
+          <Text color="muted" align="center" style={{ maxWidth: '65ch' }}>
+            Check your connection and try loading this range again.
+          </Text>
           <Button onPress={() => query.refetch()}>Try again</Button>
         </Column>
       ) : (
@@ -108,7 +110,12 @@ function RecentEventsTable(props: DataTableProps) {
 
   return (
     <DataTable {...props}>
-      <DataColumn id="event" label={t(labels.event)} width="2fr">
+      <DataColumn
+        id="event"
+        label={t(labels.event)}
+        width="minmax(220px, 2fr)"
+        style={{ minWidth: 0 }}
+      >
         {(row: WebsiteEvent) => {
           const name = row.eventName || row.urlPath || t(labels.unknown);
 
@@ -119,14 +126,19 @@ function RecentEventsTable(props: DataTableProps) {
                 label={row.eventName ? t(labels.triggeredEvent) : t(labels.viewedPage)}
                 labelProps={{ wrap: 'nowrap' }}
               />
-              <Text weight="bold" title={name} truncate style={{ maxWidth: 360 }}>
+              <Text weight="bold" title={name} truncate style={{ minWidth: 0 }}>
                 {name}
               </Text>
             </Row>
           );
         }}
       </DataColumn>
-      <DataColumn id="location" label={t(labels.location)}>
+      <DataColumn
+        id="location"
+        label={t(labels.location)}
+        width="minmax(160px, 1fr)"
+        style={{ minWidth: 0 }}
+      >
         {(row: WebsiteEvent) => (
           <TypeIcon type="country" value={row.country}>
             {row.city ? `${row.city}, ` : ''}
@@ -134,22 +146,37 @@ function RecentEventsTable(props: DataTableProps) {
           </TypeIcon>
         )}
       </DataColumn>
-      <DataColumn id="environment" label="Environment" width="220px">
+      <DataColumn
+        id="environment"
+        label="Environment"
+        width="minmax(180px, 1fr)"
+        style={{ minWidth: 0 }}
+      >
         {(row: WebsiteEvent) => (
-          <Column gap="1">
+          <Column gap="1" minWidth="0">
             <TypeIcon type="os" value={row.os}>
               {formatValue(row.os, 'os')}
             </TypeIcon>
-            <Text color="muted" size="sm">
+            <Text
+              color="muted"
+              size="sm"
+              title={`${formatValue(row.device, 'device')} · ${formatValue(row.browser, 'browser')}`}
+              truncate
+            >
               {formatValue(row.device, 'device')} · {formatValue(row.browser, 'browser')}
             </Text>
           </Column>
         )}
       </DataColumn>
-      <DataColumn id="created" width="150px" label={t(labels.created)}>
+      <DataColumn
+        id="created"
+        width="150px"
+        label={t(labels.created)}
+        style={{ minWidth: 0, fontVariantNumeric: 'tabular-nums' }}
+      >
         {(row: WebsiteEvent) => <DateDistance date={new Date(row.createdAt)} />}
       </DataColumn>
-      <DataColumn id="inspect" label="" width="110px">
+      <DataColumn id="inspect" label="" align="end" width="110px" style={{ minWidth: 0 }}>
         {(row: WebsiteEvent) => <InspectEventButton event={row} />}
       </DataColumn>
     </DataTable>
@@ -184,13 +211,17 @@ function EventDetails({ event, title }: { event: WebsiteEvent; title: string }) 
     : event.urlPath;
 
   return (
-    <Column gap="5" minWidth="300px" maxWidth="520px">
-      <Column gap="1">
-        <Text color="muted" size="sm">
-          {event.eventName ? 'App event' : 'Page view'}
-        </Text>
-        <Heading size="lg">{title}</Heading>
-        <DateDistance date={new Date(event.createdAt)} />
+    <Column gap="5" minWidth="0" style={{ width: 'min(90vw, 32rem)', maxWidth: '100%' }}>
+      <Column gap="2" minWidth="0">
+        <Heading size="lg" style={{ overflowWrap: 'anywhere' }}>
+          {title}
+        </Heading>
+        <Row alignItems="center" gap="2" wrap="wrap">
+          <Text color="muted" size="sm">
+            {event.eventName ? 'App event' : 'Page view'}
+          </Text>
+          <DateDistance date={new Date(event.createdAt)} />
+        </Row>
       </Column>
 
       <Grid columns={{ base: '1fr', sm: '1fr 1fr' }} gap="4">
@@ -217,9 +248,9 @@ function EventDetails({ event, title }: { event: WebsiteEvent; title: string }) 
 
 function Detail({ label, value }: { label: string; value?: string }) {
   return (
-    <Column gap="1">
+    <Column gap="1" minWidth="0">
       <Label>{label}</Label>
-      <Text>{value || 'Unknown'}</Text>
+      <Text style={{ overflowWrap: 'anywhere' }}>{value || 'Unknown'}</Text>
     </Column>
   );
 }

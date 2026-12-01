@@ -8,17 +8,17 @@ import { useApi } from '@/components/hooks/useApi';
 import { useDateParameters } from '@/components/hooks/useDateParameters';
 import { useNavigation } from '@/components/hooks/useNavigation';
 import { CHART_COLORS } from '@/lib/constants';
+import styles from '../Lifecycle.module.css';
 import {
   CardGrid,
+  type CountPoint,
   CountSeriesCard,
   ErrorState,
   LoadingState,
   ReportSection,
-  StateCard,
   type SeriesProps,
-  type CountPoint,
+  StateCard,
 } from '../LifecycleCards';
-import styles from '../Lifecycle.module.css';
 
 export type RetentionPoint = CountPoint;
 
@@ -172,7 +172,7 @@ export default function RetentionScreen({ websiteId }: { websiteId: string }) {
   });
 
   return (
-    <Column className={styles.returning} gap="5" minWidth="0">
+    <Column className={styles.returning} gap="6" minWidth="0">
       <PageHeader
         title="Retention"
         description="See when identified users return to your app and how their return activity is distributed."
@@ -214,25 +214,25 @@ function Report({ report }: { report: RetentionReport }) {
   }
 
   return (
-    <Column gap="6">
+    <Column gap="8" minWidth="0">
       <section className={styles.definition} aria-labelledby="retention-criteria">
-        <div>
-          <span className={styles.status}>
-            {report.criteria.verified ? 'Criteria verified' : 'Parity criteria unverified'}
-          </span>
+        <Column gap="2" minWidth="0" style={{ maxWidth: '65ch' }}>
           <Heading id="retention-criteria" size="sm">
             What Maap counts as a returning user
           </Heading>
-          <Text color="muted">
+          <span className={styles.status}>
+            {report.criteria.verified ? 'Criteria verified' : 'Parity criteria unverified'}
+          </span>
+          <Text color="muted" style={{ maxWidth: '65ch' }}>
             {report.criteria.rule} Counts use distinct SDK <code>clientUser</code> identities; Maap
             does not reuse session-cohort percentages as returning-user counts.
           </Text>
           {!report.availability.userLocalTime && (
-            <Text color="muted" size="sm">
+            <Text color="muted" size="sm" style={{ maxWidth: '65ch' }}>
               Time patterns use the dashboard timezone. {report.availability.reason}
             </Text>
           )}
-        </div>
+        </Column>
         <dl className={styles.summary}>
           <div>
             <dt>Returning users (daily rule)</dt>

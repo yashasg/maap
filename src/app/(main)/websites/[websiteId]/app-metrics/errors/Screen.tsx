@@ -107,14 +107,14 @@ export default function ErrorsScreen({ websiteId }: { websiteId: string }) {
         </Row>
       </PageHeader>
 
-      <Text color="muted">
+      <Text color="muted" style={{ maxWidth: '65ch' }}>
         Overall includes every <strong>{ERROR_EVENT}</strong> signal with a stored error ID,
         including uncategorized errors. Category reports use the SDK values{' '}
         <strong>thrown-exception</strong>, <strong>user-input</strong>, and{' '}
         <strong>app-state</strong>. Browser JavaScript issue reports are not included.
       </Text>
 
-      <Column gap="4">
+      <Column gap="6">
         {reports.map(({ definition, query }) => (
           <ErrorReportPair key={definition.key} label={definition.label} query={query} />
         ))}
@@ -163,39 +163,41 @@ function ErrorReportPair({
   const emptyMessage = `No ${label.toLowerCase()} with a stored error ID were reported in this range.`;
 
   return (
-    <Grid columns={{ base: '1fr', lg: 'minmax(0, 1fr) minmax(0, 1fr)' }} gap="4">
-      <ReportPanel
-        title={`Most Frequent ${label}`}
-        total={report.total}
-        query={query}
-        emptyMessage={emptyMessage}
-      >
-        <ListTable
-          data={report.frequency}
-          title="Error ID"
-          metric="Occurrences"
-          animate={false}
-          virtualize={report.frequency.length > 10}
-          itemCount={10}
-        />
-      </ReportPanel>
+    <section aria-label={`${label} reports`}>
+      <Grid columns={{ base: '1fr', lg: 'minmax(0, 1fr) minmax(0, 1.15fr)' }} gap="3">
+        <ReportPanel
+          title={`Most Frequent ${label}`}
+          total={report.total}
+          query={query}
+          emptyMessage={emptyMessage}
+        >
+          <ListTable
+            data={report.frequency}
+            title="Error ID"
+            metric="Occurrences"
+            animate={false}
+            virtualize={report.frequency.length > 10}
+            itemCount={10}
+          />
+        </ReportPanel>
 
-      <ReportPanel
-        title={`History of ${label}`}
-        total={report.total}
-        query={query}
-        emptyMessage={emptyMessage}
-      >
-        <BarChart
-          chartData={chartData}
-          minDate={startDate}
-          maxDate={endDate}
-          unit={unit}
-          renderXLabel={renderXLabel}
-          height="280px"
-        />
-      </ReportPanel>
-    </Grid>
+        <ReportPanel
+          title={`History of ${label}`}
+          total={report.total}
+          query={query}
+          emptyMessage={emptyMessage}
+        >
+          <BarChart
+            chartData={chartData}
+            minDate={startDate}
+            maxDate={endDate}
+            unit={unit}
+            renderXLabel={renderXLabel}
+            height="280px"
+          />
+        </ReportPanel>
+      </Grid>
+    </section>
   );
 }
 
@@ -224,7 +226,11 @@ function ReportPanel({
       <Row alignItems="center" justifyContent="space-between" gap="3" padding="4" border="bottom">
         <Text weight="bold">{title}</Text>
         {!query.isLoading && !query.error && (
-          <Text color="muted" size="sm">
+          <Text
+            color="muted"
+            size="sm"
+            style={{ fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}
+          >
             {total.toLocaleString()} {total === 1 ? 'occurrence' : 'occurrences'}
           </Text>
         )}

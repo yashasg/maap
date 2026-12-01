@@ -5,17 +5,17 @@ import { useMemo } from 'react';
 import { PageHeader } from '@/components/common/PageHeader';
 import { useAnalyticsQuery } from '@/components/hooks/queries/useAnalyticsQuery';
 import { CHART_COLORS } from '@/lib/constants';
+import styles from '../Lifecycle.module.css';
 import {
   CardGrid,
+  type CountPoint,
   CountSeriesCard,
   ErrorState,
   LoadingState,
   ReportSection,
-  StateCard,
   type SeriesProps,
-  type CountPoint,
+  StateCard,
 } from '../LifecycleCards';
-import styles from '../Lifecycle.module.css';
 
 export type ActivationPoint = CountPoint;
 
@@ -138,34 +138,36 @@ function Report({ report }: { report: ActivationReport }) {
 
   return (
     <Column gap="6">
-      <section className={styles.definition} aria-labelledby="activation-definition">
-        <div>
-          <span className={styles.status}>Documented condition</span>
-          <Heading id="activation-definition" size="sm">
-            What Maap counts as an activated user
-          </Heading>
-          <Text color="muted">
-            {report.definition.rule} Repeated qualifying signals still count the SDK user once.
-          </Text>
-          <Text color="muted" size="sm">
-            {report.definition.calculation}
-          </Text>
-        </div>
-        <dl className={styles.summary}>
+      <Column gap="3" minWidth="0">
+        <section className={styles.definition} aria-labelledby="activation-definition">
           <div>
-            <dt>Activated users</dt>
-            <dd>{number.format(scope.activatedUsers)}</dd>
+            <Heading id="activation-definition" size="sm">
+              What Maap counts as an activated user
+            </Heading>
+            <span className={styles.status}>Documented condition</span>
+            <Text color="muted">
+              {report.definition.rule} Repeated qualifying signals still count the SDK user once.
+            </Text>
+            <Text color="muted" size="sm">
+              {report.definition.calculation}
+            </Text>
           </div>
-          <div>
-            <dt>Activation data coverage</dt>
-            <dd>{coverage}%</dd>
-          </div>
-        </dl>
-      </section>
+          <dl className={styles.summary}>
+            <div>
+              <dt>Activated users</dt>
+              <dd>{number.format(scope.activatedUsers)}</dd>
+            </div>
+            <div>
+              <dt>Activation data coverage</dt>
+              <dd>{coverage}%</dd>
+            </div>
+          </dl>
+        </section>
 
-      {(configuration.status === 'partial' || configuration.missingKeys.length > 0) && (
-        <CoverageNotice report={report} />
-      )}
+        {(configuration.status === 'partial' || configuration.missingKeys.length > 0) && (
+          <CoverageNotice report={report} />
+        )}
+      </Column>
 
       <CardGrid>
         <SeriesCard title="Hourly Activated Users (in last 24h)" points={report.series.hourly} />
@@ -238,12 +240,16 @@ function Report({ report }: { report: ActivationReport }) {
 
 function ConfigurationState({ report }: { report: ActivationReport }) {
   return (
-    <section className={styles.configuration} aria-labelledby="activation-configuration">
-      <div>
-        <span className={styles.status}>Configuration required</span>
+    <section
+      className={styles.configuration}
+      aria-labelledby="activation-configuration"
+      style={{ minWidth: 0 }}
+    >
+      <div style={{ minWidth: 0, maxWidth: '65ch' }}>
         <Heading id="activation-configuration" size="base">
           Retain the SDK activation fields
         </Heading>
+        <span className={styles.status}>Configuration required</span>
         <Text color="muted">
           Maap received identified signals, but the two fields needed to apply the documented
           five-minute, first-five-sessions condition are not stored. Add the fields below to the
@@ -251,7 +257,11 @@ function ConfigurationState({ report }: { report: ActivationReport }) {
           replaces Maap&apos;s defaults, so keep every SDK field used by your other reports.
         </Text>
       </div>
-      <code className={styles.allowlist} data-test="activation-allowlist">
+      <code
+        className={styles.allowlist}
+        data-test="activation-allowlist"
+        style={{ minWidth: 0, maxWidth: '100%' }}
+      >
         {report.configuration.requiredAllowlist.join(',')}
       </code>
       <Text color="muted" size="sm">
@@ -332,7 +342,7 @@ function BreakdownCard({
                   className={styles.swatch}
                   style={{ backgroundColor: CHART_COLORS[index % CHART_COLORS.length] }}
                 />
-                <span>{point.label}</span>
+                <span title={point.label}>{point.label}</span>
                 <strong>{number.format(point.count)}</strong>
               </li>
             ))}

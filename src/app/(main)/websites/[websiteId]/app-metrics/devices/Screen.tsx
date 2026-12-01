@@ -93,8 +93,11 @@ function DeviceMetricCard({
   );
 
   return (
-    <Panel title={metric.title} minHeight="390px">
-      <Text color="muted">{metric.description}</Text>
+    <Panel minHeight="390px" minWidth="0">
+      <Column gap="1" minWidth="0">
+        <Heading>{metric.title}</Heading>
+        <Text color="muted">{metric.description}</Text>
+      </Column>
       <LoadingPanel
         data={rows}
         error={query.error}
@@ -102,16 +105,22 @@ function DeviceMetricCard({
         isFetching={query.isFetching}
         renderEmpty={() => <NotReported />}
         minHeight="290px"
+        minWidth="0"
         loadingContent={<DeviceMetricSkeleton visualization={metric.visualization} />}
       >
         {metric.visualization === 'donut' ? (
           <Grid
-            columns={{ base: '1fr', md: 'minmax(220px, 1fr) minmax(220px, 1fr)' }}
+            columns={{ base: '1fr', md: 'minmax(0, 0.85fr) minmax(0, 1.15fr)' }}
             gap="5"
             alignItems="center"
+            minWidth="0"
           >
-            <PieChart type="doughnut" chartData={chartData} height="230px" />
-            <ListTable title="Reported value" metric="Signals" itemCount={8} data={rows} />
+            <Column minWidth="0">
+              <PieChart type="doughnut" chartData={chartData} height="230px" />
+            </Column>
+            <Column minWidth="0">
+              <ListTable title="Reported value" metric="Signals" itemCount={8} data={rows} />
+            </Column>
           </Grid>
         ) : (
           <ListTable title="Reported value" metric="Signals" itemCount={10} data={rows} />
@@ -123,7 +132,7 @@ function DeviceMetricCard({
 
 function NotReported() {
   return (
-    <Column alignItems="center" justifyContent="center" minHeight="260px" gap="2">
+    <Column alignItems="center" justifyContent="center" minHeight="220px" gap="2">
       <Heading size="lg">Not reported in this range</Heading>
       <Text color="muted" align="center">
         No eligible signals were recorded for this dimension.

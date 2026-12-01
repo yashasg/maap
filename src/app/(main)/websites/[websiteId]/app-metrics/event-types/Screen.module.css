@@ -1,3 +1,7 @@
+.panelTitle {
+  padding-inline: 1.5rem;
+}
+
 .tableScroll {
   min-width: 0;
   overflow-x: auto;
@@ -5,18 +9,24 @@
 
 .table {
   width: 100%;
-  min-width: 34rem;
+  min-width: 30rem;
   border-collapse: collapse;
+  table-layout: fixed;
   font-variant-numeric: tabular-nums;
 }
 
 .table th,
 .table td {
-  padding: 0.875rem 1.5rem;
+  padding: 0.75rem 1.5rem;
   text-align: left;
 }
 
+.table thead {
+  background: var(--zen-surface-sunken);
+}
+
 .table th {
+  border-bottom: 1px solid var(--zen-border);
   color: var(--zen-fg-muted);
   font-size: 0.8125rem;
   font-weight: 600;
@@ -24,11 +34,12 @@
 
 .table th:nth-child(n + 2),
 .number {
-  width: 8rem;
+  width: 7rem;
   text-align: right;
+  white-space: nowrap;
 }
 
-.table tbody tr {
+.table tbody tr + tr {
   border-top: 1px solid var(--zen-border);
 }
 
@@ -37,8 +48,11 @@
 }
 
 .eventLink {
+  display: inline-block;
+  max-width: 100%;
   color: var(--zen-fg);
   font-weight: 600;
+  overflow-wrap: anywhere;
   text-decoration: none;
 }
 
@@ -48,13 +62,41 @@
 }
 
 .eventLink:focus-visible {
-  border-radius: 0.2rem;
-  outline: 2px solid var(--zen-fg);
+  border-radius: 0.25rem;
+  outline: 2px solid var(--zen-focus-ring, var(--zen-primary));
   outline-offset: 2px;
+}
+
+.noteRow {
+  padding: 0.75rem 1.5rem 1.25rem;
+  border-top: 1px solid var(--zen-border);
 }
 
 .note {
   display: block;
-  padding: 0.75rem 1.5rem 1.25rem;
-  border-top: 1px solid var(--zen-border);
+  max-width: 65ch;
+}
+
+@media (max-width: 40rem) {
+  .panelTitle {
+    padding-inline: 1rem;
+  }
+
+  .table {
+    min-width: 24rem;
+  }
+
+  .table th,
+  .table td {
+    padding: 0.75rem 1rem;
+  }
+
+  .table th:nth-child(n + 2),
+  .number {
+    width: 5.5rem;
+  }
+
+  .noteRow {
+    padding: 0.75rem 1rem 1rem;
+  }
 }

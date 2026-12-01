@@ -57,16 +57,16 @@ export const LOCALIZATION_METRICS: LocalizationMetric[] = [
 
 export default function LocalizationScreen({ websiteId }: LocalizationScreenProps) {
   return (
-    <Column gap="6">
+    <Column gap="6" minWidth="0">
       <Column gap="2">
         <Heading size="3xl">Localization</Heading>
-        <Text color="muted" style={{ maxWidth: '720px' }}>
+        <Text color="muted" style={{ maxWidth: '65ch' }}>
           Compare the language, region, and layout settings reported by your app. Each card uses its
           own SDK field so these settings remain independent.
         </Text>
       </Column>
 
-      <Grid columns={{ base: '1fr', xl: 'repeat(2, minmax(0, 1fr))' }} gap="3">
+      <Grid columns={{ base: '1fr', xl: 'repeat(2, minmax(0, 1fr))' }} gap="4" minWidth="0">
         {LOCALIZATION_METRICS.map(metric => (
           <LocalizationCard key={metric.propertyName} websiteId={websiteId} metric={metric} />
         ))}
@@ -110,8 +110,11 @@ function LocalizationCard({
   );
 
   return (
-    <Panel title={metric.title} minHeight="390px">
-      <Text color="muted">{metric.description}</Text>
+    <Panel minHeight="390px" minWidth="0">
+      <Column gap="1" minWidth="0">
+        <Heading>{metric.title}</Heading>
+        <Text color="muted">{metric.description}</Text>
+      </Column>
       <LoadingPanel
         data={rows}
         error={query.error}
@@ -119,14 +122,20 @@ function LocalizationCard({
         isFetching={query.isFetching}
         renderEmpty={() => <NotReported propertyName={metric.propertyName} />}
         minHeight="290px"
+        minWidth="0"
       >
         <Grid
-          columns={{ base: '1fr', md: 'minmax(220px, 1fr) minmax(220px, 1fr)' }}
-          gap="5"
+          columns={{ base: '1fr', sm: 'minmax(0, 0.85fr) minmax(0, 1.15fr)' }}
+          gap="4"
           alignItems="center"
+          minWidth="0"
         >
-          <PieChart type="doughnut" chartData={chartData} height="230px" />
-          <ListTable title="Reported value" metric="Signals" itemCount={8} data={tableRows} />
+          <Column minWidth="0">
+            <PieChart type="doughnut" chartData={chartData} height="230px" />
+          </Column>
+          <Column minWidth="0">
+            <ListTable title="Reported value" metric="Signals" itemCount={8} data={tableRows} />
+          </Column>
           {mayHaveMoreValues && (
             <Text color="muted" style={{ gridColumn: '1 / -1' }}>
               Showing the 100 most frequently reported values.

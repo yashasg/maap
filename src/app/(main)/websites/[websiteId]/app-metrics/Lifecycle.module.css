@@ -2,22 +2,22 @@
   display: inline-flex;
   align-items: center;
   width: fit-content;
-  min-height: 2rem;
-  padding: 0.35rem 0.65rem;
+  min-height: 2.25rem;
+  padding: 0.375rem 0.75rem;
   border: 1px solid var(--zen-border);
-  border-radius: 0.4rem;
+  border-radius: 0.375rem;
   color: var(--zen-fg);
-  font-size: 0.8rem;
+  font-size: 0.8125rem;
   font-weight: 600;
   text-decoration: none;
 }
 
 .docsLink:hover {
-  background: var(--zen-surface-sunken);
+  background: var(--zen-surface);
 }
 
 .docsLink:focus-visible {
-  outline: 2px solid var(--zen-primary);
+  outline: 2px solid var(--zen-focus-ring, var(--zen-primary));
   outline-offset: 2px;
 }
 
@@ -25,15 +25,19 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 1.5rem;
-  align-items: center;
+  align-items: start;
   padding: 1.25rem;
   border: 1px solid var(--zen-border);
-  border-radius: 0.625rem;
-  background: var(--zen-surface-sunken);
+  border-radius: 0.5rem;
+  background: var(--zen-surface);
+}
+
+.definition > div {
+  max-width: 65ch;
 }
 
 .definition p + p {
-  margin-top: 0.45rem;
+  margin-top: 0.5rem;
 }
 
 .returning .definition code {
@@ -41,25 +45,24 @@
 }
 
 .returning {
-  --summary-min: 7rem;
+  --summary-min: 7.5rem;
 }
 
 .status {
   display: inline-flex;
-  margin-bottom: 0.5rem;
-  padding: 0.2rem 0.5rem;
-  border: 1px solid var(--zen-border-strong);
+  margin-top: 0.5rem;
+  padding: 0.1875rem 0.5rem;
+  border: 1px solid var(--zen-border);
   border-radius: 999px;
   color: var(--zen-fg-muted);
   font-size: 0.75rem;
   font-weight: 600;
-  letter-spacing: 0.02em;
 }
 
 .summary {
   display: grid;
   grid-template-columns: repeat(2, minmax(var(--summary-min, 8rem), auto));
-  gap: 0.75rem;
+  gap: 1rem;
   margin: 0;
 }
 
@@ -74,51 +77,52 @@
 }
 
 .summary dd {
-  margin: 0.15rem 0 0;
-  font-size: 1.25rem;
+  margin: 0.25rem 0 0;
+  font-size: 1.375rem;
   font-variant-numeric: tabular-nums;
   font-weight: 650;
+  line-height: 1.15;
 }
 
 .configuration,
 .notice {
   display: grid;
-  gap: 0.8rem;
+  gap: 0.75rem;
   padding: 1.25rem;
   border: 1px solid var(--zen-border);
-  border-radius: 0.625rem;
-  background: var(--zen-surface-sunken);
+  border-radius: 0.5rem;
+  background: var(--zen-surface);
 }
 
 .configuration {
-  min-height: 20rem;
+  min-height: 18rem;
   align-content: center;
 }
 
 .configuration code,
 .notice code {
   overflow-wrap: anywhere;
-  font-size: 0.78rem;
+  font-size: 0.8125rem;
 }
 
 .allowlist {
   display: block;
-  padding: 0.8rem;
+  padding: 0.75rem 1rem;
   border: 1px solid var(--zen-border);
-  border-radius: 0.4rem;
-  background: var(--zen-surface);
+  border-radius: 0.375rem;
+  background: var(--zen-surface-sunken);
   user-select: all;
 }
 
 .sectionTitle {
-  margin-bottom: 0.75rem;
+  margin: 0.5rem 0 0.75rem;
 }
 
 .grid,
 .loading {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.75rem;
+  gap: 1rem;
 }
 
 .card,
@@ -126,14 +130,15 @@
   min-width: 0;
   min-height: 16rem;
   border: 1px solid var(--zen-border);
-  border-radius: 0.625rem;
+  border-radius: 0.5rem;
   background: var(--zen-surface);
 }
 
 .card {
   display: flex;
   flex-direction: column;
-  padding: 1rem;
+  gap: 0.75rem;
+  padding: 1.25rem;
 }
 
 .cardHeader {
@@ -144,18 +149,20 @@
 }
 
 .cardValue {
+  flex: none;
   color: var(--zen-fg-muted);
   font-size: 0.875rem;
   font-variant-numeric: tabular-nums;
+  font-weight: 600;
 }
 
 .bars {
   display: flex;
-  gap: clamp(0.2rem, 1vw, 0.65rem);
+  gap: clamp(0.25rem, 1vw, 0.625rem);
   align-items: end;
   height: 10.5rem;
   margin-top: auto;
-  padding-top: 1.5rem;
+  padding-top: 1.25rem;
   border-bottom: 1px solid var(--zen-border);
 }
 
@@ -173,22 +180,23 @@
 }
 
 .returning .barColumn {
-  flex: 1 0 1.25rem;
+  flex: 1 0 1.5rem;
 }
 
 .bar {
   width: min(100%, 1.5rem);
   min-height: 0.25rem;
   margin: 0 auto;
-  border-radius: 0.2rem 0.2rem 0 0;
+  border-radius: 0.25rem 0.25rem 0 0;
   background: var(--zen-primary);
 }
 
 .barColumn span {
   overflow: hidden;
-  padding-top: 0.4rem;
+  padding-top: 0.375rem;
   color: var(--zen-fg-muted);
-  font-size: 0.65rem;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
   text-align: center;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -200,12 +208,12 @@
   gap: 1.5rem;
   align-items: center;
   flex: 1;
-  padding-top: 1rem;
+  padding-top: 0.5rem;
 }
 
 .donut {
   display: grid;
-  width: min(11rem, 100%);
+  width: min(10.5rem, 100%);
   aspect-ratio: 1;
   place-items: center;
   margin: auto;
@@ -224,14 +232,14 @@
 .donut span {
   z-index: 1;
   grid-area: 1 / 1;
-  font-size: 1.2rem;
+  font-size: 1.25rem;
   font-variant-numeric: tabular-nums;
   font-weight: 650;
 }
 
 .legend {
   display: grid;
-  gap: 0.55rem;
+  gap: 0.5rem;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -243,7 +251,7 @@
   gap: 0.5rem;
   align-items: center;
   color: var(--zen-fg-muted);
-  font-size: 0.8rem;
+  font-size: 0.8125rem;
 }
 
 .legend li span:nth-child(2) {
@@ -258,9 +266,9 @@
 }
 
 .swatch {
-  width: 0.6rem;
-  height: 0.6rem;
-  border-radius: 0.15rem;
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 0.1875rem;
 }
 
 .cardEmpty {
