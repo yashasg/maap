@@ -70,7 +70,10 @@ export const funnelQuerySchema = analyticsSchema({
   ...funnelParametersSchema.shape,
   steps: jsonQuery(funnelParametersSchema.shape.steps),
 });
-export const goalQuerySchema = analyticsSchema(goalParametersSchema.shape);
+export const goalQuerySchema = analyticsSchema({
+  ...goalParametersSchema.shape,
+  filters: jsonQuery(goalParametersSchema.shape.filters).optional(),
+});
 export const savedStatsQuerySchema = analyticsSchema({});
 export const definitionListSchema = z.object({ ...pagingParams, search: z.string().optional() });
 export const funnelDefinitionSchema = z.object({

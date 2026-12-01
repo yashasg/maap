@@ -42,8 +42,10 @@ async function relationalQuery(
       coalesce(sum(cast(event_data.number_value as decimal)), 0) as "total",
       coalesce(avg(cast(event_data.number_value as decimal)), 0) as "average",
       coalesce(percentile_cont(0.5) within group (order by event_data.number_value), 0) as "median",
+      coalesce(percentile_cont(0.95) within group (order by event_data.number_value), 0) as "p95",
       coalesce(max(event_data.number_value), 0) as "max",
-      coalesce(min(event_data.number_value), 0) as "min"
+      coalesce(min(event_data.number_value), 0) as "min",
+      count(event_data.number_value)::int as "count"
     from event_data
     join website_event on website_event.event_id = event_data.website_event_id
       and website_event.website_id = {{websiteId::uuid}}
@@ -86,8 +88,10 @@ async function clickhouseQuery(
       if(count() = 0, 0, sum(event_data.number_value)) as total,
       if(count() = 0, 0, avg(event_data.number_value)) as average,
       if(count() = 0, 0, median(event_data.number_value)) as median,
+      if(count() = 0, 0, quantile(0.95)(event_data.number_value)) as p95,
       if(count() = 0, 0, max(event_data.number_value)) as max,
-      if(count() = 0, 0, min(event_data.number_value)) as min
+      if(count() = 0, 0, min(event_data.number_value)) as min,
+      count() as count
     from event_data
     any left join (
           select *

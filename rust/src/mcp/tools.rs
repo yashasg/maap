@@ -99,6 +99,28 @@ fn schema(
     properties: Map<String, Value>,
     required: &[&str],
 ) -> Value {
+    schema_with_annotations(
+        name,
+        title,
+        description,
+        properties,
+        required,
+        true,
+        false,
+        name != "get_realtime",
+    )
+}
+
+fn schema_with_annotations(
+    name: &str,
+    title: &str,
+    description: &str,
+    properties: Map<String, Value>,
+    required: &[&str],
+    read_only: bool,
+    destructive: bool,
+    idempotent: bool,
+) -> Value {
     json!({
         "name": name,
         "title": title,
@@ -110,9 +132,9 @@ fn schema(
             "additionalProperties": false
         },
         "annotations": {
-            "readOnlyHint": true,
-            "destructiveHint": false,
-            "idempotentHint": name != "get_realtime",
+            "readOnlyHint": read_only,
+            "destructiveHint": destructive,
+            "idempotentHint": idempotent,
             "openWorldHint": false
         }
     })
@@ -175,6 +197,38 @@ fn filters(include_event: bool) -> Value {
     })
 }
 
+fn property_filters() -> Value {
+    json!({
+        "type":"array",
+        "items":{
+            "type":"object",
+            "properties":{
+                "property":nonempty("Event property name."),
+                "operator":enumeration(&["eq","neq","c","dnc"],"Filter operator."),
+                "value":string("Filter value.")
+            },
+            "required":["property","operator","value"],
+            "additionalProperties":false
+        }
+    })
+}
+
+fn funnel_steps() -> Value {
+    json!({
+        "type":"array","minItems":2,"maxItems":8,
+        "items":{
+            "type":"object",
+            "properties":{
+                "type":enumeration(&["path","event"],"Step type."),
+                "value":nonempty("Page path or event name."),
+                "filters":property_filters()
+            },
+            "required":["type","value"],
+            "additionalProperties":false
+        }
+    })
+}
+
 pub(super) fn stats_filters_schema() -> Value {
     filters(false)
 }
@@ -184,6 +238,39 @@ pub(super) fn stats_filters(args: &Map<String, Value>) -> Result<Vec<(String, St
     let mut query = Vec::new();
     append_filters(&input, &mut query, false)?;
     Ok(query)
+}
+
+fn app_report_schema(
+    name: &str,
+    title: &str,
+    description: &str,
+    timezone: bool,
+    dimension: bool,
+) -> Value {
+    let mut properties = props(&[
+        ("websiteId", uuid("Website ID from list_websites.")),
+        date_props()[0].clone(),
+        date_props()[1].clone(),
+        (
+            "testMode",
+            json!({"type":"boolean","description":"Use test-mode signals."}),
+        ),
+    ]);
+    let mut required = vec!["websiteId", "startAt"];
+    if timezone {
+        properties.insert("timezone".into(), string("IANA timezone."));
+    }
+    if dimension {
+        properties.insert(
+            "dimension".into(),
+            enumeration(
+                &["appVersion", "buildNumber", "sdkVersion"],
+                "Version dimension.",
+            ),
+        );
+        required.push("dimension");
+    }
+    schema(name, title, description, properties, &required)
 }
 
 fn date_props() -> [(&'static str, Value); 2] {
@@ -206,21 +293,7 @@ pub(super) fn catalog() -> Vec<Value> {
             date_props()[0].clone(),
             date_props()[1].clone(),
             ("funnelId", uuid("Saved funnel ID from list_funnels.")),
-            (
-                "steps",
-                json!({
-                    "type":"array","minItems":2,"maxItems":8,
-                    "items":{
-                        "type":"object",
-                        "properties":{
-                            "type":enumeration(&["path","event"],"Step type."),
-                            "value":nonempty("Page path or event name.")
-                        },
-                        "required":["type","value"],
-                        "additionalProperties":false
-                    }
-                }),
-            ),
+            ("steps", funnel_steps()),
             (
                 "windowMinutes",
                 integer(1, Some(43_200), "Maximum minutes between funnel steps."),
@@ -235,6 +308,189 @@ pub(super) fn catalog() -> Vec<Value> {
     ]);
 
     vec![
+        schema(
+            "list_boards",
+            "List boards",
+            "List accessible analytics boards.",
+            props(&[
+                ("search", string("Filter by name or description.")),
+                ("page", integer(1, None, "Page number.")),
+                (
+                    "pageSize",
+                    integer(1, Some(MAX_PAGE_SIZE), "Results per page."),
+                ),
+            ]),
+            &[],
+        ),
+        schema_with_annotations(
+            "create_board",
+            "Create a board",
+            "Create an analytics board.",
+            props(&[
+                (
+                    "type",
+                    enumeration(
+                        &["mixed", "website", "pixel", "link", "open"],
+                        "Board type.",
+                    ),
+                ),
+                (
+                    "name",
+                    json!({"type":"string","minLength":1,"maxLength":100,"description":"Board name."}),
+                ),
+                (
+                    "description",
+                    json!({"type":"string","maxLength":500,"description":"Board description."}),
+                ),
+                ("teamId", uuid("Owning team ID.")),
+                (
+                    "parameters",
+                    json!({"type":"object","description":"Board configuration."}),
+                ),
+            ]),
+            &["type", "name"],
+            false,
+            false,
+            false,
+        ),
+        schema_with_annotations(
+            "update_board",
+            "Update a board",
+            "Update an analytics board.",
+            props(&[
+                ("boardId", uuid("Board ID from list_boards.")),
+                (
+                    "type",
+                    enumeration(
+                        &["mixed", "website", "pixel", "link", "open", "dashboard"],
+                        "Board type.",
+                    ),
+                ),
+                (
+                    "name",
+                    json!({"type":"string","minLength":1,"maxLength":200,"description":"Board name."}),
+                ),
+                (
+                    "description",
+                    json!({"type":"string","maxLength":500,"description":"Board description."}),
+                ),
+                (
+                    "parameters",
+                    json!({"type":"object","description":"Board configuration."}),
+                ),
+            ]),
+            &["boardId"],
+            false,
+            false,
+            true,
+        ),
+        schema_with_annotations(
+            "delete_board",
+            "Delete a board",
+            "Permanently delete an analytics board.",
+            props(&[("boardId", uuid("Board ID from list_boards."))]),
+            &["boardId"],
+            false,
+            true,
+            true,
+        ),
+        schema_with_annotations(
+            "create_goal",
+            "Create a goal",
+            "Create a saved website conversion goal.",
+            props(&[
+                ("websiteId", uuid("Website ID from list_websites.")),
+                (
+                    "name",
+                    json!({"type":"string","minLength":1,"maxLength":200,"description":"Goal name."}),
+                ),
+                ("type", enumeration(&["path", "event"], "Goal type.")),
+                ("value", nonempty("Page path or event name.")),
+                (
+                    "description",
+                    json!({"type":"string","maxLength":500,"description":"Goal description."}),
+                ),
+                ("filters", property_filters()),
+            ]),
+            &["websiteId", "name", "type", "value"],
+            false,
+            false,
+            false,
+        ),
+        schema_with_annotations(
+            "create_funnel",
+            "Create a funnel",
+            "Create a saved website funnel.",
+            props(&[
+                ("websiteId", uuid("Website ID from list_websites.")),
+                (
+                    "name",
+                    json!({"type":"string","minLength":1,"maxLength":200,"description":"Funnel name."}),
+                ),
+                ("steps", funnel_steps()),
+                (
+                    "windowMinutes",
+                    json!({"type":"number","exclusiveMinimum":0,"default":60,"description":"Maximum minutes between funnel steps."}),
+                ),
+                (
+                    "description",
+                    json!({"type":"string","maxLength":500,"description":"Funnel description."}),
+                ),
+            ]),
+            &["websiteId", "name", "steps"],
+            false,
+            false,
+            false,
+        ),
+        app_report_schema(
+            "get_app_overview",
+            "Get app overview",
+            "Return app users, signals, versions, SDKs and retention overview.",
+            true,
+            false,
+        ),
+        app_report_schema(
+            "get_app_versions",
+            "Get app versions",
+            "Return a version breakdown for app signals.",
+            false,
+            true,
+        ),
+        app_report_schema(
+            "get_app_devices",
+            "Get app devices",
+            "Return app device breakdowns.",
+            false,
+            false,
+        ),
+        app_report_schema(
+            "get_app_retention",
+            "Get app retention",
+            "Return app user retention series and breakdowns.",
+            true,
+            false,
+        ),
+        app_report_schema(
+            "get_app_event_types",
+            "Get app event types",
+            "Return app event names with user and event counts.",
+            false,
+            false,
+        ),
+        app_report_schema(
+            "get_app_accessibility",
+            "Get app accessibility",
+            "Return app accessibility setting breakdowns.",
+            false,
+            false,
+        ),
+        app_report_schema(
+            "get_app_acquisition",
+            "Get app acquisition",
+            "Return app user acquisition series and breakdowns.",
+            true,
+            false,
+        ),
         schema(
             "get_website_daterange",
             "Get website data date range",
@@ -831,11 +1087,13 @@ fn append_filters(
     Ok(())
 }
 
-async fn get(
+async fn send(
     api: &Router,
     headers: &HeaderMap,
+    method: Method,
     path: String,
     query: Vec<(String, String)>,
+    body: Option<Value>,
 ) -> Result<Value, Value> {
     let authorization = headers.get(header::AUTHORIZATION).cloned().ok_or_else(
         || json!({"code":"access_denied","status":401,"message":"Missing bearer token"}),
@@ -851,7 +1109,7 @@ async fn get(
         return Err(invalid("Tool arguments are too large"));
     }
     let mut request = Request::builder()
-        .method(Method::GET)
+        .method(method)
         .uri(uri)
         .header(header::AUTHORIZATION, authorization);
     for name in ["x-umami-share-token", "x-umami-share-context"] {
@@ -859,11 +1117,21 @@ async fn get(
             request = request.header(name, value);
         }
     }
+    let body = match body {
+        Some(body) => {
+            request = request.header(header::CONTENT_TYPE, "application/json");
+            Body::from(
+                serde_json::to_vec(&body)
+                    .map_err(|_| invalid("Tool arguments are not valid JSON"))?,
+            )
+        }
+        None => Body::empty(),
+    };
     let response = api
         .clone()
         .oneshot(
             request
-                .body(Body::empty())
+                .body(body)
                 .map_err(|_| api_error("Unable to build API request"))?,
         )
         .await
@@ -887,7 +1155,19 @@ async fn get(
             .unwrap_or("API request failed");
         return Err(json!({"code":code,"status":status.as_u16(),"message":message}));
     }
+    if bytes.is_empty() {
+        return Ok(json!({"ok":true}));
+    }
     body.ok_or_else(|| api_error("Invalid API response"))
+}
+
+async fn get(
+    api: &Router,
+    headers: &HeaderMap,
+    path: String,
+    query: Vec<(String, String)>,
+) -> Result<Value, Value> {
+    send(api, headers, Method::GET, path, query, None).await
 }
 
 fn page_info(result: &Map<String, Value>) -> Result<Map<String, Value>, Value> {
@@ -936,6 +1216,25 @@ pub(super) async fn invoke(
     args: &Map<String, Value>,
 ) -> Result<Value, Value> {
     match name {
+        "list_boards" => list_boards(api, headers, args).await,
+        "create_board" => create_board(api, headers, args).await,
+        "update_board" => update_board(api, headers, args).await,
+        "delete_board" => delete_board(api, headers, args).await,
+        "create_goal" => create_goal(api, headers, args).await,
+        "create_funnel" => create_funnel(api, headers, args).await,
+        "get_app_overview" => get_app_report(api, headers, args, "overview", true, false).await,
+        "get_app_versions" => get_app_report(api, headers, args, "versions", false, true).await,
+        "get_app_devices" => get_app_report(api, headers, args, "devices", false, false).await,
+        "get_app_retention" => get_app_report(api, headers, args, "retention", true, false).await,
+        "get_app_event_types" => {
+            get_app_report(api, headers, args, "event-types", false, false).await
+        }
+        "get_app_accessibility" => {
+            get_app_report(api, headers, args, "accessibility", false, false).await
+        }
+        "get_app_acquisition" => {
+            get_app_report(api, headers, args, "acquisition", true, false).await
+        }
         "get_website_daterange" => get_website_daterange(api, headers, args).await,
         "get_website_traffic" => get_website_traffic(api, headers, args).await,
         "get_website_metrics" => get_website_metrics(api, headers, args).await,
@@ -959,6 +1258,360 @@ pub(super) async fn invoke(
         "get_performance" => get_performance(api, headers, args).await,
         _ => Err(json!({"code":"unknown_tool","message":format!("Unknown tool: {name}")})),
     }
+}
+
+fn limited_string<'a>(
+    input: &Input<'a>,
+    name: &str,
+    required: bool,
+    max: usize,
+) -> Result<Option<&'a str>, Value> {
+    let value = if required {
+        Some(input.required_string(name, true)?)
+    } else {
+        input.optional_string(name, false)?
+    };
+    if value.is_some_and(|value| value.chars().count() > max) {
+        return Err(invalid(format!("{name} is too long")));
+    }
+    Ok(value)
+}
+
+fn validate_property_filters(value: Option<&Value>) -> Result<Option<Value>, Value> {
+    let Some(value) = value else {
+        return Ok(None);
+    };
+    let filters = value
+        .as_array()
+        .ok_or_else(|| invalid("filters must be an array"))?;
+    for filter in filters {
+        let filter = filter
+            .as_object()
+            .ok_or_else(|| invalid("Each filter must be an object"))?;
+        if filter
+            .keys()
+            .any(|key| !matches!(key.as_str(), "property" | "operator" | "value"))
+        {
+            return Err(invalid("Unknown filter argument"));
+        }
+        filter
+            .get("property")
+            .and_then(Value::as_str)
+            .filter(|value| !value.trim().is_empty())
+            .ok_or_else(|| invalid("Filter property must not be empty"))?;
+        filter
+            .get("operator")
+            .and_then(Value::as_str)
+            .filter(|operator| matches!(*operator, "eq" | "neq" | "c" | "dnc"))
+            .ok_or_else(|| invalid("Invalid filter operator"))?;
+        filter
+            .get("value")
+            .and_then(Value::as_str)
+            .ok_or_else(|| invalid("Filter value must be a string"))?;
+    }
+    Ok(Some(value.clone()))
+}
+
+fn validated_funnel_steps(value: &Value) -> Result<Value, Value> {
+    let steps = value
+        .as_array()
+        .filter(|steps| (2..=8).contains(&steps.len()))
+        .ok_or_else(|| invalid("steps must contain 2 to 8 items"))?;
+    for step in steps {
+        let step = step
+            .as_object()
+            .ok_or_else(|| invalid("Each step must be an object"))?;
+        if step
+            .keys()
+            .any(|key| !matches!(key.as_str(), "type" | "value" | "filters"))
+        {
+            return Err(invalid("Unknown funnel step argument"));
+        }
+        step.get("type")
+            .and_then(Value::as_str)
+            .filter(|kind| matches!(*kind, "path" | "event"))
+            .ok_or_else(|| invalid("Invalid funnel step type"))?;
+        step.get("value")
+            .and_then(Value::as_str)
+            .filter(|value| !value.is_empty())
+            .ok_or_else(|| invalid("Funnel step value must not be empty"))?;
+        validate_property_filters(step.get("filters"))?;
+    }
+    Ok(value.clone())
+}
+
+fn optional_object(args: &Map<String, Value>, key: &str) -> Result<Option<Value>, Value> {
+    match args.get(key) {
+        Some(value) if value.is_object() => Ok(Some(value.clone())),
+        Some(_) => Err(invalid(format!("{key} must be an object"))),
+        None => Ok(None),
+    }
+}
+
+async fn list_boards(
+    api: &Router,
+    headers: &HeaderMap,
+    args: &Map<String, Value>,
+) -> Result<Value, Value> {
+    let input = Input::new(args, &["search", "page", "pageSize"])?;
+    let page = input.integer("page", 1, 1, None)?;
+    let page_size = input.integer("pageSize", DEFAULT_PAGE_SIZE, 1, Some(MAX_PAGE_SIZE))?;
+    let mut query = vec![
+        ("page".into(), page.to_string()),
+        ("pageSize".into(), page_size.to_string()),
+    ];
+    append(
+        &mut query,
+        "search",
+        input.optional_string("search", false)?,
+    );
+    let result = send(api, headers, Method::GET, "/api/boards".into(), query, None).await?;
+    let result = object(&result)?;
+    let boards = result
+        .get("data")
+        .and_then(Value::as_array)
+        .ok_or_else(|| api_error("Invalid boards response"))?;
+    let mut output = props(&[("boards", Value::Array(boards.clone()))]);
+    output.extend(page_info(result)?);
+    Ok(Value::Object(output))
+}
+
+async fn create_board(
+    api: &Router,
+    headers: &HeaderMap,
+    args: &Map<String, Value>,
+) -> Result<Value, Value> {
+    let input = Input::new(
+        args,
+        &["type", "name", "description", "teamId", "parameters"],
+    )?;
+    let kind = input
+        .choice("type", &["mixed", "website", "pixel", "link", "open"])?
+        .ok_or_else(|| invalid("type is required"))?;
+    let name = limited_string(&input, "name", true, 100)?.expect("required name");
+    let mut body = props(&[("type", json!(kind)), ("name", json!(name))]);
+    if let Some(description) = limited_string(&input, "description", false, 500)? {
+        body.insert("description".into(), json!(description));
+    }
+    if let Some(team_id) = input.optional_uuid("teamId")? {
+        body.insert("teamId".into(), json!(team_id));
+    }
+    if let Some(parameters) = optional_object(args, "parameters")? {
+        body.insert("parameters".into(), parameters);
+    }
+    send(
+        api,
+        headers,
+        Method::POST,
+        "/api/boards".into(),
+        vec![],
+        Some(Value::Object(body)),
+    )
+    .await
+}
+
+async fn update_board(
+    api: &Router,
+    headers: &HeaderMap,
+    args: &Map<String, Value>,
+) -> Result<Value, Value> {
+    let input = Input::new(
+        args,
+        &["boardId", "type", "name", "description", "parameters"],
+    )?;
+    let board_id = input.uuid("boardId")?;
+    if !["type", "name", "description", "parameters"]
+        .iter()
+        .any(|key| args.contains_key(*key))
+    {
+        return Err(invalid("At least one field must be updated"));
+    }
+    let mut body = Map::new();
+    if let Some(kind) = input.choice(
+        "type",
+        &["mixed", "website", "pixel", "link", "open", "dashboard"],
+    )? {
+        body.insert("type".into(), json!(kind));
+    }
+    if let Some(name) = limited_string(&input, "name", false, 200)? {
+        if name.is_empty() {
+            return Err(invalid("name must not be empty"));
+        }
+        body.insert("name".into(), json!(name));
+    }
+    if let Some(description) = limited_string(&input, "description", false, 500)? {
+        body.insert("description".into(), json!(description));
+    }
+    if let Some(parameters) = optional_object(args, "parameters")? {
+        body.insert("parameters".into(), parameters);
+    }
+    send(
+        api,
+        headers,
+        Method::POST,
+        format!("/api/boards/{board_id}"),
+        vec![],
+        Some(Value::Object(body)),
+    )
+    .await
+}
+
+async fn delete_board(
+    api: &Router,
+    headers: &HeaderMap,
+    args: &Map<String, Value>,
+) -> Result<Value, Value> {
+    let input = Input::new(args, &["boardId"])?;
+    let board_id = input.uuid("boardId")?;
+    send(
+        api,
+        headers,
+        Method::DELETE,
+        format!("/api/boards/{board_id}"),
+        vec![],
+        None,
+    )
+    .await?;
+    Ok(json!({"deleted":true,"boardId":board_id}))
+}
+
+async fn create_goal(
+    api: &Router,
+    headers: &HeaderMap,
+    args: &Map<String, Value>,
+) -> Result<Value, Value> {
+    let input = Input::new(
+        args,
+        &[
+            "websiteId",
+            "name",
+            "type",
+            "value",
+            "description",
+            "filters",
+        ],
+    )?;
+    let website_id = input.uuid("websiteId")?;
+    let name = limited_string(&input, "name", true, 200)?.expect("required name");
+    let kind = input
+        .choice("type", &["path", "event"])?
+        .ok_or_else(|| invalid("type is required"))?;
+    let value = input.required_string("value", true)?;
+    let description = limited_string(&input, "description", false, 500)?;
+    let mut parameters = props(&[("type", json!(kind)), ("value", json!(value))]);
+    if let Some(filters) = validate_property_filters(args.get("filters"))? {
+        parameters.insert("filters".into(), filters);
+    }
+    let mut body = props(&[
+        ("name", json!(name)),
+        ("parameters", Value::Object(parameters)),
+    ]);
+    if let Some(description) = description {
+        body.insert("description".into(), json!(description));
+    }
+    send(
+        api,
+        headers,
+        Method::POST,
+        format!("/api/websites/{website_id}/goals"),
+        vec![],
+        Some(Value::Object(body)),
+    )
+    .await
+}
+
+async fn create_funnel(
+    api: &Router,
+    headers: &HeaderMap,
+    args: &Map<String, Value>,
+) -> Result<Value, Value> {
+    let input = Input::new(
+        args,
+        &["websiteId", "name", "steps", "windowMinutes", "description"],
+    )?;
+    let website_id = input.uuid("websiteId")?;
+    let name = limited_string(&input, "name", true, 200)?.expect("required name");
+    let steps = args
+        .get("steps")
+        .ok_or_else(|| invalid("steps are required"))
+        .and_then(validated_funnel_steps)?;
+    let window = match args.get("windowMinutes") {
+        Some(value) => value
+            .as_f64()
+            .filter(|value| value.is_finite() && *value > 0.0)
+            .ok_or_else(|| invalid("windowMinutes must be a positive number"))?,
+        None => 60.0,
+    };
+    let description = limited_string(&input, "description", false, 500)?;
+    let mut body = props(&[
+        ("name", json!(name)),
+        ("parameters", json!({"window":window,"steps":steps})),
+    ]);
+    if let Some(description) = description {
+        body.insert("description".into(), json!(description));
+    }
+    send(
+        api,
+        headers,
+        Method::POST,
+        format!("/api/websites/{website_id}/funnels"),
+        vec![],
+        Some(Value::Object(body)),
+    )
+    .await
+}
+
+async fn get_app_report(
+    api: &Router,
+    headers: &HeaderMap,
+    args: &Map<String, Value>,
+    report: &str,
+    timezone: bool,
+    dimension: bool,
+) -> Result<Value, Value> {
+    let allowed = match (timezone, dimension) {
+        (true, false) => &["websiteId", "startAt", "endAt", "timezone", "testMode"][..],
+        (false, true) => &["websiteId", "startAt", "endAt", "dimension", "testMode"][..],
+        _ => &["websiteId", "startAt", "endAt", "testMode"][..],
+    };
+    let input = Input::new(args, allowed)?;
+    let website_id = input.uuid("websiteId")?;
+    let start = parse_date(input.required_string("startAt", true)?, "startAt")?;
+    let end = match input.optional_string("endAt", true)? {
+        Some(end) => parse_date(end, "endAt")?,
+        None => Utc::now(),
+    };
+    if end < start {
+        return Err(invalid("endAt must not be before startAt"));
+    }
+    let range = Range { start, end };
+    let mut query = Vec::new();
+    range.query(&mut query);
+    if timezone {
+        append(
+            &mut query,
+            "timezone",
+            input.optional_string("timezone", false)?,
+        );
+    }
+    if dimension {
+        let dimension = input
+            .choice("dimension", &["appVersion", "buildNumber", "sdkVersion"])?
+            .ok_or_else(|| invalid("dimension is required"))?;
+        query.push(("dimension".into(), dimension.into()));
+    }
+    if let Some(test_mode) = input.optional_bool("testMode")? {
+        query.push(("testMode".into(), test_mode.to_string()));
+    }
+    send(
+        api,
+        headers,
+        Method::GET,
+        format!("/api/websites/{website_id}/app-reports/{report}"),
+        query,
+        None,
+    )
+    .await
 }
 
 fn common_range<'a>(
@@ -1858,33 +2511,7 @@ fn validate_steps(input: &Input<'_>) -> Result<Option<String>, Value> {
     let Some(steps) = input.args.get("steps") else {
         return Ok(None);
     };
-    let steps = steps
-        .as_array()
-        .filter(|steps| (2..=8).contains(&steps.len()))
-        .ok_or_else(|| invalid("steps must contain 2 to 8 items"))?;
-    for step in steps {
-        let step = step
-            .as_object()
-            .ok_or_else(|| invalid("Each step must be an object"))?;
-        if step
-            .keys()
-            .any(|key| !matches!(key.as_str(), "type" | "value"))
-        {
-            return Err(invalid("Unknown funnel step argument"));
-        }
-        let kind = step
-            .get("type")
-            .and_then(Value::as_str)
-            .filter(|kind| matches!(*kind, "path" | "event"))
-            .ok_or_else(|| invalid("Invalid funnel step type"))?;
-        let value = step
-            .get("value")
-            .and_then(Value::as_str)
-            .filter(|value| !value.is_empty())
-            .ok_or_else(|| invalid("Funnel step value must not be empty"))?;
-        let _ = (kind, value);
-    }
-    serde_json::to_string(steps)
+    serde_json::to_string(&validated_funnel_steps(steps)?)
         .map(Some)
         .map_err(|_| invalid("Invalid funnel steps"))
 }
@@ -2460,24 +3087,56 @@ async fn get_performance(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::HashSet;
+    use axum::response::IntoResponse;
+    use std::{
+        collections::HashSet,
+        sync::{Arc, Mutex},
+    };
 
     #[test]
-    fn catalog_contains_only_additional_read_only_tools() {
+    fn catalog_contains_tools_with_accurate_annotations() {
         let catalog = catalog();
         let names = catalog
             .iter()
             .map(|tool| tool["name"].as_str().unwrap())
             .collect::<HashSet<_>>();
-        assert_eq!(catalog.len(), 21);
+        let new_tools = [
+            "list_boards",
+            "create_board",
+            "update_board",
+            "delete_board",
+            "create_goal",
+            "create_funnel",
+            "get_app_overview",
+            "get_app_versions",
+            "get_app_devices",
+            "get_app_retention",
+            "get_app_event_types",
+            "get_app_accessibility",
+            "get_app_acquisition",
+        ];
+        assert_eq!(catalog.len(), 34);
         assert_eq!(names.len(), catalog.len());
         assert!(!names.contains("list_websites"));
         assert!(!names.contains("get_website_stats"));
-        assert!(catalog.iter().all(|tool| {
-            tool["annotations"]["readOnlyHint"] == true
-                && tool["annotations"]["destructiveHint"] == false
-                && tool["inputSchema"]["additionalProperties"] == false
-        }));
+        assert!(new_tools.iter().all(|name| names.contains(name)));
+        for tool in &catalog {
+            assert_eq!(tool["inputSchema"]["additionalProperties"], false);
+            match tool["name"].as_str().unwrap() {
+                "create_board" | "update_board" | "create_goal" | "create_funnel" => {
+                    assert_eq!(tool["annotations"]["readOnlyHint"], false);
+                    assert_eq!(tool["annotations"]["destructiveHint"], false);
+                }
+                "delete_board" => {
+                    assert_eq!(tool["annotations"]["readOnlyHint"], false);
+                    assert_eq!(tool["annotations"]["destructiveHint"], true);
+                }
+                _ => {
+                    assert_eq!(tool["annotations"]["readOnlyHint"], true);
+                    assert_eq!(tool["annotations"]["destructiveHint"], false);
+                }
+            }
+        }
     }
 
     #[test]
@@ -2519,5 +3178,304 @@ mod tests {
         let args = Map::from_iter([("filters".into(), json!({"event":"signup"}))]);
         assert!(stats_filters(&args).is_err());
         assert!(stats_filters_schema()["properties"].get("event").is_none());
+    }
+
+    #[derive(Debug)]
+    struct RecordedRequest {
+        method: Method,
+        uri: String,
+        headers: HeaderMap,
+        body: Value,
+    }
+
+    fn recording_router(records: Arc<Mutex<Vec<RecordedRequest>>>) -> Router {
+        Router::new().fallback(move |request: Request<Body>| {
+            let records = records.clone();
+            async move {
+                let (parts, body) = request.into_parts();
+                let bytes = to_bytes(body, MAX_RESPONSE_BODY).await.unwrap();
+                let body = if bytes.is_empty() {
+                    Value::Null
+                } else {
+                    serde_json::from_slice(&bytes).unwrap()
+                };
+                let path = parts.uri.path().to_string();
+                let method = parts.method.clone();
+                records.lock().unwrap().push(RecordedRequest {
+                    method: parts.method,
+                    uri: parts.uri.to_string(),
+                    headers: parts.headers,
+                    body,
+                });
+                if method == Method::DELETE {
+                    return StatusCode::NO_CONTENT.into_response();
+                }
+                if method == Method::GET && path == "/api/boards" {
+                    return axum::Json(json!({
+                        "data":[{
+                            "id":"11111111-1111-1111-1111-111111111111",
+                            "type":"mixed",
+                            "name":"Board",
+                            "description":"",
+                            "parameters":{},
+                            "userId":null,
+                            "teamId":null,
+                            "createdAt":"2026-01-01T00:00:00Z",
+                            "updatedAt":"2026-01-01T00:00:00Z"
+                        }],
+                        "page":1,
+                        "pageSize":20,
+                        "count":1
+                    }))
+                    .into_response();
+                }
+                axum::Json(json!({"ok":true})).into_response()
+            }
+        })
+    }
+
+    fn args(value: Value) -> Map<String, Value> {
+        value.as_object().unwrap().clone()
+    }
+
+    fn query(uri: &str) -> HashMap<String, String> {
+        uri.split_once('?')
+            .map(|(_, query)| {
+                form_urlencoded::parse(query.as_bytes())
+                    .into_owned()
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    #[tokio::test]
+    async fn board_goal_and_funnel_tools_send_rest_requests() {
+        let records = Arc::new(Mutex::new(Vec::new()));
+        let api = recording_router(records.clone());
+        let mut headers = HeaderMap::new();
+        headers.insert(header::AUTHORIZATION, "Bearer test".parse().unwrap());
+        let website_id = "11111111-1111-1111-1111-111111111111";
+        let board_id = "22222222-2222-2222-2222-222222222222";
+        let filter = json!({"property":"plan","operator":"eq","value":"pro"});
+
+        invoke(
+            &api,
+            &headers,
+            "list_boards",
+            &args(json!({"search":"mobile","page":1,"pageSize":20})),
+        )
+        .await
+        .unwrap();
+        invoke(
+            &api,
+            &headers,
+            "create_board",
+            &args(json!({
+                "type":"mixed","name":"Mobile","description":"App analytics",
+                "teamId":"33333333-3333-3333-3333-333333333333","parameters":{"layout":[]}
+            })),
+        )
+        .await
+        .unwrap();
+        invoke(
+            &api,
+            &headers,
+            "update_board",
+            &args(json!({"boardId":board_id,"name":"Updated","parameters":{"layout":[1]}})),
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            invoke(
+                &api,
+                &headers,
+                "delete_board",
+                &args(json!({"boardId":board_id}))
+            )
+            .await
+            .unwrap(),
+            json!({"deleted":true,"boardId":board_id})
+        );
+        invoke(
+            &api,
+            &headers,
+            "create_goal",
+            &args(json!({
+                "websiteId":website_id,"name":"Upgrade","type":"event","value":"upgrade",
+                "description":"Paid upgrade","filters":[filter.clone()]
+            })),
+        )
+        .await
+        .unwrap();
+        invoke(
+            &api,
+            &headers,
+            "create_funnel",
+            &args(json!({
+                "websiteId":website_id,"name":"Activation","windowMinutes":90,
+                "steps":[
+                    {"type":"path","value":"/signup","filters":[filter]},
+                    {"type":"event","value":"activated"}
+                ]
+            })),
+        )
+        .await
+        .unwrap();
+
+        let records = records.lock().unwrap();
+        assert_eq!(records.len(), 6);
+        for record in records.iter() {
+            assert_eq!(
+                record.headers.get(header::AUTHORIZATION).unwrap(),
+                "Bearer test"
+            );
+        }
+        assert_eq!(records[0].method, Method::GET);
+        assert_eq!(records[0].uri.split('?').next().unwrap(), "/api/boards");
+        assert_eq!(
+            query(&records[0].uri),
+            HashMap::from([
+                ("search".into(), "mobile".into()),
+                ("page".into(), "1".into()),
+                ("pageSize".into(), "20".into())
+            ])
+        );
+        assert_eq!(records[1].method, Method::POST);
+        assert_eq!(records[1].uri, "/api/boards");
+        assert_eq!(
+            records[1].headers.get(header::CONTENT_TYPE).unwrap(),
+            "application/json"
+        );
+        assert_eq!(
+            records[1].body,
+            json!({
+                "type":"mixed","name":"Mobile","description":"App analytics",
+                "teamId":"33333333-3333-3333-3333-333333333333","parameters":{"layout":[]}
+            })
+        );
+        assert_eq!(records[2].method, Method::POST);
+        assert_eq!(records[2].uri, format!("/api/boards/{board_id}"));
+        assert_eq!(
+            records[2].body,
+            json!({"name":"Updated","parameters":{"layout":[1]}})
+        );
+        assert_eq!(records[3].method, Method::DELETE);
+        assert_eq!(records[3].uri, format!("/api/boards/{board_id}"));
+        assert_eq!(records[4].uri, format!("/api/websites/{website_id}/goals"));
+        assert_eq!(
+            records[4].body,
+            json!({
+                "name":"Upgrade","description":"Paid upgrade",
+                "parameters":{
+                    "type":"event","value":"upgrade",
+                    "filters":[{"property":"plan","operator":"eq","value":"pro"}]
+                }
+            })
+        );
+        assert_eq!(
+            records[5].uri,
+            format!("/api/websites/{website_id}/funnels")
+        );
+        assert_eq!(
+            records[5].body,
+            json!({
+                "name":"Activation",
+                "parameters":{
+                    "window":90.0,
+                    "steps":[
+                        {"type":"path","value":"/signup","filters":[{"property":"plan","operator":"eq","value":"pro"}]},
+                        {"type":"event","value":"activated"}
+                    ]
+                }
+            })
+        );
+    }
+
+    #[tokio::test]
+    async fn app_report_tools_use_exact_routes_and_queries() {
+        let records = Arc::new(Mutex::new(Vec::new()));
+        let api = recording_router(records.clone());
+        let mut headers = HeaderMap::new();
+        headers.insert(header::AUTHORIZATION, "Bearer test".parse().unwrap());
+        let website_id = "11111111-1111-1111-1111-111111111111";
+        let range = json!({
+            "websiteId":website_id,
+            "startAt":"2026-11-01T00:00:00Z",
+            "endAt":"2026-11-30T00:00:00Z"
+        });
+        let cases = [
+            (
+                "get_app_overview",
+                "overview",
+                json!({"timezone":"America/Los_Angeles","testMode":true}),
+            ),
+            (
+                "get_app_versions",
+                "versions",
+                json!({"dimension":"sdkVersion","testMode":false}),
+            ),
+            ("get_app_devices", "devices", json!({"testMode":true})),
+            ("get_app_retention", "retention", json!({"timezone":"UTC"})),
+            ("get_app_event_types", "event-types", json!({})),
+            ("get_app_accessibility", "accessibility", json!({})),
+            (
+                "get_app_acquisition",
+                "acquisition",
+                json!({"timezone":"Europe/London","testMode":false}),
+            ),
+        ];
+        for (tool, _, extra) in &cases {
+            let mut input = range.as_object().unwrap().clone();
+            input.extend(extra.as_object().unwrap().clone());
+            invoke(&api, &headers, tool, &input).await.unwrap();
+        }
+
+        let records = records.lock().unwrap();
+        assert_eq!(records.len(), cases.len());
+        for (record, (_, route, _)) in records.iter().zip(cases) {
+            assert_eq!(record.method, Method::GET);
+            assert_eq!(
+                record.uri.split('?').next().unwrap(),
+                format!("/api/websites/{website_id}/app-reports/{route}")
+            );
+            let query = query(&record.uri);
+            assert_eq!(query["startAt"], "1793491200000");
+            assert_eq!(query["endAt"], "1795996800000");
+        }
+        assert_eq!(query(&records[0].uri)["timezone"], "America/Los_Angeles");
+        assert_eq!(query(&records[0].uri)["testMode"], "true");
+        assert_eq!(query(&records[1].uri)["dimension"], "sdkVersion");
+        assert_eq!(query(&records[1].uri)["testMode"], "false");
+        assert_eq!(query(&records[3].uri)["timezone"], "UTC");
+        assert_eq!(query(&records[6].uri)["timezone"], "Europe/London");
+    }
+
+    #[tokio::test]
+    async fn write_and_app_tools_reject_invalid_inputs() {
+        let api = Router::new();
+        let headers = HeaderMap::new();
+        let website_id = "11111111-1111-1111-1111-111111111111";
+        let board_id = "22222222-2222-2222-2222-222222222222";
+        let invalid_inputs = [
+            ("create_board", json!({"type":"chart","name":"Bad board"})),
+            (
+                "create_goal",
+                json!({
+                    "websiteId":website_id,"name":"Goal","type":"event","value":"signup",
+                    "filters":[{"property":"plan","operator":"contains","value":"pro"}]
+                }),
+            ),
+            (
+                "get_app_versions",
+                json!({"websiteId":website_id,"startAt":"2026-11-01","endAt":"2026-11-02"}),
+            ),
+            ("update_board", json!({"boardId":board_id})),
+        ];
+        for (tool, input) in invalid_inputs {
+            let error = invoke(&api, &headers, tool, &args(input))
+                .await
+                .unwrap_err();
+            assert_eq!(error["code"], "invalid_input", "{tool}: {error}");
+        }
     }
 }

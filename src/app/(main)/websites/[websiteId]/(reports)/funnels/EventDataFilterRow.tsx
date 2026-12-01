@@ -150,7 +150,7 @@ function OperatorSelect({
 }) {
   const { t, labels } = useMessages();
   return (
-    <Select value={value} onChange={v => onChange?.(v as string)}>
+    <Select aria-label="Filter operator" value={value} onChange={v => onChange?.(v as string)}>
       <ListItem id="eq">{t(labels.is)}</ListItem>
       <ListItem id="neq">{t(labels.isNot)}</ListItem>
       <ListItem id="c">{t(labels.contains)}</ListItem>
@@ -160,7 +160,8 @@ function OperatorSelect({
 }
 
 export interface EventDataFilterRowProps {
-  stepIndex: number;
+  stepIndex?: number;
+  namePrefix?: string;
   filterIndex: number;
   websiteId: string;
   eventName: string;
@@ -170,6 +171,7 @@ export interface EventDataFilterRowProps {
 
 export function EventDataFilterRow({
   stepIndex,
+  namePrefix = `steps.${stepIndex}.filters`,
   filterIndex,
   websiteId,
   eventName,
@@ -185,7 +187,7 @@ export function EventDataFilterRow({
       <Grid columns="1fr auto" gap alignItems="start">
         <Column gap>
           <FormField
-            name={`steps.${stepIndex}.filters.${filterIndex}.property`}
+            name={`${namePrefix}.${filterIndex}.property`}
             rules={{ required: t(labels.required) }}
           >
             <PropertySelect
@@ -194,14 +196,14 @@ export function EventDataFilterRow({
               onPropertyChange={v => setPropertyName(v)}
             />
           </FormField>
-          <FormField name={`steps.${stepIndex}.filters.${filterIndex}.operator`}>
+          <FormField name={`${namePrefix}.${filterIndex}.operator`}>
             <OperatorSelect />
           </FormField>
-          <FormField name={`steps.${stepIndex}.filters.${filterIndex}.value`}>
+          <FormField name={`${namePrefix}.${filterIndex}.value`}>
             <ValueSelect websiteId={websiteId} eventName={eventName} propertyName={propertyName} />
           </FormField>
         </Column>
-        <Button onPress={onRemove}>
+        <Button aria-label="Remove filter" onPress={onRemove}>
           <Icon size="sm">
             <X />
           </Icon>
@@ -214,7 +216,7 @@ export function EventDataFilterRow({
     <Grid columns="1fr auto 1fr auto" gap>
       <Column style={{ minWidth: 0 }}>
         <FormField
-          name={`steps.${stepIndex}.filters.${filterIndex}.property`}
+          name={`${namePrefix}.${filterIndex}.property`}
           rules={{ required: t(labels.required) }}
         >
           <PropertySelect
@@ -225,16 +227,16 @@ export function EventDataFilterRow({
         </FormField>
       </Column>
       <Column style={{ minWidth: 0 }}>
-        <FormField name={`steps.${stepIndex}.filters.${filterIndex}.operator`}>
+        <FormField name={`${namePrefix}.${filterIndex}.operator`}>
           <OperatorSelect />
         </FormField>
       </Column>
       <Column style={{ minWidth: 0, overflow: 'hidden' }}>
-        <FormField name={`steps.${stepIndex}.filters.${filterIndex}.value`}>
+        <FormField name={`${namePrefix}.${filterIndex}.value`}>
           <ValueSelect websiteId={websiteId} eventName={eventName} propertyName={propertyName} />
         </FormField>
       </Column>
-      <Button onPress={onRemove}>
+      <Button aria-label="Remove filter" onPress={onRemove}>
         <Icon size="sm">
           <X />
         </Icon>

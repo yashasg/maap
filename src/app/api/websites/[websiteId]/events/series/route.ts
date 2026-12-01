@@ -15,6 +15,7 @@ export async function GET(
     unit: unitParam.optional(),
     timezone: timezoneParam,
     limit: z.coerce.number().optional(),
+    groupByProperty: z.string().min(1).optional(),
     ...filterParams,
   });
 
@@ -30,10 +31,10 @@ export async function GET(
     return unauthorized();
   }
 
-  const { limit } = query;
+  const { limit, groupByProperty } = query;
   const filters = await getQueryFilters(query, websiteId);
 
-  const data = await getEventStats(websiteId, { limit }, filters);
+  const data = await getEventStats(websiteId, { limit, groupByProperty }, filters);
 
   return json(data);
 }

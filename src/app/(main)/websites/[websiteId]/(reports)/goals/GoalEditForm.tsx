@@ -4,15 +4,21 @@ import {
   Form,
   FormButtons,
   FormField,
+  FormFieldArray,
   FormSubmitButton,
   Grid,
+  Icon,
   Label,
   Loading,
+  Row,
+  Text,
   TextField,
 } from '@umami/react-zen';
 import { useGoalDefinitionQuery, useMessages, useMobile, useUpdateQuery } from '@/components/hooks';
+import { Plus } from '@/components/icons';
 import { ActionSelect } from '@/components/input/ActionSelect';
 import { LookupField } from '@/components/input/LookupField';
+import { EventDataFilterRow } from '../funnels/EventDataFilterRow';
 
 export function GoalEditForm({
   id,
@@ -33,8 +39,27 @@ export function GoalEditForm({
   );
 
   const handleSubmit = async (formData: Record<string, any>) => {
+    const { filters, ...parameters } = formData.parameters;
+    const sanitizedFilters =
+      parameters.type === 'event' && Array.isArray(filters)
+        ? filters
+            .filter(({ property }: { property?: string }) => property?.trim())
+            .map((filter: { property: string; operator?: string; value?: string }) => ({
+              property: filter.property.trim(),
+              operator: filter.operator || 'eq',
+              value: typeof filter.value === 'string' ? filter.value : '',
+            }))
+        : undefined;
+
     await mutateAsync(
-      { name: formData.name, description: formData.description, parameters: formData.parameters },
+      {
+        name: formData.name,
+        description: formData.description,
+        parameters: {
+          ...parameters,
+          ...(sanitizedFilters?.length ? { filters: sanitizedFilters } : {}),
+        },
+      },
       {
         onSuccess: async () => {
           touch('websites:goals');
@@ -58,6 +83,7 @@ export function GoalEditForm({
     <Form onSubmit={handleSubmit} error={error?.message} defaultValues={data || defaultValues}>
       {({ watch }) => {
         const type = watch('parameters.type');
+        const eventName = watch('parameters.value');
 
         return (
           <>
@@ -108,6 +134,49 @@ export function GoalEditForm({
                 </Grid>
               )}
             </Column>
+            {type === 'event' && (
+              <FormFieldArray name="parameters.filters">
+                {({ fields, append, remove }) => (
+                  <Grid gap>
+                    {fields.map(
+                      (
+                        {
+                          id: filterId,
+                          property: initialProperty,
+                        }: {
+                          id: string;
+                          property?: string;
+                        },
+                        filterIndex: number,
+                      ) => (
+                        <EventDataFilterRow
+                          key={filterId}
+                          namePrefix="parameters.filters"
+                          filterIndex={filterIndex}
+                          websiteId={websiteId}
+                          eventName={eventName}
+                          initialProperty={initialProperty}
+                          onRemove={() => remove(filterIndex)}
+                        />
+                      ),
+                    )}
+                    {eventName && (
+                      <Row>
+                        <Button
+                          variant="quiet"
+                          onPress={() => append({ property: '', operator: 'eq', value: '' })}
+                        >
+                          <Icon size="sm">
+                            <Plus />
+                          </Icon>
+                          <Text>{t(labels.filter)}</Text>
+                        </Button>
+                      </Row>
+                    )}
+                  </Grid>
+                )}
+              </FormFieldArray>
+            )}
 
             <FormButtons>
               <Button onPress={onClose} isDisabled={isPending}>

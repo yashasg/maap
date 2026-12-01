@@ -71,4 +71,45 @@ describe('getSessionMetrics', () => {
     expect(query).toMatch(new RegExp(`select\\s+${type} x,`));
     expect(query).not.toContain("'unknown'");
   });
+
+  test.each([
+    ['prisma', 'country'],
+    ['prisma', 'region'],
+    ['prisma', 'city'],
+    ['prisma', 'os'],
+    ['prisma', 'device'],
+    ['prisma', 'language'],
+    ['prisma', 'screen'],
+    ['clickhouse', 'country'],
+    ['clickhouse', 'region'],
+    ['clickhouse', 'city'],
+    ['clickhouse', 'os'],
+    ['clickhouse', 'device'],
+    ['clickhouse', 'language'],
+    ['clickhouse', 'screen'],
+  ] as const)('includes custom events for the %s %s dimension', async (mode, type) => {
+    state.mode = mode;
+
+    await getSessionMetrics('website-id', { type }, {});
+
+    const rawQuery = mode === 'prisma' ? prismaRawQuery : clickhouseRawQuery;
+    const [query] = rawQuery.mock.calls[0];
+
+    expect(query).toContain('event_type != 5');
+    expect(query).not.toContain('event_type NOT IN (2, 5)');
+  });
+
+  test.each(['prisma', 'clickhouse'] as const)(
+    'continues excluding custom events for the %s browser dimension',
+    async mode => {
+      state.mode = mode;
+
+      await getSessionMetrics('website-id', { type: 'browser' }, {});
+
+      const rawQuery = mode === 'prisma' ? prismaRawQuery : clickhouseRawQuery;
+      const [query] = rawQuery.mock.calls[0];
+
+      expect(query).toContain('event_type NOT IN (2, 5)');
+    },
+  );
 });

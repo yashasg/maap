@@ -20012,6 +20012,13 @@ export interface operations {
           name: string;
           /** @description Configuration parameters for the resource. */
           parameters: {
+            /** @description Filters applied to the analytics data. */
+            filters?: {
+              /** @enum {string} */
+              operator: 'eq' | 'neq' | 'c' | 'dnc';
+              property: string;
+              value: string;
+            }[];
             /** @enum {string} */
             type: 'path' | 'event';
             value: string;
@@ -20195,6 +20202,13 @@ export interface operations {
           name: string;
           /** @description Configuration parameters for the resource. */
           parameters: {
+            /** @description Filters applied to the analytics data. */
+            filters?: {
+              /** @enum {string} */
+              operator: 'eq' | 'neq' | 'c' | 'dnc';
+              property: string;
+              value: string;
+            }[];
             /** @enum {string} */
             type: 'path' | 'event';
             value: string;
@@ -20515,6 +20529,8 @@ export interface operations {
         eventType?: number;
         /** @description Set a non-empty value to exclude visits with only one pageview. */
         excludeBounce?: string;
+        /** @description Filters applied to the analytics data. */
+        filters?: string;
         /** @description Hostname on which the activity occurred. */
         hostname?: string;
         /** @description Preferred language reported by the visitor browser. */

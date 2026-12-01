@@ -1,0 +1,405 @@
+.widget {
+  container-type: inline-size;
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.scope {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.375rem 1rem;
+  color: var(--zen-fg-muted);
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.scope > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.scope strong {
+  color: var(--zen-fg);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.state {
+  position: relative;
+  min-height: 220px;
+}
+
+.truncate {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.numeric,
+.statValue,
+.delta,
+.rawCounts,
+.ratioRows strong,
+.metricCell strong,
+.metricFact strong,
+.coverage,
+.reportTable td:not(:first-child),
+.barHeader strong,
+.retentionSummary strong {
+  font-variant-numeric: tabular-nums;
+}
+
+.chartStack {
+  display: grid;
+  gap: 1.25rem;
+}
+
+.donutLayout {
+  contain: layout style;
+  display: grid;
+  grid-template-columns: minmax(180px, 0.8fr) minmax(220px, 1.2fr);
+  gap: 1.25rem;
+  align-items: center;
+}
+
+.legend {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.legendRow {
+  display: grid;
+  grid-template-columns: 0.625rem minmax(0, 1fr) auto;
+  gap: 0.625rem;
+  align-items: center;
+  min-height: 2rem;
+  padding: 0.25rem 0.375rem;
+  border-radius: 0.375rem;
+}
+
+.legendRow:hover {
+  background: var(--zen-surface-sunken);
+}
+
+.swatch {
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 50%;
+}
+
+.statWidget {
+  display: grid;
+  align-content: center;
+  gap: 0.625rem;
+  min-height: 160px;
+}
+
+.statValueRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+  align-items: center;
+}
+
+.statValue {
+  color: var(--zen-fg);
+  font-size: clamp(1.75rem, 8cqi, 3.25rem);
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+  overflow-wrap: anywhere;
+}
+
+.statUnit,
+.rawCounts {
+  color: var(--zen-fg-muted);
+  font-size: 0.8125rem;
+}
+
+.delta {
+  padding: 0.2rem 0.5rem;
+  border-radius: 999px;
+  background: var(--zen-surface-sunken);
+  color: var(--zen-fg-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.delta[data-positive="true"] {
+  color: var(--zen-primary);
+}
+
+.ratioRows {
+  display: grid;
+  gap: 0.375rem;
+  padding-block: 0.625rem;
+  border-block: 1px solid var(--zen-border);
+}
+
+.ratioRows > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.ratioRows span {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--zen-fg-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.metricGrid {
+  contain: layout style;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  overflow: hidden;
+  border: 1px solid var(--zen-border);
+  border-radius: 0.625rem;
+  background: var(--zen-surface-sunken);
+}
+
+.metricCell {
+  display: grid;
+  align-content: center;
+  gap: 0.375rem;
+  min-width: 0;
+  min-height: 6.5rem;
+  padding: 1rem;
+}
+
+.metricCell + .metricCell {
+  border-inline-start: 1px solid var(--zen-border);
+}
+
+.metricCell span {
+  color: var(--zen-fg-muted);
+  font-size: 0.75rem;
+}
+
+.metricCell strong {
+  overflow-wrap: anywhere;
+  font-size: 1.125rem;
+  line-height: 1.25;
+}
+
+.reportTitle {
+  margin: 0 0 0.75rem;
+  color: var(--zen-fg);
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+
+.barList {
+  display: grid;
+  gap: 0.875rem;
+}
+
+.barRow {
+  display: grid;
+  gap: 0.375rem;
+}
+
+.barHeader {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.barHeader strong {
+  color: var(--zen-fg-muted);
+  font-size: 0.75rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.track {
+  height: 0.5rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--zen-surface-sunken);
+}
+
+.bar {
+  display: block;
+  height: 100%;
+  min-width: 2px;
+  border-radius: inherit;
+  background: var(--zen-primary);
+}
+
+.coverage {
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--zen-border);
+  color: var(--zen-fg-muted);
+  font-size: 0.75rem;
+}
+
+.compactMetrics {
+  contain: layout style;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-block: 1px solid var(--zen-border);
+}
+
+.metricFact {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.875rem;
+}
+
+.metricFact + .metricFact {
+  border-inline-start: 1px solid var(--zen-border);
+}
+
+.metricFact span {
+  color: var(--zen-fg-muted);
+  font-size: 0.75rem;
+}
+
+.metricFact strong {
+  font-size: 1.125rem;
+}
+
+.reportColumns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.5rem;
+}
+
+.retentionSummary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.25rem 1rem;
+  align-items: baseline;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--zen-border);
+}
+
+.retentionSummary > span {
+  color: var(--zen-fg-muted);
+  font-size: 0.75rem;
+}
+
+.retentionSummary > span:last-child {
+  grid-column: 1 / -1;
+}
+
+.tableScroll {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+
+.reportTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8125rem;
+}
+
+.reportTable th,
+.reportTable td {
+  padding: 0.625rem 0.75rem;
+  border-bottom: 1px solid var(--zen-border);
+  text-align: start;
+}
+
+.reportTable th {
+  color: var(--zen-fg-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.reportTable th:not(:first-child),
+.reportTable td:not(:first-child) {
+  text-align: end;
+}
+
+.reportTable td:first-child {
+  max-width: 24rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.inlineEmpty {
+  padding: 1.5rem 0;
+  color: var(--zen-fg-muted);
+  font-size: 0.8125rem;
+  text-align: center;
+}
+
+@container (max-width: 560px) {
+  .donutLayout,
+  .reportColumns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .metricGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .metricCell + .metricCell {
+    border-inline-start: 0;
+  }
+
+  .metricCell:nth-child(even) {
+    border-inline-start: 1px solid var(--zen-border);
+  }
+
+  .metricCell:nth-child(n + 3) {
+    border-top: 1px solid var(--zen-border);
+  }
+}
+
+@container (max-width: 480px) {
+  .compactMetrics {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .metricFact + .metricFact {
+    border-top: 1px solid var(--zen-border);
+    border-inline-start: 0;
+  }
+}
+
+.filterRow {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.625rem;
+  border: 1px solid var(--zen-border);
+  border-radius: 0.5rem;
+  background: var(--zen-surface-sunken);
+}
+
+.filterRowTop {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.375rem;
+  align-items: center;
+}
+
+.filterRowBottom {
+  display: grid;
+  grid-template-columns: minmax(7.5rem, auto) minmax(0, 1fr);
+  gap: 0.375rem;
+  align-items: center;
+}
+
+.pickerItem {
+  cursor: pointer;
+}
+
+.pickerItem:focus-visible,
+.tableScroll:focus-visible {
+  outline: 2px solid var(--zen-primary);
+  outline-offset: 2px;
+}

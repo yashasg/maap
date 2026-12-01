@@ -1,5 +1,9 @@
 import type { ComponentType } from 'react';
 import { TextBlock } from '@/app/(main)/boards/TextBlock';
+import { AppReportPanel } from '@/app/(main)/boards/widgets/AppReportPanel';
+import { EventPropertyBreakdown } from '@/app/(main)/boards/widgets/EventPropertyBreakdown';
+import { EventStatCard } from '@/app/(main)/boards/widgets/EventStatCard';
+import { NumericPropertyStats } from '@/app/(main)/boards/widgets/NumericPropertyStats';
 import { LinkMetricsBar } from '@/app/(main)/links/[linkId]/LinkMetricsBar';
 import { PixelMetricsBar } from '@/app/(main)/pixels/[pixelId]/PixelMetricsBar';
 import { BoardFunnel } from '@/app/(main)/websites/[websiteId]/(reports)/funnels/BoardFunnel';
@@ -36,12 +40,24 @@ import { CURRENCIES, DEFAULT_CURRENCY } from '@/lib/constants';
 export interface ConfigField {
   name: string;
   label: string;
-  type: 'select' | 'number' | 'text' | 'textarea' | 'report';
+  type:
+    | 'select'
+    | 'number'
+    | 'text'
+    | 'textarea'
+    | 'report'
+    | 'eventName'
+    | 'eventNames'
+    | 'propertyName'
+    | 'eventFilters';
   options?: { label: string; value: string }[];
   optionsByEntityType?: Record<string, { label: string; value: string }[]>;
   defaultValue?: any;
   reportType?: string;
   required?: boolean;
+  eventField?: string;
+  when?: (values: Record<string, any>) => boolean;
+  placeholder?: string;
 }
 
 export interface ComponentDefinition {
@@ -372,6 +388,272 @@ const componentDefinitions: ComponentDefinition[] = [
     group: 'Events',
     icon: ChartPie,
     component: EventsChart,
+    defaultProps: { limit: 10 },
+    configFields: [
+      {
+        name: 'eventNames',
+        label: 'Event names',
+        type: 'eventNames',
+        placeholder: 'signup, purchase',
+      },
+      {
+        name: 'filters',
+        label: 'Property filters',
+        type: 'eventFilters',
+        eventField: 'eventNames',
+        defaultValue: [],
+      },
+      {
+        name: 'groupByProperty',
+        label: 'Group by property',
+        type: 'propertyName',
+        eventField: 'eventNames',
+        placeholder: 'Property name',
+      },
+      {
+        name: 'limit',
+        label: 'Max series',
+        type: 'select',
+        options: LIMIT_OPTIONS,
+        defaultValue: '10',
+      },
+    ],
+  },
+  {
+    type: 'EventPropertyBreakdown',
+    name: 'Event property breakdown',
+    description: 'Rank values for one event property',
+    category: 'tables',
+    group: 'Events',
+    icon: Sheet,
+    component: EventPropertyBreakdown,
+    defaultProps: { display: 'table', limit: 10 },
+    configFields: [
+      {
+        name: 'eventName',
+        label: 'Event name',
+        type: 'eventName',
+        required: true,
+        placeholder: 'Choose an event',
+      },
+      {
+        name: 'propertyName',
+        label: 'Property',
+        type: 'propertyName',
+        eventField: 'eventName',
+        required: true,
+        placeholder: 'Choose a property',
+      },
+      {
+        name: 'filters',
+        label: 'Property filters',
+        type: 'eventFilters',
+        eventField: 'eventName',
+        defaultValue: [],
+      },
+      {
+        name: 'display',
+        label: 'Display',
+        type: 'select',
+        options: [
+          { label: 'Table', value: 'table' },
+          { label: 'Bar', value: 'bar' },
+          { label: 'Donut', value: 'donut' },
+        ],
+        defaultValue: 'table',
+      },
+      {
+        name: 'limit',
+        label: 'Max categories',
+        type: 'select',
+        options: LIMIT_OPTIONS,
+        defaultValue: '10',
+      },
+    ],
+  },
+  {
+    type: 'EventStatCard',
+    name: 'Event statistic',
+    description: 'Event occurrence count or ratio',
+    category: 'overview',
+    group: 'Events',
+    icon: PanelTop,
+    component: EventStatCard,
+    defaultProps: { mode: 'count' },
+    configFields: [
+      {
+        name: 'mode',
+        label: 'Mode',
+        type: 'select',
+        options: [
+          { label: 'Single count', value: 'count' },
+          { label: 'Ratio', value: 'ratio' },
+        ],
+        defaultValue: 'count',
+      },
+      {
+        name: 'eventName',
+        label: 'Event name',
+        type: 'eventName',
+        placeholder: 'All events',
+      },
+      {
+        name: 'filters',
+        label: 'Property filters',
+        type: 'eventFilters',
+        eventField: 'eventName',
+        defaultValue: [],
+      },
+      {
+        name: 'numeratorLabel',
+        label: 'Numerator label',
+        type: 'text',
+        placeholder: 'Completed',
+        when: values => values.mode === 'ratio',
+      },
+      {
+        name: 'denominatorEventName',
+        label: 'Denominator event',
+        type: 'eventName',
+        required: true,
+        placeholder: 'Choose an event',
+        when: values => values.mode === 'ratio',
+      },
+      {
+        name: 'denominatorFilters',
+        label: 'Denominator filters',
+        type: 'eventFilters',
+        eventField: 'denominatorEventName',
+        defaultValue: [],
+        when: values => values.mode === 'ratio',
+      },
+      {
+        name: 'denominatorLabel',
+        label: 'Denominator label',
+        type: 'text',
+        placeholder: 'Started',
+        when: values => values.mode === 'ratio',
+      },
+    ],
+  },
+  {
+    type: 'NumericPropertyStats',
+    name: 'Numeric property stats',
+    description: 'Average, median, p95, and range for a numeric property',
+    category: 'overview',
+    group: 'Events',
+    icon: ChartColumnBig,
+    component: NumericPropertyStats,
+    configFields: [
+      {
+        name: 'eventName',
+        label: 'Event name',
+        type: 'eventName',
+        required: true,
+        placeholder: 'Choose an event',
+      },
+      {
+        name: 'propertyName',
+        label: 'Property',
+        type: 'propertyName',
+        eventField: 'eventName',
+        required: true,
+        placeholder: 'Choose a numeric property',
+      },
+      {
+        name: 'filters',
+        label: 'Property filters',
+        type: 'eventFilters',
+        eventField: 'eventName',
+        defaultValue: [],
+      },
+      {
+        name: 'unit',
+        label: 'Unit',
+        type: 'text',
+        placeholder: 'ms, MB',
+      },
+    ],
+  },
+  {
+    type: 'AppReportPanel',
+    name: 'App report',
+    description: 'Versions, devices, accessibility, retention, and acquisition',
+    category: 'visualization',
+    group: 'App Reports',
+    icon: ChartPie,
+    component: AppReportPanel,
+    defaultProps: { report: 'versions', dimension: 'appVersion', limit: 10 },
+    configFields: [
+      {
+        name: 'report',
+        label: 'Report',
+        type: 'select',
+        options: [
+          { label: 'Versions & Builds', value: 'versions' },
+          { label: 'Overview', value: 'overview' },
+          { label: 'Devices', value: 'devices' },
+          { label: 'Retention', value: 'retention' },
+          { label: 'Event Types', value: 'event-types' },
+          { label: 'Accessibility', value: 'accessibility' },
+          { label: 'Acquisition', value: 'acquisition' },
+        ],
+        defaultValue: 'versions',
+      },
+      {
+        name: 'dimension',
+        label: 'Version dimension',
+        type: 'select',
+        options: [
+          { label: 'App Version', value: 'appVersion' },
+          { label: 'Build Number', value: 'buildNumber' },
+          { label: 'SDK Version', value: 'sdkVersion' },
+        ],
+        defaultValue: 'appVersion',
+        when: values => values.report === 'versions',
+      },
+      {
+        name: 'deviceReportId',
+        label: 'Device metric',
+        type: 'select',
+        options: [
+          { label: 'Models', value: 'models' },
+          { label: 'System Versions', value: 'systemVersions' },
+          { label: 'Types', value: 'types' },
+          { label: 'Platforms', value: 'platforms' },
+          { label: 'Screen Widths', value: 'screenWidths' },
+          { label: 'Screen Heights', value: 'screenHeights' },
+          { label: 'Color Schemes', value: 'colorSchemes' },
+          { label: 'Orientations', value: 'orientations' },
+        ],
+        defaultValue: 'models',
+        when: values => values.report === 'devices',
+      },
+      {
+        name: 'accessibilityReportId',
+        label: 'Accessibility metric',
+        type: 'select',
+        options: [
+          { label: 'Preferred Content Size', value: 'preferredContentSize' },
+          { label: 'Bold Text', value: 'boldText' },
+          { label: 'Reduce Motion', value: 'reduceMotion' },
+          { label: 'Reduce Transparency', value: 'reduceTransparency' },
+          { label: 'Darker System Colors', value: 'darkerSystemColors' },
+          { label: 'Differentiate Without Color', value: 'differentiateWithoutColor' },
+          { label: 'Inverted Colors', value: 'invertedColors' },
+        ],
+        defaultValue: 'preferredContentSize',
+        when: values => values.report === 'accessibility',
+      },
+      {
+        name: 'limit',
+        label: 'Rows',
+        type: 'select',
+        options: LIMIT_OPTIONS,
+        defaultValue: '10',
+        when: values => values.report !== 'overview',
+      },
+    ],
   },
 
   // Content

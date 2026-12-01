@@ -56,8 +56,10 @@ async function relationalQuery(
       coalesce(sum(cast(session_data.number_value as decimal)), 0) as "total",
       coalesce(avg(cast(session_data.number_value as decimal)), 0) as "average",
       coalesce(percentile_cont(0.5) within group (order by session_data.number_value), 0) as "median",
+      coalesce(percentile_cont(0.95) within group (order by session_data.number_value), 0) as "p95",
       coalesce(max(session_data.number_value), 0) as "max",
-      coalesce(min(session_data.number_value), 0) as "min"
+      coalesce(min(session_data.number_value), 0) as "min",
+      count(session_data.number_value)::int as "count"
     from session_data
     join filtered_sessions
       on filtered_sessions.session_id = session_data.session_id
@@ -106,8 +108,10 @@ async function clickhouseQuery(
       if(count() = 0, 0, sum(session_data.number_value)) as total,
       if(count() = 0, 0, avg(session_data.number_value)) as average,
       if(count() = 0, 0, median(session_data.number_value)) as median,
+      if(count() = 0, 0, quantile(0.95)(session_data.number_value)) as p95,
       if(count() = 0, 0, max(session_data.number_value)) as max,
-      if(count() = 0, 0, min(session_data.number_value)) as min
+      if(count() = 0, 0, min(session_data.number_value)) as min,
+      count() as count
     from session_data final
     join filtered_sessions
       on filtered_sessions.session_id = session_data.session_id

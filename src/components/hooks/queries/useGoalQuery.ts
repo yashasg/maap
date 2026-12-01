@@ -18,7 +18,10 @@ export function useGoalQuery(
           unit: params.unit,
           timezone: params.timezone,
         }
-      : params,
+      : {
+          ...params,
+          filters: params.filters?.length ? JSON.stringify(params.filters) : undefined,
+        },
     options,
   );
 }

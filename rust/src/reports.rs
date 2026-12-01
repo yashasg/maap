@@ -65,6 +65,8 @@ struct GoalParameters {
     #[serde(rename = "type")]
     action_type: String,
     value: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    filters: Option<Vec<FunnelStepFilter>>,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -436,7 +438,51 @@ fn parse_goal_parameters(value: &Value) -> Result<GoalParameters, &'static str> 
     Ok(GoalParameters {
         action_type: action_type.to_string(),
         value: value.to_string(),
+        filters: parse_event_filters(object.get("filters"))?,
     })
+}
+
+fn parse_event_filters(
+    value: Option<&Value>,
+) -> Result<Option<Vec<FunnelStepFilter>>, &'static str> {
+    let Some(value) = value else {
+        return Ok(None);
+    };
+    let values = value
+        .as_array()
+        .ok_or("Event property filters must be an array")?;
+    if values.is_empty() {
+        return Ok(None);
+    }
+    let mut filters = Vec::with_capacity(values.len());
+    for filter in values {
+        let filter = filter
+            .as_object()
+            .ok_or("Each event property filter must be an object")?;
+        let property = filter
+            .get("property")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .ok_or("Each event property filter requires a property")?;
+        let operator = filter
+            .get("operator")
+            .and_then(Value::as_str)
+            .ok_or("Each event property filter requires an operator")?;
+        if !matches!(operator, "eq" | "neq" | "c" | "dnc") {
+            return Err("Invalid event property filter operator");
+        }
+        let value = filter
+            .get("value")
+            .and_then(Value::as_str)
+            .ok_or("Each event property filter requires a value")?;
+        filters.push(FunnelStepFilter {
+            property: property.to_string(),
+            operator: operator.to_string(),
+            value: value.to_string(),
+        });
+    }
+    Ok(Some(filters))
 }
 
 fn coerced_positive_number(value: &Value) -> Option<f64> {
@@ -476,42 +522,7 @@ fn parse_funnel_parameters(value: &Value) -> Result<FunnelParameters, &'static s
             .get("value")
             .and_then(Value::as_str)
             .ok_or("Each funnel step requires a value")?;
-        let filters = match step.get("filters") {
-            None => None,
-            Some(value) => {
-                let values = value
-                    .as_array()
-                    .ok_or("Funnel step filters must be an array")?;
-                let mut filters = Vec::with_capacity(values.len());
-                for filter in values {
-                    let filter = filter
-                        .as_object()
-                        .ok_or("Each funnel step filter must be an object")?;
-                    let property = filter
-                        .get("property")
-                        .and_then(Value::as_str)
-                        .filter(|value| !value.is_empty())
-                        .ok_or("Each funnel step filter requires a property")?;
-                    let operator = filter
-                        .get("operator")
-                        .and_then(Value::as_str)
-                        .ok_or("Each funnel step filter requires an operator")?;
-                    if !matches!(operator, "eq" | "neq" | "c" | "dnc") {
-                        return Err("Invalid funnel step filter operator");
-                    }
-                    let value = filter
-                        .get("value")
-                        .and_then(Value::as_str)
-                        .ok_or("Each funnel step filter requires a value")?;
-                    filters.push(FunnelStepFilter {
-                        property: property.to_string(),
-                        operator: operator.to_string(),
-                        value: value.to_string(),
-                    });
-                }
-                Some(filters)
-            }
-        };
+        let filters = parse_event_filters(step.get("filters"))?;
         parsed_steps.push(FunnelStep {
             action_type: action_type.to_string(),
             value: step_value.to_string(),
@@ -1277,17 +1288,18 @@ fn push_step_match(qb: &mut QueryBuilder<'_, Postgres>, alias: &str, step: &Funn
     }
 }
 
-fn push_step_filters(
+fn push_event_filters(
     qb: &mut QueryBuilder<'_, Postgres>,
     alias: &str,
-    step: &FunnelStep,
+    action_type: &str,
+    filters: Option<&[FunnelStepFilter]>,
     website_id: Uuid,
     range: DateRange,
 ) {
-    if step.action_type != "event" {
+    if action_type != "event" {
         return;
     }
-    for filter in step.filters.as_deref().unwrap_or_default() {
+    for filter in filters.unwrap_or_default() {
         qb.push(" AND EXISTS (SELECT 1 FROM event_data ed WHERE ed.website_event_id = ")
             .push(alias)
             .push(".event_id AND ed.website_id = ")
@@ -1363,6 +1375,14 @@ fn goal_query(
     if is_like {
         qb.push(" ESCAPE '\\'");
     }
+    push_event_filters(
+        &mut qb,
+        "e",
+        &parameters.action_type,
+        parameters.filters.as_deref(),
+        website_id,
+        range,
+    );
     qb.push("), total AS (SELECT DISTINCT e.session_id FROM website_event e ");
     if filters.needs_session() {
         qb.push("JOIN session s ON s.session_id = e.session_id AND s.website_id = e.website_id ");
@@ -1425,7 +1445,14 @@ fn funnel_query(
             audience.push(&mut qb, "e", range.start, range.end);
             filters.push_bounce(&mut qb, range.start, range.end);
             push_step_match(&mut qb, "e", step);
-            push_step_filters(&mut qb, "e", step, website_id, range);
+            push_event_filters(
+                &mut qb,
+                "e",
+                &step.action_type,
+                step.filters.as_deref(),
+                website_id,
+                range,
+            );
         } else {
             qb.push(format!(
                 "we.session_id, we.created_at FROM level{index} l JOIN website_event we ON l.session_id = we.session_id WHERE we.website_id = "
@@ -1438,7 +1465,14 @@ fn funnel_query(
             .push(" AND we.created_at <= ")
             .push_bind(range.end);
             push_step_match(&mut qb, "we", step);
-            push_step_filters(&mut qb, "we", step, website_id, range);
+            push_event_filters(
+                &mut qb,
+                "we",
+                &step.action_type,
+                step.filters.as_deref(),
+                website_id,
+                range,
+            );
         }
         qb.push(")");
     }
@@ -1671,18 +1705,9 @@ async fn goal_stats(
         Ok(range) => range,
         Err(response) => return response,
     };
-    let parameters = match parse_goal_parameters(&Value::Object(
-        ["type", "value"]
-            .into_iter()
-            .filter_map(|key| {
-                params
-                    .get(key)
-                    .map(|value| (key.to_string(), Value::String(value.clone())))
-            })
-            .collect(),
-    )) {
+    let parameters = match goal_query_parameters(&params) {
         Ok(parameters) => parameters,
-        Err(message) => return bad_request(message),
+        Err(response) => return response,
     };
     let pool = match report_section_pool(&state, &headers, website_id, ReportKind::Goal).await {
         Ok(pool) => pool,
@@ -1709,6 +1734,23 @@ async fn goal_stats(
             "Unable to calculate goal",
         ),
     }
+}
+
+fn goal_query_parameters(params: &HashMap<String, String>) -> Result<GoalParameters, Response> {
+    let mut parameters: Map<String, Value> = ["type", "value"]
+        .into_iter()
+        .filter_map(|key| {
+            params
+                .get(key)
+                .map(|value| (key.to_string(), Value::String(value.clone())))
+        })
+        .collect();
+    if let Some(filters) = params.get("filters") {
+        let filters =
+            serde_json::from_str(filters).map_err(|_| bad_request("Invalid filters JSON"))?;
+        parameters.insert("filters".to_string(), filters);
+    }
+    parse_goal_parameters(&Value::Object(parameters)).map_err(bad_request)
 }
 
 async fn saved_goal_stats(
@@ -1901,6 +1943,57 @@ mod tests {
     }
 
     #[test]
+    fn parses_goal_event_filters() {
+        let without_filters =
+            parse_goal_parameters(&json!({ "type": "event", "value": "signup" })).unwrap();
+        assert_eq!(without_filters.filters, None);
+        assert_eq!(
+            parse_goal_parameters(&json!({ "type": "event", "value": "signup", "filters": [] }))
+                .unwrap()
+                .filters,
+            None
+        );
+
+        let with_filters = parse_goal_parameters(&json!({
+            "type": "event",
+            "value": "purchase",
+            "filters": [{ "property": " plan ", "operator": "eq", "value": "pro" }]
+        }))
+        .unwrap();
+        assert_eq!(
+            with_filters.filters,
+            Some(vec![FunnelStepFilter {
+                property: "plan".into(),
+                operator: "eq".into(),
+                value: "pro".into(),
+            }])
+        );
+        assert!(parse_goal_parameters(&json!({
+            "type": "event",
+            "value": "purchase",
+            "filters": [{ "property": "", "operator": "eq", "value": "pro" }]
+        }))
+        .is_err());
+        assert!(parse_goal_parameters(&json!({
+            "type": "event",
+            "value": "purchase",
+            "filters": [{ "property": "plan", "operator": "gt", "value": "pro" }]
+        }))
+        .is_err());
+
+        let query_parameters = goal_query_parameters(&HashMap::from([
+            ("type".to_string(), "event".to_string()),
+            ("value".to_string(), "purchase".to_string()),
+            (
+                "filters".to_string(),
+                r#"[{"property":"plan","operator":"eq","value":"pro"}]"#.to_string(),
+            ),
+        ]))
+        .unwrap();
+        assert_eq!(query_parameters.filters.unwrap()[0].property, "plan");
+    }
+
+    #[test]
     fn wildcard_escapes_sql_like_characters() {
         assert_eq!(wildcard("/plain_path"), (false, "/plain_path".into()));
         assert_eq!(wildcard("/docs/*/v2_*"), (true, "/docs/%/v2\\_%".into()));
@@ -1948,6 +2041,7 @@ mod tests {
             &GoalParameters {
                 action_type: "path".into(),
                 value: "/pricing".into(),
+                filters: None,
             },
         );
         let (matching, total) = goal.sql().split_once("), total AS").unwrap();
@@ -1985,6 +2079,61 @@ mod tests {
         );
         assert_eq!(funnel.sql().matches("s.browser").count(), 1);
         assert_eq!(funnel.sql().matches("JOIN session s").count(), 1);
+    }
+
+    #[test]
+    fn goal_property_filters_only_qualify_matching_events() {
+        let range = DateRange {
+            start: Utc.timestamp_millis_opt(1000).single().unwrap(),
+            end: Utc.timestamp_millis_opt(2000).single().unwrap(),
+        };
+        let scalar = scalar_filter_predicate(&HashMap::new()).unwrap();
+        let event_goal = goal_query(
+            Uuid::nil(),
+            range,
+            &scalar,
+            &Audience::default(),
+            &GoalParameters {
+                action_type: "event".into(),
+                value: "purchase".into(),
+                filters: Some(vec![FunnelStepFilter {
+                    property: "plan".into(),
+                    operator: "eq".into(),
+                    value: "pro".into(),
+                }]),
+            },
+        );
+        let (matching, total) = event_goal.sql().split_once("), total AS").unwrap();
+        assert!(matching.contains("EXISTS (SELECT 1 FROM event_data ed"));
+        assert!(matching.contains("ed.data_key"));
+        assert!(!total.contains("event_data"));
+
+        for parameters in [
+            GoalParameters {
+                action_type: "event".into(),
+                value: "purchase".into(),
+                filters: None,
+            },
+            GoalParameters {
+                action_type: "path".into(),
+                value: "/checkout".into(),
+                filters: Some(vec![FunnelStepFilter {
+                    property: "plan".into(),
+                    operator: "eq".into(),
+                    value: "pro".into(),
+                }]),
+            },
+        ] {
+            assert!(!goal_query(
+                Uuid::nil(),
+                range,
+                &scalar,
+                &Audience::default(),
+                &parameters,
+            )
+            .sql()
+            .contains("event_data"));
+        }
     }
 
     #[test]

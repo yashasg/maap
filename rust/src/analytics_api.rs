@@ -679,6 +679,19 @@ fn expanded_column(kind: &str) -> Option<(&'static str, bool, bool)> {
     })
 }
 
+fn expanded_event_filter(kind: &str, custom_only: bool) -> (&'static str, &'static str) {
+    if custom_only {
+        return ("e.event_type = 2", "count(*)");
+    }
+    if super::metrics::includes_custom_events_for_dimension(kind) {
+        return (
+            "e.event_type != 5",
+            "count(*) FILTER (WHERE e.event_type NOT IN (2, 5))",
+        );
+    }
+    ("e.event_type NOT IN (2, 5)", "count(*)")
+}
+
 async fn expanded_metrics(
     State(state): State<AppState>,
     Path(website_id): Path<Uuid>,
@@ -701,10 +714,10 @@ async fn expanded_metrics(
         Ok(scope) => scope,
         Err(response) => return response,
     };
-    let Some((column, join_session, custom_only)) = params
-        .get("type")
-        .and_then(|kind| expanded_column(kind.as_str()))
-    else {
+    let Some(kind) = params.get("type").map(String::as_str) else {
+        return error_response(StatusCode::BAD_REQUEST, "Invalid metric type");
+    };
+    let Some((column, join_session, custom_only)) = expanded_column(kind) else {
         return error_response(StatusCode::BAD_REQUEST, "Invalid metric type");
     };
     let (start, end) = date_bounds(&params);
@@ -727,11 +740,7 @@ async fn expanded_metrics(
     } else {
         "LEFT JOIN session s ON s.session_id = e.session_id AND s.website_id = e.website_id"
     };
-    let event_filter = if custom_only {
-        "e.event_type = 2"
-    } else {
-        "e.event_type NOT IN (2, 5)"
-    };
+    let (event_filter, pageview_count) = expanded_event_filter(kind, custom_only);
     let mut query = filtered_events(website_id, start, end, &filters, &audience);
     query.push(format!(
         r#"
@@ -742,7 +751,7 @@ async fn expanded_metrics(
                sum(CASE WHEN c = 1 THEN 1 ELSE 0 END)::bigint AS bounces,
                COALESCE(sum(EXTRACT(EPOCH FROM (max_time - min_time))), 0)::bigint AS totaltime
         FROM (
-          SELECT ({column})::text AS name, e.session_id, e.visit_id, count(*)::bigint AS c,
+          SELECT ({column})::text AS name, e.session_id, e.visit_id, {pageview_count}::bigint AS c,
                  min(e.created_at) AS min_time, max(e.created_at) AS max_time
           FROM filtered_events e
           {join}
@@ -911,6 +920,85 @@ async fn events(
     json_response(json!({ "data": data, "count": count, "page": page, "pageSize": page_size }))
 }
 
+fn event_series_query(
+    website_id: Uuid,
+    start: DateTime<Utc>,
+    end: DateTime<Utc>,
+    filters: &AnalyticsFilterSet,
+    audience: &Audience,
+    bucket: &str,
+    timezone: &str,
+    limit: i64,
+    group_by_property: Option<&str>,
+) -> Result<QueryBuilder<'static, Postgres>, Response> {
+    let mut query = filtered_events(website_id, start, end, filters, audience);
+    if let Some(property) = group_by_property {
+        query
+            .push(
+                r#", property_events AS (
+          SELECT e.created_at,
+                 COALESCE(CASE
+                   WHEN d.data_type = 2 THEN replace(d.number_value::text, '.0000', '')
+                   WHEN d.data_type = 4 THEN to_char(date_trunc('hour', d.date_value), 'YYYY-MM-DD HH24:MI:SS')
+                   ELSE d.string_value
+                 END, '') AS x
+          FROM filtered_events e
+          JOIN event_data d
+            ON d.website_event_id = e.event_id
+           AND d.website_id = e.website_id
+           AND d.created_at BETWEEN
+        "#,
+            )
+            .push_bind(start)
+            .push(" AND ")
+            .push_bind(end)
+            .push(" AND d.data_key = ")
+            .push_bind(property.to_string())
+            .push(
+                r#"
+          WHERE e.event_type = 2
+        ), top_values AS (
+          SELECT x
+          FROM property_events
+          WHERE x != ''
+          GROUP BY x
+          ORDER BY count(*) DESC
+          LIMIT
+        "#,
+            )
+            .push_bind(limit)
+            .push(
+                r#"
+        )
+        SELECT e.x, "#,
+            );
+        push_time_bucket(&mut query, "e.created_at", bucket, timezone)?;
+        query.push(
+            r#" AS t, count(*)::bigint AS y
+        FROM property_events e
+        JOIN top_values v ON v.x = e.x
+        GROUP BY 1, 2
+        ORDER BY 2"#,
+        );
+        return Ok(query);
+    }
+
+    query.push("SELECT event_name AS x, ");
+    push_time_bucket(&mut query, "e.created_at", bucket, timezone)?;
+    query.push(
+        r#" AS t, count(*)::bigint AS y
+        FROM filtered_events e
+        WHERE event_type = 2
+          AND event_name IN (
+            SELECT event_name FROM filtered_events
+            WHERE event_type = 2
+            GROUP BY event_name ORDER BY count(*) DESC LIMIT
+        "#,
+    );
+    query.push_bind(limit).push(") GROUP BY 1, 2 ORDER BY 2");
+    Ok(query)
+}
+
 async fn event_series(
     State(state): State<AppState>,
     Path(website_id): Path<Uuid>,
@@ -950,22 +1038,24 @@ async fn event_series(
         .and_then(|value| value.parse::<i64>().ok())
         .unwrap_or(500)
         .clamp(1, 1000);
-    let mut query = filtered_events(website_id, start, end, &filters, &audience);
-    query.push("SELECT event_name AS x, ");
-    if let Err(response) = push_time_bucket(&mut query, "e.created_at", bucket, &timezone) {
-        return response;
-    }
-    query.push(
-        r#" AS t, count(*)::bigint AS y
-        FROM filtered_events e
-        WHERE event_type = 2
-          AND event_name IN (
-            SELECT event_name FROM filtered_events
-            WHERE event_type = 2
-            GROUP BY event_name ORDER BY count(*) DESC LIMIT
-        "#,
-    );
-    query.push_bind(limit).push(") GROUP BY 1, 2 ORDER BY 2");
+    let group_by_property = params
+        .get("groupByProperty")
+        .map(|value| value.trim())
+        .filter(|value| !value.is_empty());
+    let mut query = match event_series_query(
+        website_id,
+        start,
+        end,
+        &filters,
+        &audience,
+        bucket,
+        &timezone,
+        limit,
+        group_by_property,
+    ) {
+        Ok(query) => query,
+        Err(response) => return response,
+    };
     match query.build().fetch_all(&pool).await {
         Ok(rows) => json_response(Value::Array(
             rows.into_iter()
@@ -1770,6 +1860,31 @@ async fn session_stats(
     }
 }
 
+fn session_weekly_query(
+    website_id: Uuid,
+    start: DateTime<Utc>,
+    end: DateTime<Utc>,
+    filters: &AnalyticsFilterSet,
+    audience: &Audience,
+    timezone: &str,
+) -> QueryBuilder<'static, Postgres> {
+    let mut query = filtered_events(website_id, start, end, filters, audience);
+    query
+        .push("SELECT extract(dow FROM e.created_at AT TIME ZONE ")
+        .push_bind(timezone.to_string())
+        .push(")::int AS day, extract(hour FROM e.created_at AT TIME ZONE ")
+        .push_bind(timezone.to_string())
+        .push(
+            r#")::int AS hour,
+               count(DISTINCT e.session_id)::bigint AS value
+        FROM filtered_events e
+        WHERE e.event_type != 5
+        GROUP BY 1, 2
+        "#,
+        );
+    query
+}
+
 async fn session_weekly(
     State(state): State<AppState>,
     Path(website_id): Path<Uuid>,
@@ -1800,20 +1915,7 @@ async fn session_weekly(
         Ok(timezone) => timezone,
         Err(response) => return response,
     };
-    let mut query = filtered_events(website_id, start, end, &filters, &audience);
-    query
-        .push("SELECT extract(dow FROM e.created_at AT TIME ZONE ")
-        .push_bind(timezone.clone())
-        .push(")::int AS day, extract(hour FROM e.created_at AT TIME ZONE ")
-        .push_bind(timezone)
-        .push(
-            r#")::int AS hour,
-               count(DISTINCT e.session_id)::bigint AS value
-        FROM filtered_events e
-        WHERE e.event_type NOT IN (2, 5)
-        GROUP BY 1, 2
-        "#,
-        );
+    let mut query = session_weekly_query(website_id, start, end, &filters, &audience, &timezone);
     let rows = match query.build().fetch_all(&pool).await {
         Ok(rows) => rows,
         Err(error) => return error_response(StatusCode::INTERNAL_SERVER_ERROR, error.to_string()),
@@ -2275,5 +2377,75 @@ async fn session_data_values(
                 .collect(),
         )),
         Err(error) => error_response(StatusCode::INTERNAL_SERVER_ERROR, error.to_string()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn test_scope() -> (AnalyticsFilterSet, Audience) {
+        (
+            AnalyticsFilterSet::from_params(&HashMap::new()).unwrap(),
+            Audience::default(),
+        )
+    }
+
+    #[test]
+    fn expanded_session_dimensions_include_custom_events_but_not_pageviews() {
+        assert_eq!(
+            expanded_event_filter("country", false),
+            (
+                "e.event_type != 5",
+                "count(*) FILTER (WHERE e.event_type NOT IN (2, 5))"
+            )
+        );
+        assert_eq!(
+            expanded_event_filter("browser", false),
+            ("e.event_type NOT IN (2, 5)", "count(*)")
+        );
+    }
+
+    #[test]
+    fn grouped_event_series_joins_properties_and_weekly_includes_custom_events() {
+        let (filters, audience) = test_scope();
+        let start = DateTime::<Utc>::from_timestamp_millis(1_000).unwrap();
+        let end = DateTime::<Utc>::from_timestamp_millis(2_000).unwrap();
+        let grouped = event_series_query(
+            Uuid::nil(),
+            start,
+            end,
+            &filters,
+            &audience,
+            "hour",
+            "UTC",
+            25,
+            Some("plan"),
+        )
+        .unwrap();
+        assert!(grouped.sql().contains("JOIN event_data d"));
+        assert!(grouped.sql().contains("d.data_key ="));
+        assert!(grouped.sql().contains("WHERE e.event_type = 2"));
+        assert!(grouped.sql().contains("ORDER BY count(*) DESC"));
+        assert!(grouped.sql().contains("LIMIT"));
+
+        let ungrouped = event_series_query(
+            Uuid::nil(),
+            start,
+            end,
+            &filters,
+            &audience,
+            "hour",
+            "UTC",
+            25,
+            None,
+        )
+        .unwrap();
+        assert!(ungrouped.sql().contains("SELECT event_name AS x"));
+        assert!(!ungrouped.sql().contains("JOIN event_data d"));
+
+        let weekly = session_weekly_query(Uuid::nil(), start, end, &filters, &audience, "UTC");
+        assert!(weekly.sql().contains("WHERE e.event_type != 5"));
+        assert!(!weekly.sql().contains("e.event_type NOT IN (2, 5)"));
     }
 }

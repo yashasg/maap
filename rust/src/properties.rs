@@ -440,9 +440,14 @@ fn controls(source: Source, operation: Operation) -> &'static [&'static str] {
             "timezone",
             "unit",
         ],
-        (Source::Event, Operation::NumericStats) => {
-            &["startAt", "endAt", "period", "eventName", "propertyName"]
-        }
+        (Source::Event, Operation::NumericStats) => &[
+            "startAt",
+            "endAt",
+            "period",
+            "eventName",
+            "propertyName",
+            "timezone",
+        ],
         (Source::Session, Operation::NumericStats) => {
             &["startAt", "endAt", "period", "propertyName", "timezone"]
         }
@@ -1442,6 +1447,8 @@ async fn event_numeric_series_query(
     ))
 }
 
+const NUMERIC_STATS_SELECT: &str = "SELECT COALESCE(sum(d.number_value), 0)::float8 AS total, COALESCE(avg(d.number_value), 0)::float8 AS average, COALESCE(percentile_cont(0.5) WITHIN GROUP (ORDER BY d.number_value), 0)::float8 AS median, COALESCE(percentile_cont(0.95) WITHIN GROUP (ORDER BY d.number_value), 0)::float8 AS p95, COALESCE(max(d.number_value), 0)::float8 AS max, COALESCE(min(d.number_value), 0)::float8 AS min, count(d.number_value)::bigint AS count";
+
 async fn event_numeric_stats_query(
     context: &Context,
     website_id: Uuid,
@@ -1450,9 +1457,8 @@ async fn event_numeric_stats_query(
 ) -> Result<Value, sqlx::Error> {
     let mut query = event_series_prefix(context, website_id, event_name);
     query
-        .push(
-            "SELECT COALESCE(sum(d.number_value), 0)::float8 AS total, COALESCE(avg(d.number_value), 0)::float8 AS average, COALESCE(percentile_cont(0.5) WITHIN GROUP (ORDER BY d.number_value), 0)::float8 AS median, COALESCE(max(d.number_value), 0)::float8 AS max, COALESCE(min(d.number_value), 0)::float8 AS min FROM event_data d JOIN filtered_events f ON f.event_id = d.website_event_id WHERE d.website_id = ",
-        )
+        .push(NUMERIC_STATS_SELECT)
+        .push(" FROM event_data d JOIN filtered_events f ON f.event_id = d.website_event_id WHERE d.website_id = ")
         .push_bind(website_id)
         .push(" AND d.created_at BETWEEN ")
         .push_bind(context.range.start)
@@ -1466,8 +1472,10 @@ async fn event_numeric_stats_query(
         "total": row.get::<f64, _>("total"),
         "average": row.get::<f64, _>("average"),
         "median": row.get::<f64, _>("median"),
+        "p95": row.get::<f64, _>("p95"),
         "max": row.get::<f64, _>("max"),
         "min": row.get::<f64, _>("min"),
+        "count": row.get::<i64, _>("count"),
     }))
 }
 
@@ -1684,9 +1692,8 @@ async fn session_numeric_stats_query(
 ) -> Result<Value, sqlx::Error> {
     let mut query = session_series_prefix(context, website_id);
     query
-        .push(
-            "SELECT COALESCE(sum(d.number_value), 0)::float8 AS total, COALESCE(avg(d.number_value), 0)::float8 AS average, COALESCE(percentile_cont(0.5) WITHIN GROUP (ORDER BY d.number_value), 0)::float8 AS median, COALESCE(max(d.number_value), 0)::float8 AS max, COALESCE(min(d.number_value), 0)::float8 AS min FROM session_data d JOIN filtered_sessions f ON f.session_id = d.session_id WHERE d.website_id = ",
-        )
+        .push(NUMERIC_STATS_SELECT)
+        .push(" FROM session_data d JOIN filtered_sessions f ON f.session_id = d.session_id WHERE d.website_id = ")
         .push_bind(website_id)
         .push(" AND d.data_key = ")
         .push_bind(property_name.to_string())
@@ -1696,8 +1703,10 @@ async fn session_numeric_stats_query(
         "total": row.get::<f64, _>("total"),
         "average": row.get::<f64, _>("average"),
         "median": row.get::<f64, _>("median"),
+        "p95": row.get::<f64, _>("p95"),
         "max": row.get::<f64, _>("max"),
         "min": row.get::<f64, _>("min"),
+        "count": row.get::<i64, _>("count"),
     }))
 }
 
@@ -1806,6 +1815,20 @@ mod tests {
                 .status,
             StatusCode::BAD_REQUEST
         );
+    }
+
+    #[test]
+    fn event_numeric_stats_accept_timezone_and_select_extended_stats() {
+        let valid = params(&[
+            ("startAt", "1000"),
+            ("endAt", "2000"),
+            ("eventName", "purchase"),
+            ("propertyName", "revenue"),
+            ("timezone", "UTC"),
+        ]);
+        assert!(validate_params(&valid, Source::Event, Operation::NumericStats).is_ok());
+        assert!(NUMERIC_STATS_SELECT.contains("AS p95"));
+        assert!(NUMERIC_STATS_SELECT.contains("AS count"));
     }
 
     #[test]
@@ -1970,6 +1993,8 @@ mod tests {
                 .await
                 .unwrap();
         assert_eq!(event_stats["total"], 59.5);
+        assert_eq!(event_stats["p95"], 59.5);
+        assert_eq!(event_stats["count"], 1);
         let event_array = event_array_query(&base_context(), website_id, "purchase", "items")
             .await
             .unwrap();
@@ -2009,8 +2034,16 @@ mod tests {
         assert_eq!(
             session_numeric_stats_query(&base_context(), website_id, "seats")
                 .await
-                .unwrap()["average"],
-            6.0
+                .unwrap(),
+            json!({
+                "total": 6.0,
+                "average": 6.0,
+                "median": 6.0,
+                "p95": 6.0,
+                "max": 6.0,
+                "min": 6.0,
+                "count": 1
+            })
         );
         assert_eq!(
             session_property_query(&base_context(), website_id, "plan")

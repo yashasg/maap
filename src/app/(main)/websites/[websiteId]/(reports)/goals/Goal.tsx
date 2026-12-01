@@ -1,10 +1,12 @@
 import { Column, Grid, Icon, ProgressBar, Row, Text } from '@umami/react-zen';
+import { formatFilterSummary } from '@/app/(main)/boards/widgets/eventFilters';
 import { LoadingPanel } from '@/components/common/LoadingPanel';
 import { useGoalQuery, useMessages, useNavigation } from '@/components/hooks';
 import { File, User } from '@/components/icons';
 import { SavedDefinitionEditButton } from '@/components/input/SavedDefinitionEditButton';
 import { Lightning } from '@/components/svg';
 import { formatLongNumber } from '@/lib/format';
+import type { EventFilterSpec } from '@/lib/types';
 import { GoalEditForm } from './GoalEditForm';
 
 export interface GoalProps {
@@ -15,6 +17,7 @@ export interface GoalProps {
     name: string;
     type: string;
     value: string;
+    filters?: EventFilterSpec[];
   };
   websiteId: string;
   startDate: Date;
@@ -45,6 +48,7 @@ export function Goal({
     ...parameters,
   });
   const isPage = parameters?.type === 'path';
+  const filterSummary = parameters.type === 'event' ? formatFilterSummary(parameters.filters) : '';
 
   return (
     <Grid gap>
@@ -80,7 +84,14 @@ export function Goal({
         <Row alignItems="center" justifyContent="space-between" gap>
           <Row alignItems="center" gap>
             <Icon>{parameters.type === 'path' ? <File /> : <Lightning />}</Icon>
-            <Text>{parameters.value}</Text>
+            <Column gap="1">
+              <Text>{parameters.value}</Text>
+              {filterSummary && (
+                <Text color="muted" size="sm" style={{ overflowWrap: 'anywhere' }}>
+                  {filterSummary}
+                </Text>
+              )}
+            </Column>
           </Row>
           <Row alignItems="center" gap>
             <Icon>
