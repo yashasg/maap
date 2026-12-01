@@ -39,6 +39,8 @@ x-umami-env: &umami-env
   MAAP_NODE_FALLBACK: ${MAAP_NODE_FALLBACK:-0}
   # Playwright/curl user agents are classified as bots; without this /api/send silently drops events.
   DISABLE_BOT_CHECK: "1"
+  # Keep seeded historical visits and live replay events in the same session across month boundaries.
+  SALT_ROTATION: "test-fixed-salt"
   # Test Cloudflare header enrichment without a bundled MaxMind database supplying a fallback.
   DISABLE_GEOIP: "1"
   DISABLE_TELEMETRY: "1"

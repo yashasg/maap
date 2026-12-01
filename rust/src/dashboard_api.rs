@@ -311,17 +311,16 @@ async fn handle_change_password(
         Ok(auth) => auth,
         Err(response) => return response,
     };
-    let current_password = body
-        .get("currentPassword")
-        .and_then(Value::as_str)
-        .unwrap_or("");
-    let new_password = body
+    let Some(current_password) = body.get("currentPassword").and_then(Value::as_str) else {
+        return error_response(StatusCode::BAD_REQUEST, "Current password is required");
+    };
+    let Some(new_password) = body
         .get("newPassword")
         .and_then(Value::as_str)
-        .unwrap_or("");
-    if new_password.len() < 8 {
+        .filter(|pw| pw.len() >= 8)
+    else {
         return error_response(StatusCode::BAD_REQUEST, "New password is too short");
-    }
+    };
     let stored = match sqlx::query_scalar::<_, String>(
         r#"SELECT password FROM "user" WHERE user_id = $1 AND deleted_at IS NULL"#,
     )
@@ -594,6 +593,9 @@ async fn telemetry_script() -> impl axum::response::IntoResponse {
 }
 
 async fn handle_api_keys(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    if super::auth::cloud_mode() {
+        return status_response(StatusCode::NOT_FOUND);
+    }
     let pool = match database(&state) {
         Ok(pool) => pool,
         Err(response) => return response,
@@ -637,6 +639,9 @@ async fn handle_delete_api_key(
     Path(key_id): Path<Uuid>,
     headers: HeaderMap,
 ) -> Response {
+    if super::auth::cloud_mode() {
+        return status_response(StatusCode::NOT_FOUND);
+    }
     let pool = match database(&state) {
         Ok(pool) => pool,
         Err(response) => return response,

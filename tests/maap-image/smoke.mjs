@@ -161,9 +161,26 @@ const reply = rpc.headers.get('content-type')?.includes('text/event-stream')
   : await rpc.json();
 assert.equal(reply?.result?.structuredContent?.current?.pageviews, 3);
 
-// Verify static app routes (/login, /websites), /_next/static chunks, and /app-icon -> /images/os/ios.png
-// are served directly by the Rust server (including when Node is completely severed).
-for (const appRoute of ['/login', '/websites', `/websites/${appID}`]) {
+// Verify /settings and /admin redirects and static app routes are served directly by Rust.
+for (const [from, to] of [
+  ['/settings', '/settings/preferences'],
+  ['/admin', '/admin/users'],
+]) {
+  const redir = await fetch(origin + from, { redirect: 'manual' });
+  assert.equal(redir.status, 307, `${from} redirects`);
+  assert.equal(redir.headers.get('location'), to);
+  assert.equal(redir.headers.get('x-maap-server'), 'rust');
+}
+for (const appRoute of [
+  '/login',
+  '/websites',
+  `/websites/${appID}`,
+  '/settings/preferences',
+  '/settings/profile',
+  '/settings/teams',
+  '/settings/security',
+  '/settings/api-keys',
+]) {
   const page = await request(appRoute);
   assert.equal(page.headers.get('x-maap-server'), 'rust', `${appRoute} served by Rust`);
   assert.match(
@@ -172,6 +189,7 @@ for (const appRoute of ['/login', '/websites', `/websites/${appID}`]) {
     `${appRoute} sets CSP frame-ancestors`,
   );
   assert.equal(page.headers.get('x-content-type-options'), 'nosniff');
+  assert.match(page.headers.get('content-type') || '', /text\/html/);
   const html = await page.text();
   assert.match(html, /Maap/);
   const chunkMatch = html.match(/\/_next\/static\/[^"'\s>]+\.js/);
@@ -183,6 +201,8 @@ for (const appRoute of ['/login', '/websites', `/websites/${appID}`]) {
 for (const apiPath of [
   '/api/auth/verify',
   '/api/2fa/status',
+  '/api/me/api-keys',
+  '/api/me/teams',
   '/api/me/websites',
   `/api/users/${user.id}/websites`,
   `/api/websites/${appID}`,
