@@ -34,20 +34,23 @@ jobs:
         with:
           persist-credentials: false
       - uses: pnpm/action-setup@v4
+        if: github.event_name != 'push'
         with:
           version: 12.3.4
           run_install: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '22.23.4'
-          cache: 'pnpm'
+          cache: ${{ github.event_name != 'push' && 'pnpm' || '' }}
       - name: Cache Playwright browsers
+        if: github.event_name != 'push'
         id: playwright-cache
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
           key: ${{ runner.os }}-playwright-${{ hashFiles('pnpm-lock.yaml') }}
       - name: Install test dependencies
+        if: github.event_name != 'push'
         run: |
           pnpm install --frozen-lockfile
           pnpm build:packages
@@ -62,6 +65,12 @@ jobs:
       - uses: docker/setup-buildx-action@v3
       - name: Set image name
         run: echo "UMAMI_IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/umami-td" >> "$GITHUB_ENV"
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
       - name: Build release Dockerfile for amd64
         uses: docker/build-push-action@v6
         with:
@@ -73,8 +82,8 @@ jobs:
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=registry,ref=${{ env.UMAMI_IMAGE }}:buildcache
+          cache-to: ${{ github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && format('type=registry,ref={0}:buildcache,mode=max', env.UMAMI_IMAGE) || '' }}
       - name: Exercise the default standalone Rust runtime with PostgreSQL
         run: |
           APP_SECRET="$(openssl rand -hex 32)"
@@ -96,17 +105,13 @@ jobs:
           bash deploy/maap/backup.sh
           bash deploy/maap/restore-drill.sh "$BACKUP_DIR"/maap-*.dump
       - name: Gate release on Playwright suites
+        # PRs and manual runs gate both Rust and Node parity; pushes to the default branch rely on the PR gate + smoke/restore drill above.
+        if: github.event_name != 'push'
         run: |
           status=0
           export UMAMI_TEST_IMAGE="$UMAMI_IMAGE:$GITHUB_SHA"
           export MAAP_NODE_FALLBACK=0
-          # PRs gate both Node and Rust parity; pushes to the default branch gate the deployed Rust runtime.
-          if [ "${{ github.event_name }}" = "push" ]; then
-            servers="rust"
-          else
-            servers="rust node"
-          fi
-          for MAAP_SERVER in $servers; do
+          for MAAP_SERVER in rust node; do
             export MAAP_SERVER
             api_log="$RUNNER_TEMP/${MAAP_SERVER}-api.log"
             e2e_log="$RUNNER_TEMP/${MAAP_SERVER}-e2e.log"
@@ -137,11 +142,7 @@ jobs:
           exit "$status"
       - name: Push tested SHA image to GHCR
         if: success() && github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && github.actor == github.repository_owner
-        env:
-          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker push "$UMAMI_IMAGE:$GITHUB_SHA"
+        run: docker push "$UMAMI_IMAGE:$GITHUB_SHA"
 
   deploy:
     needs: [checks, image]
