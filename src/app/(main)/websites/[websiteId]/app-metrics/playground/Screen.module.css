@@ -6,13 +6,14 @@
 
 .heading {
   display: grid;
-  gap: 0.35rem;
+  gap: 0.5rem;
+  max-width: 65ch;
 }
 
 .editorTabs {
   display: inline-flex;
   width: fit-content;
-  padding: 0.2rem;
+  padding: 0.25rem;
   border: 1px solid var(--zen-border);
   border-radius: 0.5rem;
   background: var(--zen-surface-sunken);
@@ -21,9 +22,9 @@
 .tab,
 .runButton {
   min-height: 2.5rem;
-  padding: 0.55rem 0.9rem;
+  padding: 0.5rem 0.75rem;
   border: 0;
-  border-radius: 0.35rem;
+  border-radius: 0.25rem;
   font: inherit;
   font-weight: 600;
   color: var(--zen-fg-muted);
@@ -42,13 +43,13 @@
 .select:focus-visible,
 .numberInput:focus-visible,
 .jsonEditor:focus-visible {
-  outline: 2px solid var(--zen-focus-ring);
+  outline: 2px solid var(--zen-focus-ring, var(--zen-primary));
   outline-offset: 2px;
 }
 
 .editor {
   display: grid;
-  gap: 1.25rem;
+  gap: 1rem;
 }
 
 .scope {
@@ -63,12 +64,11 @@
 }
 
 .scope li {
-  display: flex;
-  gap: 0.55rem;
-  align-items: center;
+  display: grid;
+  gap: 0.25rem;
+  align-content: center;
   min-height: 3.25rem;
   padding: 0.75rem 1rem;
-  color: var(--zen-fg-muted);
   border-right: 1px solid var(--zen-border);
 }
 
@@ -76,16 +76,16 @@
   border-right: 0;
 }
 
+.scope span {
+  color: var(--zen-fg-muted);
+  font-size: 0.75rem;
+  line-height: 1.25;
+}
+
 .scope strong {
-  display: grid;
-  place-items: center;
-  width: 1.65rem;
-  height: 1.65rem;
-  flex: 0 0 auto;
-  border: 1px solid var(--zen-border-strong);
-  border-radius: 50%;
   color: var(--zen-fg);
-  font-size: 0.78rem;
+  font-size: 0.875rem;
+  line-height: 1.25;
 }
 
 .fields {
@@ -96,7 +96,7 @@
 
 .field {
   display: grid;
-  gap: 0.45rem;
+  gap: 0.5rem;
   min-width: 0;
 }
 
@@ -110,7 +110,7 @@
 .jsonEditor {
   width: 100%;
   border: 1px solid var(--zen-border);
-  border-radius: 0.4rem;
+  border-radius: 0.5rem;
   color: var(--zen-fg);
   background: var(--zen-surface);
   font: inherit;
@@ -118,13 +118,13 @@
 
 .select,
 .numberInput {
-  min-height: 2.7rem;
-  padding: 0.55rem 0.7rem;
+  min-height: 2.5rem;
+  padding: 0.5rem 0.75rem;
 }
 
 .jsonEditor {
   min-height: 13rem;
-  padding: 0.9rem;
+  padding: 0.75rem;
   resize: vertical;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 0.85rem;
@@ -133,15 +133,17 @@
 }
 
 .help {
+  max-width: 65ch;
   color: var(--zen-fg-muted);
   font-size: 0.84rem;
   line-height: 1.5;
 }
 
 .notice {
-  padding: 0.8rem 1rem;
+  max-width: 65ch;
+  padding: 0.75rem 1rem;
   border: 1px solid var(--zen-border);
-  border-radius: 0.45rem;
+  border-radius: 0.5rem;
   color: var(--zen-fg-muted);
   background: var(--zen-surface-sunken);
   font-size: 0.88rem;
@@ -153,9 +155,10 @@
 }
 
 .error {
-  padding: 0.75rem 0.9rem;
+  max-width: 65ch;
+  padding: 0.75rem 1rem;
   border: 1px solid var(--zen-status-error);
-  border-radius: 0.45rem;
+  border-radius: 0.5rem;
   color: var(--zen-status-error);
   background: var(--zen-status-error-bg);
   font-size: 0.88rem;
@@ -185,20 +188,23 @@
 .tableWrap {
   width: 100%;
   overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  -webkit-overflow-scrolling: touch;
 }
 
 .table {
   width: 100%;
-  min-width: 620px;
+  min-width: 40rem;
   border-collapse: collapse;
   font-variant-numeric: tabular-nums;
 }
 
 .table th,
 .table td {
-  padding: 0.8rem 1rem;
+  padding: 0.75rem 1rem;
   border-bottom: 1px solid var(--zen-border);
   text-align: right;
+  vertical-align: middle;
   white-space: nowrap;
 }
 
@@ -211,6 +217,7 @@
 
 .table th {
   color: var(--zen-fg-muted);
+  background: var(--zen-surface);
   font-size: 0.78rem;
   font-weight: 600;
   letter-spacing: 0.02em;
@@ -235,15 +242,16 @@
 
 @media (max-width: 760px) {
   .scope {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: 1fr;
   }
 
-  .scope li:nth-child(2) {
+  .scope li {
     border-right: 0;
+    border-bottom: 1px solid var(--zen-border);
   }
 
-  .scope li:nth-child(-n + 2) {
-    border-bottom: 1px solid var(--zen-border);
+  .scope li:last-child {
+    border-bottom: 0;
   }
 
   .fields {
@@ -252,6 +260,7 @@
 
   .actions,
   .resultFooter {
+    gap: 0.5rem;
     align-items: stretch;
     flex-direction: column;
   }

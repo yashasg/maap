@@ -155,20 +155,24 @@ export default function PlaygroundScreen({ websiteId }: { websiteId: string }) {
 
       <Panel title="Query">
         <div id="playground-editor" className={styles.editor} role="tabpanel">
-          <ol className={styles.scope} aria-label="Query scope">
+          <ul className={styles.scope} aria-label="Query scope">
             <li>
-              <strong>1</strong> Authorized app
+              <span>App scope</span>
+              <strong>Authorized app</strong>
             </li>
             <li>
-              <strong>2</strong> Shared date range
+              <span>Date window</span>
+              <strong>Shared date range</strong>
             </li>
             <li>
-              <strong>3</strong> Read-only aggregate
+              <span>Access</span>
+              <strong>Read-only aggregate</strong>
             </li>
             <li>
-              <strong>4</strong> Bounded result
+              <span>Result size</span>
+              <strong>Bounded result</strong>
             </li>
-          </ol>
+          </ul>
 
           {mode === 'visual' ? (
             <div className={styles.fields}>

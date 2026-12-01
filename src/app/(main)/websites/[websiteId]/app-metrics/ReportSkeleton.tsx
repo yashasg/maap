@@ -63,15 +63,15 @@ export const deviceMetrics = [
 
 export function DevicesLayout({ children }: { children: ReactNode }) {
   return (
-    <Column gap="6">
+    <Column gap="6" minWidth="0">
       <Column gap="2">
         <Heading size="3xl">Devices</Heading>
-        <Text color="muted" style={{ maxWidth: '720px' }}>
+        <Text color="muted" style={{ maxWidth: '65ch' }}>
           Understand the hardware, operating systems, display sizes, and appearance settings
           reported by your app.
         </Text>
       </Column>
-      <Grid columns={{ base: '1fr', xl: 'repeat(2, minmax(0, 1fr))' }} gap="3">
+      <Grid columns={{ base: '1fr', xl: 'repeat(2, minmax(0, 1fr))' }} gap="4">
         {children}
       </Grid>
     </Column>
@@ -81,11 +81,11 @@ export function DevicesLayout({ children }: { children: ReactNode }) {
 export function DeviceMetricSkeleton({ visualization }: { visualization: 'list' | 'donut' }) {
   const table = <ListTableSkeleton title="Reported value" metric="Signals" itemCount={7} />;
   return (
-    <Column minHeight="290px" data-report-skeleton="device">
+    <Column minHeight="290px" minWidth="0" data-report-skeleton="device">
       {visualization === 'donut' ? (
         <Grid
-          columns={{ base: '1fr', md: 'minmax(220px, 1fr) minmax(220px, 1fr)' }}
-          gap="5"
+          columns={{ base: '1fr', md: 'minmax(0, 0.85fr) minmax(0, 1.15fr)' }}
+          gap="4"
           alignItems="center"
         >
           <Column height="230px" alignItems="center" justifyContent="center" aria-hidden>

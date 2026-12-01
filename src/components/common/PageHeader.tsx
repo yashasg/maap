@@ -25,14 +25,17 @@ export function PageHeader({
 }) {
   return (
     <Grid
-      columns={{ base: '1fr', md: '1fr 1fr' }}
-      paddingY="6"
-      marginBottom="6"
+      columns={children ? { base: '1fr', md: 'minmax(0, 1fr) auto' } : 'minmax(0, 1fr)'}
+      gap="4"
+      alignItems="start"
+      paddingTop="2"
+      paddingBottom="5"
+      marginBottom="4"
       border={showBorder ? 'bottom' : undefined}
     >
-      <Column gap="2">
+      <Column gap="2" minWidth="0">
         {label}
-        <Row alignItems="center" gap="3">
+        <Row alignItems="center" gap="3" wrap="wrap">
           {icon && (
             <Icon size="md" color="muted">
               {icon}
@@ -52,14 +55,16 @@ export function PageHeader({
           )}
         </Row>
         {description && (
-          <Text color="muted" truncate style={{ maxWidth: 600 }} title={description}>
+          <Text color="muted" style={{ maxWidth: '65ch' }}>
             {description}
           </Text>
         )}
       </Column>
-      <Row justifyContent="flex-end" alignItems="center">
-        {children}
-      </Row>
+      {children && (
+        <Row justifyContent={{ base: 'flex-start', md: 'flex-end' }} alignItems="center">
+          {children}
+        </Row>
+      )}
     </Grid>
   );
 }

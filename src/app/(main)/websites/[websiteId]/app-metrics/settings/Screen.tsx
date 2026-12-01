@@ -407,7 +407,7 @@ export default function Screen({ websiteId }: { websiteId: string }) {
               Delete app
             </Button>
             <Modal>
-              <Dialog title="Delete app" style={{ width: 400 }}>
+              <Dialog title="Delete app" style={{ width: 'min(25rem, calc(100vw - 2rem))' }}>
                 {({ close }) => (
                   <WebsiteDeleteForm websiteId={websiteId} onSave={handleDelete} onClose={close} />
                 )}

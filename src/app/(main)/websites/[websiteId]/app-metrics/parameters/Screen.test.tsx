@@ -49,7 +49,7 @@ test('renders observed custom and SDK parameter types without exposing values', 
   });
 
   expect(mockUsePropertyFieldsQuery).toHaveBeenCalledWith('event', 'app-1', undefined);
-  expect(screen.getAllByRole('heading', { name: 'Parameters' })).toHaveLength(2);
+  expect(screen.getByRole('heading', { name: 'Parameters' })).toBeInTheDocument();
   expect(screen.getByRole('columnheader', { name: 'Name' })).toBeInTheDocument();
   expect(screen.getByRole('columnheader', { name: 'Type' })).toBeInTheDocument();
 

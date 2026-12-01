@@ -78,11 +78,13 @@ export function WorkspacePoll() {
       <details className={styles.disclosure}>
         <summary className={styles.summary}>
           <span className={styles.summaryCopy}>
-            <span className={styles.badge}>Quick check-in</span>
             <strong id={`${groupId}-question`} className={styles.question}>
               What brought you to Maap?
             </strong>
-            <span className={styles.summaryText}>{summaryText}</span>
+            <span className={styles.summaryMeta}>
+              <span className={styles.promptLabel}>Quick check-in</span>
+              <span className={styles.summaryText}>{summaryText}</span>
+            </span>
           </span>
           <ChevronRight className={styles.arrow} aria-hidden="true" size={20} />
         </summary>

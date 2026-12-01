@@ -1,10 +1,10 @@
 .card {
+  min-width: 0;
   overflow: hidden;
   color: var(--zen-fg);
   background: color-mix(in srgb, var(--zen-surface-sunken) 76%, var(--zen-surface));
   border: 1px solid var(--zen-border);
-  border-radius: 14px;
-  box-shadow: 0 1px 2px color-mix(in srgb, var(--zen-fg) 5%, transparent);
+  border-radius: 0.75rem;
 }
 
 .disclosure {
@@ -13,11 +13,12 @@
 
 .summary {
   display: flex;
-  min-height: 132px;
+  min-width: 0;
+  min-height: 7rem;
   align-items: center;
   justify-content: space-between;
-  gap: 20px;
-  padding: 22px 20px;
+  gap: 1rem;
+  padding: 1.25rem;
   cursor: pointer;
   list-style: none;
   user-select: none;
@@ -37,7 +38,7 @@
 
 .summary:focus-visible {
   outline: 2px solid var(--zen-focus-ring, var(--zen-primary));
-  outline-offset: -3px;
+  outline-offset: -0.25rem;
 }
 
 .summaryCopy {
@@ -45,36 +46,42 @@
   min-width: 0;
   flex-direction: column;
   align-items: flex-start;
-  gap: 8px;
+  gap: 0.5rem;
 }
 
-.badge {
-  display: inline-flex;
-  align-items: center;
-  min-height: 24px;
-  padding: 3px 8px;
-  color: #8a4b0f;
-  background: #fff0d0;
-  border: 1px solid #f3d29a;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.035em;
-  line-height: 1;
-  text-transform: uppercase;
+.summary > *,
+.summaryMeta > *,
+.option > *,
+.loading > * {
+  min-width: 0;
+}
+
+.summaryMeta {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+  color: var(--zen-fg-muted);
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+
+.promptLabel {
+  font-weight: 650;
 }
 
 .question {
-  font-size: 17px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 1rem;
   font-weight: 650;
-  line-height: 1.3;
+  line-height: 1.5;
   letter-spacing: -0.01em;
 }
 
 .summaryText {
-  color: var(--zen-fg-muted);
-  font-size: 13px;
-  line-height: 1.45;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .arrow {
@@ -88,14 +95,16 @@
 }
 
 .content {
-  padding: 0 20px 20px;
+  min-width: 0;
+  padding: 0 1.25rem 1.25rem;
   border-top: 1px solid var(--zen-border);
 }
 
 .form,
 .feedback,
 .loading {
-  padding-top: 20px;
+  min-width: 0;
+  padding-top: 1.25rem;
 }
 
 .fieldset {
@@ -106,9 +115,9 @@
 
 .fieldset legend {
   padding: 0;
-  margin-bottom: 12px;
+  margin-bottom: 0.75rem;
   color: var(--zen-fg-muted);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 650;
   letter-spacing: 0.025em;
   text-transform: uppercase;
@@ -116,21 +125,23 @@
 
 .options {
   display: grid;
-  gap: 8px;
+  min-width: 0;
+  gap: 0.5rem;
 }
 
 .option {
   display: flex;
-  min-height: 44px;
+  min-width: 0;
+  min-height: 2.75rem;
   align-items: center;
-  gap: 10px;
-  padding: 9px 11px;
+  gap: 0.75rem;
+  padding: 0.5rem 0.75rem;
   background: var(--zen-surface);
   border: 1px solid var(--zen-border);
-  border-radius: 9px;
+  border-radius: 0.5rem;
   cursor: pointer;
-  font-size: 14px;
-  line-height: 1.4;
+  font-size: 0.875rem;
+  line-height: 1.5;
 }
 
 .option:hover {
@@ -152,8 +163,8 @@
 }
 
 .option input {
-  width: 16px;
-  height: 16px;
+  width: 1rem;
+  height: 1rem;
   flex: 0 0 auto;
   margin: 0;
   accent-color: var(--zen-primary);
@@ -163,9 +174,9 @@
 .feedback p,
 .error,
 .success {
-  margin: 14px 0 0;
-  font-size: 12px;
-  line-height: 1.55;
+  margin: 0.75rem 0 0;
+  font-size: 0.75rem;
+  line-height: 1.5;
 }
 
 .privacy,
@@ -174,27 +185,27 @@
 }
 
 .error {
-  color: #b42318;
+  color: var(--zen-status-error);
 }
 
 .success {
-  color: #247a42;
+  color: var(--zen-status-success);
 }
 
 .saveButton,
 .secondaryButton {
-  min-height: 40px;
-  padding: 8px 14px;
-  border-radius: 9px;
+  min-height: 2.5rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.5rem;
   font: inherit;
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 650;
   cursor: pointer;
 }
 
 .saveButton {
   width: 100%;
-  margin-top: 16px;
+  margin-top: 1rem;
   color: var(--zen-primary-fg);
   background: var(--zen-primary);
   border: 1px solid var(--zen-primary);
@@ -215,7 +226,7 @@
 }
 
 .secondaryButton {
-  margin-top: 12px;
+  margin-top: 0.75rem;
   color: var(--zen-fg);
   background: var(--zen-surface);
   border: 1px solid var(--zen-border-strong);
@@ -230,14 +241,14 @@
 .loading {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 0.5rem;
   color: var(--zen-fg-muted);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .loadingDot {
-  width: 8px;
-  height: 8px;
+  width: 0.5rem;
+  height: 0.5rem;
   background: var(--zen-primary);
   border-radius: 50%;
   animation: pulse 1.2s ease-in-out infinite;
@@ -266,16 +277,13 @@
   }
 }
 
-:global([data-theme="dark"]) .badge {
-  color: #ffd89a;
-  background: rgba(175, 98, 19, 0.2);
-  border-color: rgba(244, 184, 96, 0.32);
-}
+@media (max-width: 620px) {
+  .summary {
+    min-height: 6rem;
+    padding: 1rem;
+  }
 
-:global([data-theme="dark"]) .error {
-  color: #ffb4ab;
-}
-
-:global([data-theme="dark"]) .success {
-  color: #8bd5a5;
+  .content {
+    padding: 0 1rem 1rem;
+  }
 }

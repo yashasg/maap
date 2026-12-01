@@ -276,25 +276,26 @@ export default function Screen({ websiteId }: { websiteId: string }) {
                     Distinct SDK identities active per calendar day in {data.range.timezone}
                   </Text>
                 </div>
-                <Text color="muted" size="sm">
-                  {formatDate(data.dailyUsers[0]?.x ?? '')} –{' '}
-                  {formatDate(data.dailyUsers.at(-1)?.x ?? '')}
-                </Text>
+                <div className={styles.panelMeta}>
+                  <Text color="muted" size="sm">
+                    {formatDate(data.dailyUsers[0]?.x ?? '')} –{' '}
+                    {formatDate(data.dailyUsers.at(-1)?.x ?? '')}
+                  </Text>
+                  <Button
+                    size="sm"
+                    variant="quiet"
+                    aria-label="Refresh overview"
+                    isDisabled={query.isFetching}
+                    onPress={() => query.refetch()}
+                  >
+                    <Icon>
+                      <RefreshCw />
+                    </Icon>
+                    Refresh
+                  </Button>
+                </div>
               </div>
               <DailyUsersChart values={data.dailyUsers} />
-              <Button
-                size="sm"
-                variant="quiet"
-                aria-label="Refresh overview"
-                style={{ alignSelf: 'flex-start' }}
-                isDisabled={query.isFetching}
-                onPress={() => query.refetch()}
-              >
-                <Icon>
-                  <RefreshCw />
-                </Icon>
-                Refresh
-              </Button>
             </Panel>
 
             <div className={styles.metricStrip}>

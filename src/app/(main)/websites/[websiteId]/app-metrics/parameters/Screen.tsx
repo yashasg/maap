@@ -72,13 +72,13 @@ export default function ParametersScreen({ websiteId }: { websiteId: string }) {
       : undefined;
 
   return (
-    <Column gap="6">
+    <Column gap="4" minWidth="0">
       <PageHeader
         title="Parameters"
         description="Parameters observed for this app in the selected date range."
         showBorder={false}
       />
-      <Panel title="Parameters">
+      <Panel minWidth="0">
         <LoadingPanel
           data={rows}
           error={error || responseError}
@@ -92,14 +92,14 @@ export default function ParametersScreen({ websiteId }: { websiteId: string }) {
         >
           {rows && (
             <DataTable data={rows}>
-              <DataColumn id="propertyName" label="Name" width="minmax(180px, 1fr)">
+              <DataColumn id="propertyName" label="Name" width="minmax(0, 1fr)">
                 {(row: ParameterRow) => (
-                  <Text truncate title={row.propertyName}>
+                  <Text truncate title={row.propertyName} style={{ fontFamily: 'monospace' }}>
                     {row.propertyName}
                   </Text>
                 )}
               </DataColumn>
-              <DataColumn id="type" label="Type" width="140px">
+              <DataColumn id="type" label="Type" width="112px">
                 {(row: ParameterRow) => <Text color="muted">{row.type}</Text>}
               </DataColumn>
             </DataTable>

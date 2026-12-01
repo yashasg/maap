@@ -90,7 +90,7 @@ export default function SetupScreen({ websiteId }: { websiteId: string }) {
   });
 
   return (
-    <Column gap="6" minWidth="0">
+    <Column className={styles.screen} gap="6" minWidth="0">
       <PageHeader
         title="Setup"
         description="Connect a verified SDK to this app, then confirm its first test signal in Maap."
@@ -99,7 +99,7 @@ export default function SetupScreen({ websiteId }: { websiteId: string }) {
 
       <Column gap="3">
         <Heading size="lg">Connection details</Heading>
-        <Text color="muted">
+        <Text className={styles.prose} color="muted">
           These values route events to this app. They are identifiers, not credentials.
         </Text>
         <div className={styles.identityGrid}>
@@ -120,7 +120,7 @@ export default function SetupScreen({ websiteId }: { websiteId: string }) {
         </div>
         <Alert>
           <AlertTitle>Leave the SDK namespace unset</AlertTitle>
-          <AlertDescription>
+          <AlertDescription className={styles.prose}>
             Maap uses the App ID to select the app. A TelemetryDeck namespace changes the endpoint;
             it is not an organization or team identifier.
           </AlertDescription>
@@ -131,7 +131,7 @@ export default function SetupScreen({ websiteId }: { websiteId: string }) {
         <Heading size="lg">Set up the Swift SDK</Heading>
         <details>
           <summary>Other SDKs</summary>
-          <Text color="muted">
+          <Text className={styles.prose} color="muted">
             Only Swift {SWIFT_VERSION} is verified with Maap. Before using another SDK, check its
             ingest URL, request body, and Test Mode behavior.
           </Text>
@@ -143,7 +143,7 @@ export default function SetupScreen({ websiteId }: { websiteId: string }) {
           <li className={styles.step}>
             <Column gap="2" minWidth="0">
               <Heading size="sm">Add the exact Swift package version</Heading>
-              <Text color="muted">
+              <Text className={styles.prose} color="muted">
                 In Xcode, add the package URL and choose Exact Version {SWIFT_VERSION}.
               </Text>
               <div className={styles.codeShell}>
@@ -158,7 +158,7 @@ export default function SetupScreen({ websiteId }: { websiteId: string }) {
           <li className={styles.step}>
             <Column gap="2" minWidth="0">
               <Heading size="sm">Initialize once from the app entry point</Heading>
-              <Text color="muted">
+              <Text className={styles.prose} color="muted">
                 Keep the namespace unset. The base URL must end before <code>/v2/</code>; the SDK
                 appends that path.
               </Text>
@@ -172,9 +172,9 @@ export default function SetupScreen({ websiteId }: { websiteId: string }) {
           </li>
 
           <li className={styles.step}>
-            <Column gap="2">
+            <Column gap="2" minWidth="0">
               <Heading size="sm">Send a test signal from a Debug build</Heading>
-              <Text color="muted">
+              <Text className={styles.prose} color="muted">
                 Track a screen or a non-identifying named action. Do not submit a synthetic event
                 from this production dashboard.
               </Text>
@@ -182,9 +182,9 @@ export default function SetupScreen({ websiteId }: { websiteId: string }) {
           </li>
 
           <li className={styles.step}>
-            <Column gap="2">
+            <Column gap="2" minWidth="0">
               <Heading size="sm">Verify it in Test Mode</Heading>
-              <Text color="muted">
+              <Text className={styles.prose} color="muted">
                 Open Recent Events with Test Mode enabled and look for the fresh signal from your
                 device.
               </Text>
@@ -203,7 +203,7 @@ export default function SetupScreen({ websiteId }: { websiteId: string }) {
         <Alert>
           <AlertTitle>Confirm the ingest route before shipping</AlertTitle>
           <AlertDescription>
-            <p>
+            <p className={styles.prose}>
               The URL above is this Maap server&apos;s origin. Your operator must allow the app to
               reach <code>/v2/</code> over HTTPS without an interactive dashboard login. Never embed
               access tokens, API keys or passwords in the app.

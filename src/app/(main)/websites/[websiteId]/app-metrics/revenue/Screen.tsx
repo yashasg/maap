@@ -1,9 +1,10 @@
 'use client';
 
-import { Button, Code, Column, Heading, Icon, Loading, Row, Text } from '@umami/react-zen';
+import { Button, Code, Column, Grid, Heading, Icon, Loading, Row, Text } from '@umami/react-zen';
 import { useState } from 'react';
 import { CopyButton } from '@/components/common/CopyButton';
 import { EmptyPlaceholder } from '@/components/common/EmptyPlaceholder';
+import { PageHeader } from '@/components/common/PageHeader';
 import { Panel } from '@/components/common/Panel';
 import {
   useAppSettingsMutation,
@@ -87,25 +88,23 @@ export default function RevenueScreen({ websiteId }: { websiteId: string }) {
   };
 
   return (
-    <Column gap="5">
-      <Column gap="2">
-        <Heading size="3xl">Revenue</Heading>
-        <Text color="muted">
-          Review purchase revenue received by Maap. Analytics revenue is operational data, not a
-          replacement for payment-processor accounting.
-        </Text>
-      </Column>
+    <Column gap="5" minWidth="0">
+      <PageHeader
+        title="Revenue"
+        description="Review purchase revenue received by Maap. Analytics revenue is operational data, not a replacement for payment-processor accounting."
+        showBorder={false}
+      />
 
       {state === 'loading' && (
-        <Panel minHeight="360px">
-          <Column alignItems="center" justifyContent="center" minHeight="320px">
+        <Panel minHeight="240px" minWidth="0">
+          <Column alignItems="center" justifyContent="center" minHeight="200px">
             <Loading icon="spinner" placement="inline" />
           </Column>
         </Panel>
       )}
 
       {state === 'error' && (
-        <Panel minHeight="360px">
+        <Panel minHeight="240px" minWidth="0">
           <EmptyPlaceholder
             icon={<AlertTriangle />}
             title="Revenue could not be loaded"
@@ -137,16 +136,16 @@ export default function RevenueScreen({ websiteId }: { websiteId: string }) {
       )}
 
       {(state === 'zero' || state === 'report') && (
-        <Column gap="4">
+        <Column gap="4" minWidth="0">
           {state === 'zero' && (
-            <Panel>
-              <Row gap="3" alignItems="center">
+            <Panel minWidth="0">
+              <Row gap="3" alignItems="start" minWidth="0">
                 <Icon color="primary">
                   <CircleCheck />
                 </Icon>
-                <Column gap="1">
+                <Column gap="1" minWidth="0">
                   <Text weight="bold">Revenue reporting is enabled</Text>
-                  <Text color="muted">
+                  <Text color="muted" style={{ maxWidth: '65ch' }}>
                     Maap received no {currency} revenue in the selected range. This is a real zero,
                     not a setup or loading state.
                   </Text>
@@ -187,15 +186,15 @@ function RevenueSetup({
 )`;
 
   return (
-    <Panel minHeight="440px">
-      <Column gap="5" maxWidth="680px" padding="6" style={{ margin: '0 auto' }}>
-        <Row gap="3" alignItems="center">
+    <Panel minWidth="0">
+      <Column gap="6" width="100%" maxWidth="760px" minWidth="0" style={{ margin: '0 auto' }}>
+        <Row gap="3" alignItems="start" minWidth="0">
           <Icon color="primary" size="lg">
             <BadgeDollarSign />
           </Icon>
-          <Column gap="1">
+          <Column gap="1" minWidth="0">
             <Heading size="2xl">Set up revenue tracking</Heading>
-            <Text color="muted">
+            <Text color="muted" style={{ maxWidth: '65ch' }}>
               Send purchase events through the same TelemetryDeck SDK connection already used by
               this app. No paid integration or payment-provider access is required.
             </Text>
@@ -208,7 +207,7 @@ function RevenueSetup({
             Revenue is never converted between currencies. Select the ISO currency you send with
             each purchase.
           </Text>
-          <Column maxWidth="320px">
+          <Column width="100%" maxWidth="320px">
             <CurrencySelect value={currency} onChange={onCurrencyChange} />
           </Column>
         </Column>
@@ -219,31 +218,47 @@ function RevenueSetup({
             Maap stores positive revenue values from event parameters and reports the amount exactly
             as sent.
           </Text>
-          <Row
+          <Grid
+            columns={{ base: 'minmax(0, 1fr)', md: 'minmax(0, 1fr) auto' }}
             alignItems="start"
-            justifyContent="space-between"
             gap="3"
             padding="4"
+            minWidth="0"
             style={{
               backgroundColor: 'var(--zen-background-muted)',
               borderRadius: 'var(--zen-radius)',
             }}
           >
-            <Code style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{snippet}</Code>
+            <Code
+              style={{
+                display: 'block',
+                minWidth: 0,
+                maxWidth: '100%',
+                overflowX: 'auto',
+                whiteSpace: 'pre',
+              }}
+            >
+              {snippet}
+            </Code>
             <CopyButton value={snippet} label="Copy Swift revenue example" />
-          </Row>
+          </Grid>
           <Text size="sm" color="muted">
             Use one currency per event. Maap does not calculate taxes, fees, refunds, exchange
             rates, or processor-final net revenue.
           </Text>
         </Column>
 
-        <Row gap="3" wrap="wrap">
+        <Grid
+          columns={{ base: 'minmax(0, 1fr)', sm: 'max-content max-content' }}
+          gap="3"
+          alignItems="center"
+          minWidth="0"
+        >
           <Button variant="primary" onPress={onConfigured} isDisabled={!canWrite || isSaving}>
             {isSaving ? 'Enabling revenue report…' : 'Enable revenue report'}
           </Button>
           <Button onPress={onOpenSetup}>Review app SDK setup</Button>
-        </Row>
+        </Grid>
         {!canWrite && (
           <Text size="sm" color="muted">
             You can review the integration, but you do not have permission to enable this app’s

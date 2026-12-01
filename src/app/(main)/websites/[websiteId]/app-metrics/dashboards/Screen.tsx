@@ -224,7 +224,13 @@ function NewDashboardForm({
       >
         <TextField autoFocus autoComplete="off" maxLength={100} />
       </FormField>
-      <Row justifyContent="flex-end" paddingTop="3">
+      <Row
+        className={styles.formActions}
+        justifyContent="flex-end"
+        wrap="wrap"
+        gap="2"
+        paddingTop="3"
+      >
         <Button type="button" variant="quiet" isDisabled={isPending} onPress={onCancel}>
           Cancel
         </Button>
@@ -275,7 +281,7 @@ function ImportDashboardForm({
       }}
     >
       <Column gap="3">
-        <label>
+        <label className={styles.fileField}>
           Dashboard export file (.json)
           <input
             type="file"
@@ -295,7 +301,7 @@ function ImportDashboardForm({
             {error}
           </p>
         )}
-        <Row justifyContent="flex-end" gap="2">
+        <Row className={styles.formActions} justifyContent="flex-end" wrap="wrap" gap="2">
           <Button type="button" variant="quiet" isDisabled={pending} onPress={onClose}>
             Cancel
           </Button>
@@ -397,14 +403,24 @@ export default function DashboardsScreen({ websiteId }: { websiteId: string }) {
   const error = websiteError || boardsQuery.error;
 
   return (
-    <Column gap="4">
-      <Row justifyContent="space-between" alignItems="center" wrap="wrap" gap="3">
-        <Column gap="1">
+    <Column className={styles.screen} gap="4">
+      <Row
+        className={styles.pageHeader}
+        justifyContent="space-between"
+        alignItems="center"
+        wrap="wrap"
+        gap="3"
+      >
+        <Column className={styles.titleBlock} gap="1">
           <Heading>Dashboards</Heading>
           <Text color="muted">Build app-scoped views from Maap Board components.</Text>
         </Column>
         {!isSidebarVisible && (
-          <Button variant="outline" onPress={() => setIsSidebarVisible(true)}>
+          <Button
+            className={styles.headerAction}
+            variant="outline"
+            onPress={() => setIsSidebarVisible(true)}
+          >
             <Row gap="2" alignItems="center">
               <ChevronRight size={16} />
               <Text>Show sidebar</Text>
@@ -420,7 +436,7 @@ export default function DashboardsScreen({ websiteId }: { websiteId: string }) {
         }}
       >
         {isSidebarVisible && (
-          <Column gap="3">
+          <Column className={styles.sidebar} gap="3">
             {canCreate && (
               <>
                 <DialogButton
@@ -474,7 +490,7 @@ export default function DashboardsScreen({ websiteId }: { websiteId: string }) {
               </Row>
             </Button>
             {boards.length > 0 && (
-              <Column gap="1" paddingTop="3">
+              <Column className={styles.boardList} gap="1" paddingTop="3">
                 <Text color="muted" size="sm" weight="bold">
                   SAVED DASHBOARDS
                 </Text>
@@ -492,7 +508,7 @@ export default function DashboardsScreen({ websiteId }: { websiteId: string }) {
           </Column>
         )}
 
-        <Panel minHeight="440px">
+        <Panel className={styles.canvas} minHeight="440px">
           {loading ? (
             <Loading />
           ) : error ? (
@@ -503,8 +519,14 @@ export default function DashboardsScreen({ websiteId }: { websiteId: string }) {
             />
           ) : selectedBoard ? (
             <Column gap="4">
-              <Row justifyContent="space-between" alignItems="center" wrap="wrap" gap="3">
-                <Column gap="1">
+              <Row
+                className={styles.boardHeader}
+                justifyContent="space-between"
+                alignItems="center"
+                wrap="wrap"
+                gap="3"
+              >
+                <Column className={styles.titleBlock} gap="1">
                   <Heading>{selectedBoard.name}</Heading>
                   {selectedBoard.description && (
                     <Text color="muted">{selectedBoard.description}</Text>
@@ -512,6 +534,7 @@ export default function DashboardsScreen({ websiteId }: { websiteId: string }) {
                 </Column>
                 {canCreate && (
                   <LinkButton
+                    className={styles.boardAction}
                     href={renderUrl(`/boards/${selectedBoard.id}/design`, false)}
                     variant="outline"
                   >
