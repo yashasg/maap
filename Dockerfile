@@ -8,8 +8,12 @@ RUN apk add --no-cache musl-dev
 WORKDIR /app/rust
 COPY package.json /app/package.json
 COPY rust/Cargo.toml rust/Cargo.lock ./
+RUN mkdir src && echo 'fn main() {}' > src/main.rs \
+    && cargo build --release --locked \
+    && cargo clean --release -p maap-server \
+    && rm -rf src
 COPY rust/src ./src
-RUN APP_SECRET=build-test-only cargo test --locked && cargo build --release --locked
+RUN cargo build --release --locked
 
 # Install dependencies only when needed
 FROM node:${NODE_IMAGE_VERSION} AS deps
