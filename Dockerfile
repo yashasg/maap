@@ -10,7 +10,8 @@ COPY package.json /app/package.json
 COPY rust/Cargo.toml rust/Cargo.lock ./
 RUN mkdir src && echo 'fn main() {}' > src/main.rs \
     && cargo build --release --locked \
-    && rm -rf src target/release/maap-server target/release/deps/maap_server*
+    && cargo clean --release -p maap-server \
+    && rm -rf src
 COPY rust/src ./src
 RUN cargo build --release --locked
 
