@@ -691,6 +691,29 @@ async fn try_serve_static_or_spa(
         }
     }
 
+    if severed {
+        let redirect_target = match rel.split('/').collect::<Vec<_>>().as_slice() {
+            ["settings"] => Some("/settings/preferences".to_owned()),
+            ["admin"] => Some("/admin/users".to_owned()),
+            ["teams", id] if Uuid::parse_str(id).is_ok() => Some(format!("/teams/{id}/websites")),
+            ["teams", id, "settings"] if Uuid::parse_str(id).is_ok() => {
+                Some(format!("/teams/{id}/settings/preferences"))
+            }
+            ["teams", id, "dashboard"] if Uuid::parse_str(id).is_ok() => {
+                Some("/dashboard".to_owned())
+            }
+            ["teams", id, "dashboard", "edit"] if Uuid::parse_str(id).is_ok() => {
+                Some("/dashboard/edit".to_owned())
+            }
+            _ => None,
+        };
+        if let Some(target) = redirect_target {
+            return Some(with_rust_header(
+                axum::response::Redirect::temporary(&target).into_response(),
+            ));
+        }
+    }
+
     // Never serve full HTML documents to Next.js RSC / segment-prefetch requests.
     if has_rsc_header {
         return None;
@@ -756,7 +779,14 @@ async fn fallback_proxy(State(state): State<AppState>, req: Request) -> Response
         return static_res;
     }
     let Some((upstream, client)) = &state.node_upstream else {
-        return with_rust_header(StatusCode::NOT_FOUND.into_response());
+        return with_rust_header(
+            (
+                StatusCode::NOT_FOUND,
+                [(header::CONTENT_TYPE, "text/plain; charset=utf-8")],
+                "Not Found",
+            )
+                .into_response(),
+        );
     };
     let path_and_query = req
         .uri()
@@ -1760,6 +1790,121 @@ mod tests {
         assert_eq!(
             icon_res.bytes().await.unwrap().as_ref(),
             b"\x89PNG\r\n\x1a\n"
+        );
+
+        // 5. Next.js redirects mirrored in Rust when Node is severed (browser nav + RSC fetch)
+        let no_redirect = reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .build()
+            .unwrap();
+        let team_id = "cf80c54b-e250-4d04-ba0f-568c176ead2b";
+        for (from, to) in [
+            ("/settings", "/settings/preferences"),
+            ("/settings/", "/settings/preferences"),
+            ("/admin", "/admin/users"),
+            (
+                &format!("/teams/{team_id}"),
+                &format!("/teams/{team_id}/websites"),
+            ),
+            (
+                &format!("/teams/{team_id}/settings"),
+                &format!("/teams/{team_id}/settings/preferences"),
+            ),
+            (&format!("/teams/{team_id}/dashboard"), "/dashboard"),
+            (
+                &format!("/teams/{team_id}/dashboard/edit"),
+                "/dashboard/edit",
+            ),
+        ] {
+            let res = no_redirect
+                .get(format!("http://{addr}{from}"))
+                .send()
+                .await
+                .unwrap();
+            assert_eq!(res.status(), StatusCode::TEMPORARY_REDIRECT);
+            assert_eq!(res.headers().get(header::LOCATION).unwrap(), to);
+            assert_eq!(res.headers().get("x-maap-server").unwrap(), "rust");
+        }
+        let rsc_redirect = no_redirect
+            .get(format!("http://{addr}/settings"))
+            .header("rsc", "1")
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(rsc_redirect.status(), StatusCode::TEMPORARY_REDIRECT);
+        assert_eq!(
+            rsc_redirect.headers().get(header::LOCATION).unwrap(),
+            "/settings/preferences"
+        );
+
+        // 6. All settings sub-pages & dynamic settings shells serve HTML
+        tokio::fs::create_dir_all(dir.join(".next/server/app/(main)/settings"))
+            .await
+            .unwrap();
+        for slug in [
+            "preferences",
+            "profile",
+            "teams",
+            "security",
+            "api-keys",
+            "websites",
+        ] {
+            tokio::fs::write(
+                dir.join(format!(".next/server/app/(main)/settings/{slug}.html")),
+                format!("<!doctype html><html><head><title>{slug} | Maap</title></head></html>"),
+            )
+            .await
+            .unwrap();
+            for route in [
+                format!("/settings/{slug}"),
+                format!("/teams/{team_id}/settings/{slug}"),
+            ] {
+                let res = client
+                    .get(format!("http://{addr}{route}"))
+                    .send()
+                    .await
+                    .unwrap();
+                assert_eq!(res.status(), StatusCode::OK, "{route}");
+                assert_eq!(
+                    res.headers().get(header::CONTENT_TYPE).unwrap(),
+                    "text/html; charset=utf-8"
+                );
+                assert!(res
+                    .text()
+                    .await
+                    .unwrap()
+                    .contains(&format!("{slug} | Maap")));
+            }
+        }
+        for dynamic_settings in [
+            format!("/settings/teams/{team_id}"),
+            format!("/settings/websites/{team_id}"),
+            format!("/websites/{team_id}/settings"),
+            format!("/websites/{team_id}/app-reports/settings"),
+        ] {
+            let res = client
+                .get(format!("http://{addr}{dynamic_settings}"))
+                .send()
+                .await
+                .unwrap();
+            assert_eq!(res.status(), StatusCode::OK, "{dynamic_settings}");
+            assert_eq!(
+                res.headers().get(header::CONTENT_TYPE).unwrap(),
+                "text/html; charset=utf-8"
+            );
+            assert!(res.text().await.unwrap().contains("Websites | Maap"));
+        }
+
+        // 7. Unknown routes return text/plain 404 (prevents 0-byte download under nosniff)
+        let not_found = client
+            .get(format!("http://{addr}/does-not-exist"))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(not_found.status(), StatusCode::NOT_FOUND);
+        assert_eq!(
+            not_found.headers().get(header::CONTENT_TYPE).unwrap(),
+            "text/plain; charset=utf-8"
         );
 
         let _ = tokio::fs::remove_dir_all(dir).await;

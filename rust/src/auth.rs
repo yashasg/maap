@@ -113,7 +113,7 @@ fn rate_limit_error(status: StatusCode, locked_until: Option<DateTime<Utc>>) -> 
     with_rust_header((status, Json(json!({ "error": error }))).into_response())
 }
 
-fn cloud_mode() -> bool {
+pub(super) fn cloud_mode() -> bool {
     env::var("CLOUD_MODE").is_ok_and(|value| !value.is_empty())
 }
 
