@@ -76,4 +76,60 @@ describe.each([
       expect.objectContaining({ value: '/blog/%/my\\_edit' }),
     );
   });
+
+  test.each([
+    ['eq', '=', 'fail'],
+    ['neq', '!=', 'fail'],
+    ['c', mode === 'prisma' ? 'ilike' : 'like', '%fail%'],
+    ['dnc', mode === 'prisma' ? 'not ilike' : 'not like', '%fail%'],
+  ] as const)(
+    'applies the %s event property filter only to the numerator',
+    async (filterOperator, sqlOperator, filterValue) => {
+      await getGoal(
+        'website-1',
+        {
+          ...baseParameters,
+          type: 'event',
+          value: 'checkout',
+          filters: [{ property: 'outcome', operator: filterOperator, value: 'fail' }],
+        },
+        {},
+      );
+
+      const [query, params] = rawQuery.mock.calls[0];
+      const propertyFilterIndex = query.indexOf('from event_data');
+
+      expect(propertyFilterIndex).toBeGreaterThan(query.indexOf(') as total'));
+      expect(query.match(/from event_data/g)).toHaveLength(1);
+      expect(query).toContain(
+        `string_value${mode === 'prisma' ? ' end' : ')'} ${sqlOperator} ${
+          mode === 'prisma' ? '{{goal_filter_0_value}}' : '{goal_filter_0_value:String}'
+        }`,
+      );
+      expect(params).toEqual(
+        expect.objectContaining({
+          goal_filter_0_key: 'outcome',
+          goal_filter_0_value: filterValue,
+        }),
+      );
+    },
+  );
+
+  test.each([
+    ['path', [{ property: 'outcome', operator: 'eq' as const, value: 'failed' }]],
+    ['event', undefined],
+  ])('does not add event property SQL for an unfiltered %s goal', async (type, filters) => {
+    await getGoal(
+      'website-1',
+      {
+        ...baseParameters,
+        type,
+        value: type === 'path' ? '/checkout' : 'checkout',
+        filters,
+      },
+      {},
+    );
+
+    expect(rawQuery.mock.calls[0][0]).not.toContain('from event_data');
+  });
 });

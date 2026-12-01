@@ -5,6 +5,15 @@ import prisma from '@/lib/prisma';
 import type { QueryFilters } from '@/lib/types';
 
 const FUNCTION_NAME = 'getSessionMetrics';
+const EVENT_INCLUDED_SESSION_DIMENSIONS = new Set([
+  'country',
+  'region',
+  'city',
+  'os',
+  'device',
+  'language',
+  'screen',
+]);
 
 export interface SessionMetricsParameters {
   type: string;
@@ -40,6 +49,9 @@ async function relationalQuery(
       },
     );
   const includeCountry = column === 'city' || column === 'region';
+  const eventTypeFilter = EVENT_INCLUDED_SESSION_DIMENSIONS.has(type)
+    ? 'website_event.event_type != 5'
+    : 'website_event.event_type NOT IN (2, 5)';
 
   if (type === 'language') {
     column = `lower(left(${type}, 2))`;
@@ -57,7 +69,7 @@ async function relationalQuery(
     ${joinSessionQuery}
     where website_event.website_id = {{websiteId::uuid}}
       and website_event.created_at between {{startDate}} and {{endDate}}
-      and website_event.event_type NOT IN (2, 5)
+      and ${eventTypeFilter}
       and ${column} != ''
     ${filterQuery}
     group by 1
@@ -84,6 +96,9 @@ async function clickhouseQuery(
     websiteId,
   });
   const includeCountry = column === 'city' || column === 'region';
+  const eventTypeFilter = EVENT_INCLUDED_SESSION_DIMENSIONS.has(type)
+    ? 'event_type != 5'
+    : 'event_type NOT IN (2, 5)';
 
   if (type === 'language') {
     column = `lower(left(${type}, 2))`;
@@ -102,7 +117,7 @@ async function clickhouseQuery(
     ${excludeBounceQuery}
     where website_id = {websiteId:UUID}
       and created_at between {startDate:DateTime64} and {endDate:DateTime64}
-      and event_type NOT IN (2, 5)
+      and ${eventTypeFilter}
       and ${column} != ''
       ${filterQuery}
     group by x
@@ -122,7 +137,7 @@ async function clickhouseQuery(
     ${excludeBounceQuery}
     where website_id = {websiteId:UUID}
       and created_at between {startDate:DateTime64} and {endDate:DateTime64}
-      and event_type NOT IN (2, 5)
+      and ${eventTypeFilter}
       and ${column} != ''
       ${filterQuery}
     group by x 

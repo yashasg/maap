@@ -824,6 +824,13 @@ fn metric_dimension(kind: &str) -> Option<(&'static str, bool, bool)> {
     })
 }
 
+pub(crate) fn includes_custom_events_for_dimension(kind: &str) -> bool {
+    matches!(
+        kind,
+        "country" | "region" | "city" | "os" | "device" | "language" | "screen"
+    )
+}
+
 fn pagination(params: &HashMap<String, String>) -> Result<(i64, i64), String> {
     let limit = params
         .get("limit")
@@ -906,7 +913,11 @@ async fn query_metric_rows(
         .push(" AND ")
         .push_bind(range.end);
     if !custom_event {
-        builder.push(" AND e.event_type NOT IN (2, 5)");
+        builder.push(if includes_custom_events_for_dimension(kind) {
+            " AND e.event_type != 5"
+        } else {
+            " AND e.event_type NOT IN (2, 5)"
+        });
     }
     builder
         .push(" AND COALESCE((")
@@ -1419,6 +1430,18 @@ mod tests {
         assert!(filter_column("screen").is_some());
         assert!(filter_column("entry").is_some());
         assert!(filter_column("madeUpColumn").is_none());
+    }
+
+    #[test]
+    fn session_dimensions_include_custom_events() {
+        for kind in [
+            "country", "region", "city", "os", "device", "language", "screen",
+        ] {
+            assert!(includes_custom_events_for_dimension(kind));
+        }
+        for kind in ["path", "browser", "distinctId", "utmSource"] {
+            assert!(!includes_custom_events_for_dimension(kind));
+        }
     }
 
     #[test]

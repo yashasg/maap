@@ -1,14 +1,19 @@
 import clickhouse from '@/lib/clickhouse';
-import {
-  EVENT_TYPE,
-  FILTER_COLUMNS,
-  SESSION_COLUMNS,
-} from '@/lib/constants';
+import { EVENT_TYPE, FILTER_COLUMNS, SESSION_COLUMNS } from '@/lib/constants';
 import { CLICKHOUSE, PRISMA, runQuery } from '@/lib/db';
 import prisma from '@/lib/prisma';
 import type { QueryFilters } from '@/lib/types';
 
 const FUNCTION_NAME = 'getSessionExpandedMetrics';
+const EVENT_INCLUDED_SESSION_DIMENSIONS = new Set([
+  'country',
+  'region',
+  'city',
+  'os',
+  'device',
+  'language',
+  'screen',
+]);
 
 export interface SessionExpandedMetricsParameters {
   type: string;
@@ -54,6 +59,9 @@ async function relationalQuery(
     );
   const needsBounceEvents = filters.excludeBounce !== true;
   const includeCountry = column === 'city' || column === 'region';
+  const eventTypeFilter = EVENT_INCLUDED_SESSION_DIMENSIONS.has(type)
+    ? 'website_event.event_type != 5'
+    : 'website_event.event_type NOT IN (2, 5)';
 
   if (type === 'language') {
     column = `lower(left(${type}, 2))`;
@@ -99,7 +107,7 @@ async function relationalQuery(
       ${joinSessionQuery}
       where website_event.website_id = {{websiteId::uuid}}
         and website_event.created_at between {{startDate}} and {{endDate}}
-        and website_event.event_type NOT IN (2, 5)
+        and ${eventTypeFilter}
         ${filterQuery}
       group by name, website_event.session_id, website_event.visit_id
       ${includeCountry ? ', country' : ''}
@@ -131,6 +139,9 @@ async function clickhouseQuery(
   });
   const needsBounceEvents = filters.excludeBounce !== true;
   const includeCountry = column === 'city' || column === 'region';
+  const eventTypeFilter = EVENT_INCLUDED_SESSION_DIMENSIONS.has(type)
+    ? 'event_type != 5'
+    : 'event_type NOT IN (2, 5)';
 
   if (type === 'language') {
     column = `lower(left(${type}, 2))`;
@@ -173,7 +184,7 @@ async function clickhouseQuery(
       ${excludeBounceQuery}
       where website_id = {websiteId:UUID}
         and created_at between {startDate:DateTime64} and {endDate:DateTime64}
-        and event_type NOT IN (2, 5)
+        and ${eventTypeFilter}
         and name != ''
         ${filterQuery}
       group by name, session_id, visit_id

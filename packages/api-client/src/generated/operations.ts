@@ -2393,6 +2393,7 @@ export const operations = {
       'unit',
       'type',
       'value',
+      'filters',
     ],
     hasBody: false,
   },

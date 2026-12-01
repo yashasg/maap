@@ -560,11 +560,22 @@ test.describe('Event data', () => {
     });
 
     expect(response.status).toBe(200);
-    expect(Object.keys(response.body).sort()).toEqual(['average', 'max', 'median', 'min', 'total']);
+    expect(Object.keys(response.body).sort()).toEqual([
+      'average',
+      'count',
+      'max',
+      'median',
+      'min',
+      'p95',
+      'total',
+    ]);
     expect(Number(response.body.min)).toBeCloseTo(49.5, 5);
     expect(Number(response.body.max)).toBeCloseTo(69.5, 5);
     expect(Number(response.body.average)).toBeCloseTo(59.5, 5);
     expect(Number(response.body.median)).toBeCloseTo(59.5, 5);
+    expect(Number(response.body.p95)).toBeGreaterThanOrEqual(49.5);
+    expect(Number(response.body.p95)).toBeLessThanOrEqual(69.5);
+    expect(Number(response.body.count)).toBeGreaterThan(0);
     expect(Number(response.body.total)).toBeCloseTo(PURCHASE_TOTAL, 5);
 
     const segment = await admin.post(`${base}/segments`, {

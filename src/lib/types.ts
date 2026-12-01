@@ -96,12 +96,21 @@ export interface EventDataDateSeriesPoint {
   y: number;
 }
 
+export interface EventFilterSpec {
+  property: string;
+  operator: 'eq' | 'neq' | 'c' | 'dnc';
+  value: string;
+  dataType?: number;
+}
+
 export interface EventDataNumericStats {
   total: number;
   average: number;
   median: number;
+  p95: number;
   max: number;
   min: number;
+  count: number;
 }
 
 export interface SessionDataPivotRow {

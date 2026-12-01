@@ -3,18 +3,40 @@ import { EVENT_TYPE } from '@/lib/constants';
 import { CLICKHOUSE, PRISMA, runQuery } from '@/lib/db';
 import prisma from '@/lib/prisma';
 import { getWildcardMatch } from '@/lib/search';
-import type { QueryFilters } from '@/lib/types';
+import type { EventFilterSpec, QueryFilters } from '@/lib/types';
 
 export interface GoalParameters {
   startDate: Date;
   endDate: Date;
   type: string;
   value: string;
+  filters?: EventFilterSpec[];
 }
 
 export interface GoalResult {
   num: number;
   total: number;
+}
+
+function mapGoalFilters(goalFilters: EventFilterSpec[] | undefined, likeOp: string) {
+  const params: Record<string, string> = {};
+  const mapped = (goalFilters ?? []).map((filter, index) => {
+    const keyParam = `goal_filter_${index}_key`;
+    const valueParam = `goal_filter_${index}_value`;
+    const isLike = filter.operator === 'c' || filter.operator === 'dnc';
+    const op =
+      filter.operator === 'neq'
+        ? '!='
+        : filter.operator === 'c'
+          ? likeOp
+          : filter.operator === 'dnc'
+            ? `not ${likeOp}`
+            : '=';
+    params[keyParam] = filter.property;
+    params[valueParam] = isLike ? `%${filter.value}%` : filter.value;
+    return { index, keyParam, valueParam, op };
+  });
+  return { mapped, params };
 }
 
 export async function getGoal(
@@ -31,7 +53,7 @@ async function relationalQuery(
   parameters: GoalParameters,
   filters: QueryFilters,
 ) {
-  const { startDate, endDate, type, value } = parameters;
+  const { startDate, endDate, type, value, filters: goalFilters } = parameters;
   const { rawQuery, parseFilters } = prisma;
   const eventType = type === 'path' ? EVENT_TYPE.pageView : EVENT_TYPE.customEvent;
   const column = type === 'path' ? 'url_path' : 'event_name';
@@ -52,6 +74,22 @@ async function relationalQuery(
     .filter(filter => !filter.includes('event_type'))
     .join('\n')
     .trim();
+  const { mapped, params: goalFilterParams } = mapGoalFilters(
+    type === 'event' ? goalFilters : undefined,
+    'ilike',
+  );
+  const goalFilterQuery = mapped
+    .map(
+      ({ index, keyParam, valueParam, op }) => `and exists (
+        select 1 from event_data goal_event_data_${index}
+        where goal_event_data_${index}.website_event_id = website_event.event_id
+          and goal_event_data_${index}.website_id = {{websiteId::uuid}}
+          and goal_event_data_${index}.created_at between {{startDate}} and {{endDate}}
+          and goal_event_data_${index}.data_key = {{${keyParam}}}
+          and case when goal_event_data_${index}.data_type = 2 then replace(goal_event_data_${index}.string_value, '.0000', '') else goal_event_data_${index}.string_value end ${op} {{${valueParam}}}
+      )`,
+    )
+    .join('\n');
 
   return rawQuery(
     `
@@ -72,8 +110,9 @@ async function relationalQuery(
       and ${column} ${operator} {{value}}
       ${dateQuery}
       ${filterQuery}
+      ${goalFilterQuery}
     `,
-    queryParams,
+    { ...queryParams, ...goalFilterParams },
   ).then(results => results?.[0]);
 }
 
@@ -82,7 +121,7 @@ async function clickhouseQuery(
   parameters: GoalParameters,
   filters: QueryFilters,
 ) {
-  const { startDate, endDate, type, value } = parameters;
+  const { startDate, endDate, type, value, filters: goalFilters } = parameters;
   const { rawQuery, parseFilters } = clickhouse;
   const eventType = type === 'path' ? EVENT_TYPE.pageView : EVENT_TYPE.customEvent;
   const column = type === 'path' ? 'url_path' : 'event_name';
@@ -103,6 +142,21 @@ async function clickhouseQuery(
     .filter(filter => !filter.includes('event_type'))
     .join('\n')
     .trim();
+  const { mapped, params: goalFilterParams } = mapGoalFilters(
+    type === 'event' ? goalFilters : undefined,
+    'like',
+  );
+  const goalFilterQuery = mapped
+    .map(
+      ({ keyParam, valueParam, op }) => `and website_event.event_id in (
+        select event_id from event_data
+        where website_id = {websiteId:UUID}
+          and created_at between {startDate:DateTime64} and {endDate:DateTime64}
+          and data_key = {${keyParam}:String}
+          and multiIf(data_type = 2, replaceAll(string_value, '.0000', ''), string_value) ${op} {${valueParam}:String}
+      )`,
+    )
+    .join('\n');
 
   return rawQuery(
     `
@@ -121,7 +175,8 @@ async function clickhouseQuery(
       and ${column} ${operator} {value:String}
       ${dateQuery}
       ${filterQuery}
+      ${goalFilterQuery}
     `,
-    queryParams,
+    { ...queryParams, ...goalFilterParams },
   ).then(results => results?.[0]);
 }

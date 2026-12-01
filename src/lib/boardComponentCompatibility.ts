@@ -3,6 +3,10 @@ import type { BoardEntityType } from './boards';
 export const BOARD_COMPONENT_COMPATIBILITY_MATRIX = {
   EventsMetricsBar: ['website'],
   EventsChart: ['website'],
+  EventPropertyBreakdown: ['website'],
+  EventStatCard: ['website'],
+  NumericPropertyStats: ['website'],
+  AppReportPanel: ['website'],
   Funnel: ['website'],
   Goal: ['website'],
   RealtimeActiveUsers: ['website'],

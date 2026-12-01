@@ -238,6 +238,12 @@ export const operatorParam = z.enum([
   'af',
 ]);
 
+export const eventPropertyFilterItemSchema = z.object({
+  property: z.string().min(1),
+  operator: z.enum(['eq', 'neq', 'c', 'dnc']),
+  value: z.string(),
+});
+
 export const goalReportSchema = z.object({
   type: z.literal('goal'),
   parameters: z.object({
@@ -245,6 +251,7 @@ export const goalReportSchema = z.object({
     endDate: z.coerce.date(),
     type: z.enum(['path', 'event']),
     value: z.string(),
+    filters: z.array(eventPropertyFilterItemSchema).optional(),
   }),
 });
 
@@ -259,15 +266,7 @@ export const funnelReportSchema = z.object({
         z.object({
           type: z.enum(['path', 'event']),
           value: z.string(),
-          filters: z
-            .array(
-              z.object({
-                property: z.string().min(1),
-                operator: z.enum(['eq', 'neq', 'c', 'dnc']),
-                value: z.string(),
-              }),
-            )
-            .optional(),
+          filters: z.array(eventPropertyFilterItemSchema).optional(),
         }),
       )
       .min(2)
