@@ -10,7 +10,9 @@ async function handleResponse(res: FetchResponse): Promise<any> {
   if (!res.ok) {
     const { message, code, status } = res?.data?.error || {};
 
-    return Promise.reject(Object.assign(new Error(message), { code, status }));
+    return Promise.reject(
+      Object.assign(new Error(message || ''), { code, status: status ?? res.status }),
+    );
   }
   return Promise.resolve(res.data);
 }
