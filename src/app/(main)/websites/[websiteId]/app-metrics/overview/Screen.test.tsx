@@ -1,15 +1,19 @@
 import { act, fireEvent } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
+import { getTestRouter } from '@/test/navigation';
 import { render, screen, within } from '@/test/render';
+import { AppReportControls } from '../AppReportControls';
 import OverviewScreen from './Screen';
 
 const refetch = vi.fn();
 const refetchSettings = vi.fn();
 const overviewState = vi.hoisted(() => ({
   hasData: true,
+  empty: false,
   error: null as Error | null,
   isLoading: false,
   isFetching: false,
+  annotations: [] as Array<{ id: string; date: string; note: string }>,
 }));
 const settings = vi.hoisted(() => ({
   overviewLayout: 'application' as 'application' | 'website',
@@ -38,10 +42,68 @@ vi.mock('@/components/hooks/queries/useAppSettingsQuery', () => ({
   }),
 }));
 
+vi.mock('@/components/hooks/queries/useWebsiteAnnotationsQuery', () => ({
+  useWebsiteAnnotationsQuery: () => ({
+    data: { data: overviewState.annotations },
+    isLoading: false,
+    isFetching: false,
+  }),
+}));
+
 vi.mock('@/components/hooks/queries/useAnalyticsQuery', () => ({
-  useAnalyticsQuery: () => ({
-    data: overviewState.hasData
-      ? {
+  useAnalyticsQuery: (
+    _path: string,
+    params: { startDate?: Date; endDate?: Date },
+    options?: { enabled?: boolean },
+  ) => {
+    if (options?.enabled === false) {
+      return { data: undefined, error: null, isLoading: false, isFetching: false, refetch };
+    }
+    if (params.startDate && params.endDate) {
+      return {
+        data: overviewState.hasData
+          ? {
+              identity: 'clientUser',
+              range: {
+                startAt: '2026-11-15T00:00:00.000Z',
+                endAt: '2026-11-17T23:59:59.999Z',
+                timezone: 'America/Los_Angeles',
+              },
+              summary: {
+                users: 2,
+                usersLastHour: 0,
+                events: 8,
+                errors: null,
+                mostUsedSdk: 'TelemetryDeckSwift',
+              },
+              dailyUsers: [
+                { x: '2026-11-15', y: 1 },
+                { x: '2026-11-16', y: 1 },
+                { x: '2026-11-17', y: 2 },
+              ],
+              retention: [
+                { day: 1, eligibleUsers: 1, returningUsers: 0, percentage: 0 },
+                { day: 7, eligibleUsers: 0, returningUsers: 0, percentage: null },
+                { day: 14, eligibleUsers: 0, returningUsers: 0, percentage: null },
+              ],
+              dimensions: {
+                sdkName: [{ value: 'TelemetryDeckSwift', users: 2 }],
+                sdkVersion: [{ value: '2.5.0', users: 2 }],
+                appVersion: [{ value: '1.9.0', users: 2 }],
+                buildNumber: [{ value: '190', users: 2 }],
+                systemVersion: [{ value: 'iOS 18.3.2', users: 2 }],
+              },
+            }
+          : undefined,
+        error: null,
+        isLoading: false,
+        isFetching: false,
+        refetch,
+      };
+    }
+    if (overviewState.empty) {
+      return {
+        data: {
           identity: 'clientUser',
           range: {
             startAt: '2026-11-18T00:00:00.000Z',
@@ -49,45 +111,86 @@ vi.mock('@/components/hooks/queries/useAnalyticsQuery', () => ({
             timezone: 'America/Los_Angeles',
           },
           summary: {
-            users: 3,
-            usersLastHour: 1,
-            events: 11,
+            users: 0,
+            usersLastHour: 0,
+            events: 0,
             errors: null,
-            mostUsedSdk: 'TelemetryDeckSwift',
+            mostUsedSdk: null,
           },
           dailyUsers: [
-            { x: '2026-11-18', y: 1 },
-            { x: '2026-11-19', y: 2 },
-            { x: '2026-11-20', y: 2 },
+            { x: '2026-11-18', y: 0 },
+            { x: '2026-11-19', y: 0 },
+            { x: '2026-11-20', y: 0 },
           ],
           retention: [
-            { day: 1, eligibleUsers: 2, returningUsers: 1, percentage: 50 },
+            { day: 1, eligibleUsers: 0, returningUsers: 0, percentage: null },
             { day: 7, eligibleUsers: 0, returningUsers: 0, percentage: null },
             { day: 14, eligibleUsers: 0, returningUsers: 0, percentage: null },
           ],
           dimensions: {
-            sdkName: [{ value: 'TelemetryDeckSwift', users: 3 }],
-            sdkVersion: [{ value: '2.5.0', users: 3 }],
-            appVersion: [
-              { value: '2.0.0', users: 2 },
-              { value: '1.9.0', users: 1 },
-            ],
-            buildNumber: [
-              { value: '200', users: 2 },
-              { value: '190', users: 1 },
-            ],
-            systemVersion: [
-              { value: 'iOS 18.4.1', users: 2 },
-              { value: 'iOS 18.3.2', users: 1 },
-            ],
+            sdkName: [],
+            sdkVersion: [],
+            appVersion: [],
+            buildNumber: [],
+            systemVersion: [],
           },
-        }
-      : undefined,
-    error: overviewState.error,
-    isLoading: overviewState.isLoading,
-    isFetching: overviewState.isFetching,
-    refetch,
-  }),
+        },
+        error: null,
+        isLoading: false,
+        isFetching: false,
+        refetch,
+      };
+    }
+    return {
+      data: overviewState.hasData
+        ? {
+            identity: 'clientUser',
+            range: {
+              startAt: '2026-11-18T00:00:00.000Z',
+              endAt: '2026-11-20T23:59:59.999Z',
+              timezone: 'America/Los_Angeles',
+            },
+            summary: {
+              users: 3,
+              usersLastHour: 1,
+              events: 11,
+              errors: null,
+              mostUsedSdk: 'TelemetryDeckSwift',
+            },
+            dailyUsers: [
+              { x: '2026-11-18', y: 1 },
+              { x: '2026-11-19', y: 2 },
+              { x: '2026-11-20', y: 2 },
+            ],
+            retention: [
+              { day: 1, eligibleUsers: 2, returningUsers: 1, percentage: 50 },
+              { day: 7, eligibleUsers: 0, returningUsers: 0, percentage: null },
+              { day: 14, eligibleUsers: 0, returningUsers: 0, percentage: null },
+            ],
+            dimensions: {
+              sdkName: [{ value: 'TelemetryDeckSwift', users: 3 }],
+              sdkVersion: [{ value: '2.5.0', users: 3 }],
+              appVersion: [
+                { value: '2.0.0', users: 2 },
+                { value: '1.9.0', users: 1 },
+              ],
+              buildNumber: [
+                { value: '200', users: 2 },
+                { value: '190', users: 1 },
+              ],
+              systemVersion: [
+                { value: 'iOS 18.4.1', users: 2 },
+                { value: 'iOS 18.3.2', users: 1 },
+              ],
+            },
+          }
+        : undefined,
+      error: overviewState.error,
+      isLoading: overviewState.isLoading,
+      isFetching: overviewState.isFetching,
+      refetch,
+    };
+  },
 }));
 
 beforeEach(() => {
@@ -95,9 +198,11 @@ beforeEach(() => {
   refetch.mockClear();
   refetchSettings.mockClear();
   overviewState.hasData = true;
+  overviewState.empty = false;
   overviewState.error = null;
   overviewState.isLoading = false;
   overviewState.isFetching = false;
+  overviewState.annotations = [];
   settings.overviewLayout = 'application';
   settings.colorScheme = 'default';
   settings.isLoading = false;
@@ -118,7 +223,7 @@ test('renders standardized app-identity metrics, events definition, cohort count
   expect(screen.getAllByText('0 eligible identities · —')).toHaveLength(2);
   expect(screen.getByText('2 app identities · 66.7% of selected range')).toBeInTheDocument();
   expect(screen.getByText('1 app identity · 33.3% of selected range')).toBeInTheDocument();
-  expect(screen.getAllByText('Release data')).toHaveLength(4);
+  expect(screen.getAllByText('Release data')).toHaveLength(5);
   expect(screen.queryByText(/^Sessions$/)).not.toBeInTheDocument();
 });
 
@@ -128,7 +233,7 @@ test('repeats Test data scope badge in every chart and card header when Test Mod
   });
 
   expect(screen.getByRole('region', { name: 'Overview' })).toHaveAttribute('data-scope', 'test');
-  expect(screen.getAllByText('Test data')).toHaveLength(4);
+  expect(screen.getAllByText('Test data')).toHaveLength(5);
 });
 
 test('switches app and system version groupings without changing identity totals', async () => {
@@ -251,4 +356,125 @@ test('applies the persisted overview layout and color scheme as presentation onl
   expect(overview).toHaveAttribute('data-color-scheme', 'emo');
   expect(screen.getByText('App identities in the last hour')).toBeInTheDocument();
   expect(screen.queryByText(/^Sessions$/)).not.toBeInTheDocument();
+});
+
+test('shows explicit period comparison labels, KPI deltas, paired chart data, and non-causality reminder', async () => {
+  const { user } = render(<OverviewScreen websiteId="website-1" />, {
+    route: '/websites/website-1?date=7day&compare=prev&testMode=true',
+  });
+
+  expect(
+    screen.getByText('Nov 18 – Nov 20 vs Nov 15 – Nov 17 (Previous period)'),
+  ).toBeInTheDocument();
+  expect(screen.getByText('+50.0% (+1 vs 2 in Nov 15 – Nov 17)')).toBeInTheDocument();
+  expect(screen.getByText('+37.5% (+3 vs 8 in Nov 15 – Nov 17)')).toBeInTheDocument();
+  expect(
+    screen.getByText(
+      'A change after a release or across periods shows timing, not proof the release caused it.',
+    ),
+  ).toBeInTheDocument();
+
+  const chart = screen.getByRole('listbox', { name: 'Daily active app identities' });
+  act(() => {
+    chart.focus();
+  });
+  await user.keyboard('{ArrowRight}');
+  expect(screen.getByRole('status')).toHaveTextContent(
+    'Nov 19: 2 app identities · vs Nov 16: 1 (+1)',
+  );
+
+  await user.click(screen.getByText('View daily data table'));
+  const table = screen.getByRole('table');
+  expect(within(table).getByText('Nov 16: 1')).toBeVisible();
+});
+
+test('renders timeline annotations when present and omits them when empty', () => {
+  const { unmount } = render(<OverviewScreen websiteId="website-1" />);
+  expect(screen.queryByRole('list', { name: 'Timeline markers' })).not.toBeInTheDocument();
+  unmount();
+
+  overviewState.annotations = [
+    { id: 'ann-1', date: '2026-11-19T18:00:00.000Z', note: 'Shipped v2.0.0' },
+  ];
+  render(<OverviewScreen websiteId="website-1" />);
+  const markers = screen.getByRole('list', { name: 'Timeline markers' });
+  expect(markers).toHaveTextContent('Nov 19 — Shipped v2.0.0');
+  expect(
+    screen.getByText(
+      'A change after a release or across periods shows timing, not proof the release caused it.',
+    ),
+  ).toBeInTheDocument();
+});
+
+test('toggles period comparison in AppReportControls', async () => {
+  const { user, unmount } = render(<AppReportControls websiteId="website-1" compareToggle />, {
+    route: '/websites/website-1?date=7day',
+  });
+
+  const compareButton = screen.getByRole('button', { name: 'Compare' });
+  expect(compareButton).toHaveAttribute('aria-pressed', 'false');
+  await user.click(compareButton);
+  expect(getTestRouter().push).toHaveBeenLastCalledWith(
+    '/websites/website-1?date=7day&compare=prev',
+  );
+
+  unmount();
+  render(<AppReportControls websiteId="website-1" compareToggle />, {
+    route: '/websites/website-1?date=7day&compare=prev',
+  });
+  const comparingButton = screen.getByRole('button', { name: 'Comparing' });
+  expect(comparingButton).toHaveAttribute('aria-pressed', 'true');
+  await user.click(comparingButton);
+  expect(getTestRouter().push).toHaveBeenLastCalledWith('/websites/website-1?date=7day');
+});
+
+test('renders evidence-grounded synthesis items with scoped report links and honest empty fallback', () => {
+  const { unmount } = render(<OverviewScreen websiteId="website-1" />, {
+    route: '/websites/website-1?date=7day&compare=prev&testMode=true',
+  });
+
+  const synthesis = screen
+    .getByRole('heading', {
+      name: 'What changed & next to investigate',
+    })
+    .closest('div')?.parentElement?.parentElement;
+  expect(synthesis).not.toBeNull();
+  expect(
+    screen.getByText(
+      /App identities moved from 2 to 3 \(\+50\.0%\) and events moved from 8 to 11 \(\+37\.5%\)/,
+    ),
+  ).toBeInTheDocument();
+  expect(
+    screen.getByText(/App version 2\.0\.0 accounts for 2 of 3 app identities \(66\.7%\)/),
+  ).toBeInTheDocument();
+  expect(
+    screen.getByText(/Day 1 retention is 50\.0% \(1 of 2 eligible identities returned\)/),
+  ).toBeInTheDocument();
+
+  const nav = screen.getByRole('navigation', { name: 'Next investigation reports' });
+  expect(within(nav).getByRole('link', { name: 'Explore' })).toHaveAttribute(
+    'href',
+    '/websites/website-1/app-reports/recent-events?date=7day&compare=prev&testMode=true',
+  );
+  expect(within(nav).getByRole('link', { name: 'Metrics' })).toHaveAttribute(
+    'href',
+    '/websites/website-1/app-reports/devices?date=7day&compare=prev&testMode=true',
+  );
+  expect(within(nav).getByRole('link', { name: 'Customers' })).toHaveAttribute(
+    'href',
+    '/websites/website-1/app-reports/retention?date=7day&compare=prev&testMode=true',
+  );
+  expect(within(nav).getByRole('link', { name: 'Versions' })).toHaveAttribute(
+    'href',
+    '/websites/website-1/app-reports/versions?date=7day&compare=prev&testMode=true',
+  );
+
+  unmount();
+  overviewState.empty = true;
+  render(<OverviewScreen websiteId="website-1" />);
+  expect(
+    screen.getByText(
+      'No app identities or events were recorded in this range. Inspect Recent Events or check SDK setup if you expected traffic.',
+    ),
+  ).toBeInTheDocument();
 });

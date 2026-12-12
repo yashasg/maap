@@ -62,6 +62,13 @@
   white-space: nowrap;
 }
 
+.factDelta {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--zen-fg);
+}
+
 .dailyPanel {
   min-height: 20rem;
 }
@@ -238,6 +245,69 @@
   stroke-width: 2.5;
   vector-effect: non-scaling-stroke;
   transition: stroke 150ms ease-out;
+}
+
+.compareLine {
+  fill: none;
+  stroke: var(--zen-fg-muted);
+  stroke-dasharray: 4 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+
+.annotationLine {
+  stroke: var(--zen-fg-muted);
+  stroke-dasharray: 2 3;
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+
+.chartLegend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.25rem;
+  margin-bottom: 0.5rem;
+  color: var(--zen-fg-muted);
+  font-size: 0.8125rem;
+}
+
+.legendItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.legendSwatch {
+  display: inline-block;
+  width: 1.25rem;
+  height: 0;
+  border-top: 2px solid var(--overview-accent);
+}
+
+.legendSwatch[data-series="compare"] {
+  border-top-style: dashed;
+  border-top-color: var(--zen-fg-muted);
+}
+
+.annotationList {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--zen-fg);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+.causalityNote {
+  margin: 0.5rem 0 0;
+  max-width: 72ch;
+  color: var(--zen-fg-muted);
+  font-size: 0.8125rem;
+  line-height: 1.45;
 }
 
 .point {
@@ -496,6 +566,79 @@
   min-height: 8rem;
   padding: 1rem;
   line-height: 1.5;
+}
+
+.synthesisPanel {
+  display: grid;
+  gap: 1rem;
+}
+
+.synthesisList {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.synthesisItem {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--zen-border);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.synthesisItem:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.synthesisItem span {
+  max-width: 72ch;
+}
+
+.synthesisLink {
+  flex: none;
+  color: var(--zen-primary);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
+.synthesisLink:focus-visible,
+.synthesisLinks a:focus-visible {
+  outline: 2px solid var(--zen-focus-ring, var(--zen-primary));
+  outline-offset: 2px;
+  border-radius: 0.25rem;
+}
+
+.synthesisEmpty {
+  margin: 0;
+  max-width: 72ch;
+  color: var(--zen-fg-muted);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.synthesisLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--zen-border);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.synthesisLinks a {
+  color: var(--zen-fg);
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
 }
 
 .websiteLayout .detailGrid {
