@@ -7,6 +7,7 @@ import { AppReportHeader } from './AppReportHeader';
 import { AppReportNav, WebsiteReportNav } from './AppReportNav';
 import { AppReportPage } from './AppReportPage';
 import { isPropertyPath } from './report-layout';
+import { isAppReport } from './sections';
 
 const mockUseAnalyticsQuery = vi.hoisted(() =>
   vi.fn<(...args: unknown[]) => unknown>(() => ({
@@ -84,7 +85,7 @@ test('website reports share the app shell with real website metrics and scoped n
     ['Sessions', '/sessions'],
   ]) {
     const url = new URL(
-      sidebar.getByRole('link', { name }).getAttribute('href')!,
+      sidebar.getByRole('link', { name }).getAttribute('href') ?? '',
       'http://localhost',
     );
     expect(url.pathname).toBe(`${root}${path}`);
@@ -132,7 +133,8 @@ test('the app identity and real summary precede the report navigation', () => {
   const header = screen.getByRole('banner');
   expect(within(header).getByRole('heading', { name: 'Field Notes' })).toBeVisible();
   expect(within(header).getByText('Swift')).toBeVisible();
-  expect(within(header).getByText('Not available')).toBeVisible();
+  expect(within(header).getByText('Tracked on Errors report')).toBeVisible();
+  expect(within(header).getByRole('link', { name: 'View Errors' })).toBeVisible();
   expect(header.nextElementSibling).toBe(screen.getByRole('navigation', { name: 'App reports' }));
 });
 
@@ -150,15 +152,57 @@ test('every Metrics sidebar item is a scoped link that preserves Test Mode and d
   const sidebar = within(screen.getByRole('navigation', { name: 'Metrics reports' }));
   for (const name of ['Devices', 'Versions', 'Errors', 'Localization', 'Accessibility']) {
     const link = sidebar.getByRole('link', { name });
-    const url = new URL(link.getAttribute('href')!, 'http://localhost');
+    const url = new URL(link.getAttribute('href') ?? '', 'http://localhost');
     expect(url.pathname).toBe(root + name.toLowerCase());
     expect(Object.fromEntries(url.searchParams)).toEqual({ testMode: 'true', date: '30day' });
     expect(link.getAttribute('aria-current')).toBe(name === 'Versions' ? 'page' : null);
   }
   const top = within(screen.getByRole('navigation', { name: 'App reports' }));
-  expect(top.getAllByRole('link')).toHaveLength(8);
+  expect(top.getAllByRole('link')).toHaveLength(5);
+  expect(top.getByRole('button', { name: 'Manage' })).toBeVisible();
   expect(top.getByRole('link', { name: 'Explore' }).getAttribute('href')).toContain(
     '/recent-events?',
+  );
+});
+
+test('Dashboards groups Dashboards and Notebooks in the sidebar while keeping all report routes valid', () => {
+  for (const slug of ['overview', 'dashboards', 'notebooks', 'setup', 'settings']) {
+    expect(isAppReport(slug)).toBe(true);
+  }
+  render(
+    <AppReportNav websiteId="example" screen="notebooks">
+      Notebooks body
+    </AppReportNav>,
+    { route: '/websites/example/app-reports/notebooks?date=7day' },
+  );
+  const top = within(screen.getByRole('navigation', { name: 'App reports' }));
+  expect(top.getByRole('link', { name: 'Dashboards' })).toHaveAttribute('aria-current', 'location');
+  const sidebar = within(screen.getByRole('navigation', { name: 'Dashboards reports' }));
+  expect(sidebar.getByRole('link', { name: 'Notebooks' })).toHaveAttribute('aria-current', 'page');
+  expect(sidebar.getByRole('link', { name: 'Dashboards' })).toHaveAttribute(
+    'href',
+    '/websites/example/app-reports/dashboards?date=7day',
+  );
+});
+
+test('Manage menu groups Setup and Settings with active state and keyboard navigation', async () => {
+  const { user } = render(
+    <AppReportNav websiteId="example" screen="setup">
+      Setup body
+    </AppReportNav>,
+    { route: '/websites/example/app-reports/setup?testMode=true&date=30day&page=2' },
+  );
+  const top = within(screen.getByRole('navigation', { name: 'App reports' }));
+  const manageButton = top.getByRole('button', { name: 'Manage' });
+  expect(manageButton).toHaveAttribute('aria-current', 'location');
+
+  manageButton.focus();
+  await user.keyboard('{Enter}');
+  const menu = screen.getByRole('menu', { name: 'Manage' });
+  expect(within(menu).getByRole('menuitemradio', { name: 'Setup' })).toBeVisible();
+  await user.click(within(menu).getByRole('menuitemradio', { name: 'Settings' }));
+  expect(getTestRouter().push).toHaveBeenLastCalledWith(
+    '/websites/example/app-reports/settings?testMode=true&date=30day',
   );
 });
 

@@ -85,7 +85,8 @@ test('static-shell tabs and table refreshes never reload or discard loaded conte
     await sidebar.getByRole('link', { name: 'Recent Events', exact: true }).click();
     await expect(page.getByText('Checkout opened', { exact: true })).toBeVisible();
     const tabs = page.getByRole('navigation', { name: 'App reports', exact: true });
-    await tabs.getByRole('link', { name: 'Setup', exact: true }).click();
+    await tabs.getByRole('button', { name: 'Manage', exact: true }).click();
+    await page.getByRole('menuitemradio', { name: 'Setup', exact: true }).click();
     await expect(page).toHaveURL(`${reports}/setup?date=30day&testMode=true`);
     await tabs.getByRole('link', { name: 'Explore', exact: true }).click();
     await expect(page.getByText('Checkout opened', { exact: true })).toBeVisible();

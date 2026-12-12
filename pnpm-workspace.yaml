@@ -6,6 +6,7 @@ allowBuilds:
   '@parcel/watcher': false
   '@prisma/engines': true
   '@swc/core': false
+  core-js: false
   esbuild: false
   msw: false
   prisma: true

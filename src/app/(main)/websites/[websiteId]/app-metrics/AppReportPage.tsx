@@ -52,7 +52,9 @@ export function AppReportPage({ websiteId, screen }: { websiteId: string; screen
       websiteId={websiteId}
       screen={screen}
       controls={
-        !['setup', 'settings'].includes(screen) && <AppReportControls websiteId={websiteId} />
+        !['setup', 'settings'].includes(screen) && (
+          <AppReportControls websiteId={websiteId} compareToggle={screen === 'overview'} />
+        )
       }
     >
       <Suspense key={`${websiteId}:${screen}`} fallback={<ReportSkeleton screen={screen} />}>

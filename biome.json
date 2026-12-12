@@ -61,5 +61,119 @@
         "organizeImports": "on"
       }
     }
-  }
+  },
+  "overrides": [
+    {
+      "includes": [
+        "src/app/(main)/**/*.ts",
+        "src/app/(main)/**/*.tsx",
+        "src/components/**/*.ts",
+        "src/components/**/*.tsx"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "@/lib/prisma": "Do not import server database clients into client UI code. Fetch through API routes and hooks in src/components/hooks/queries/.",
+                  "@/lib/db": "Do not import server database utilities into client UI code. Fetch through API routes and hooks in src/components/hooks/queries/."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "src/app/**/*.ts",
+        "src/app/**/*.tsx",
+        "!src/app/api/**",
+        "!src/app/Providers.tsx",
+        "!src/app/page.tsx",
+        "!src/app/login/LoginPage.tsx",
+        "!src/app/login/two-factor/LoginTwoFactorPage.tsx",
+        "!src/app/logout/LogoutPage.tsx",
+        "!src/app/sso/SSOPage.tsx",
+        "!src/app/share/ShareProvider.tsx",
+        "!src/app/share/\\[slug\\]/\\[\\[...path\\]\\]/SharePage.tsx",
+        "!src/app/(main)/App.tsx",
+        "!src/app/(main)/SpaRouteView.tsx",
+        "!src/app/(main)/SpaRouteView.test.tsx",
+        "!src/app/(main)/TopNav.tsx",
+        "!src/app/(main)/UpdateNotice.tsx",
+        "!src/app/(main)/boards/BoardProvider.tsx",
+        "!src/app/(main)/boards/create/page.tsx",
+        "!src/app/(main)/boards/\\[boardId\\]/BoardComponentSelect.tsx",
+        "!src/app/(main)/boards/\\[boardId\\]/BoardEditBody.tsx",
+        "!src/app/(main)/dashboard/DashboardEditPage.tsx",
+        "!src/app/(main)/dashboard/DashboardProvider.tsx",
+        "!src/app/(main)/dashboard/DashboardViewPage.tsx",
+        "!src/app/(main)/pixels/PixelEditForm.tsx",
+        "!src/app/(main)/websites/WorkspacePoll.tsx",
+        "!src/app/(main)/websites/\\[websiteId\\]/(reports)/heatmaps/Heatmap.tsx",
+        "!src/app/(main)/websites/\\[websiteId\\]/(reports)/utm/BoardUTM.tsx",
+        "!src/app/(main)/websites/\\[websiteId\\]/app-metrics/notebooks/Screen.tsx",
+        "!src/app/(main)/websites/\\[websiteId\\]/app-metrics/playground/Screen.tsx",
+        "!src/app/(main)/websites/\\[websiteId\\]/app-metrics/setup/Screen.tsx",
+        "!src/app/(main)/websites/\\[websiteId\\]/cohorts/CohortEditForm.tsx",
+        "!src/app/(main)/websites/\\[websiteId\\]/replays/ReplayModal.tsx",
+        "!src/app/(main)/websites/\\[websiteId\\]/replays/ReplaysTable.tsx",
+        "!src/app/(main)/websites/\\[websiteId\\]/replays/SavedReplaysTable.tsx",
+        "!src/app/(main)/websites/\\[websiteId\\]/replays/\\[replayId\\]/ReplayPlayback.tsx",
+        "!src/app/(main)/websites/\\[websiteId\\]/replays/\\[replayId\\]/ReplayPlayer.tsx",
+        "!src/app/(main)/websites/\\[websiteId\\]/segments/SegmentEditForm.tsx",
+        "!src/app/(main)/websites/\\[websiteId\\]/settings/ShareEditForm.tsx",
+        "!src/app/(main)/websites/\\[websiteId\\]/settings/WebsiteReplaySettings.tsx"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "@/lib/prisma": "Do not import server database clients into client UI code. Fetch through API routes and hooks in src/components/hooks/queries/.",
+                  "@/lib/db": "Do not import server database utilities into client UI code. Fetch through API routes and hooks in src/components/hooks/queries/.",
+                  "react": {
+                    "importNames": ["useEffect"],
+                    "message": "Do not use useEffect in product code (src/app/**). Derive state during render, use React 19 <title>/metadata or event handlers, handle cache/side effects in TanStack Query queryFn, or encapsulate external subscriptions in src/components/hooks/."
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "src/app/**/*.ts",
+        "src/app/**/*.tsx",
+        "!src/app/api/**",
+        "!src/app/login/two-factor/LoginTwoFactorPage.tsx",
+        "!src/app/(main)/boards/\\[boardId\\]/BoardComponentSelect.tsx",
+        "!src/app/(main)/websites/\\[websiteId\\]/(reports)/heatmaps/Heatmap.tsx"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedGlobals": {
+              "level": "error",
+              "options": {
+                "deniedGlobals": {
+                  "setTimeout": "Avoid imperative timers in product UI (src/app/**). Fix the declarative state flow or encapsulate browser timing in src/components/hooks/.",
+                  "setInterval": "Avoid imperative timers in product UI (src/app/**). Use TanStack Query refetchInterval or encapsulate browser timing in src/components/hooks/.",
+                  "requestAnimationFrame": "Avoid imperative animation frame patches in product UI (src/app/**). Use CSS transitions/declarative state or encapsulate in src/components/hooks/.",
+                  "requestIdleCallback": "Avoid imperative idle callbacks in product UI (src/app/**). Use declarative scheduling or encapsulate in src/components/hooks/."
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
 }
