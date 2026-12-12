@@ -3,17 +3,17 @@ use super::{
     error_response, json_response,
     lifecycle::{clamp_to_activity_floor, website_activity_floor},
     metrics::analytics_timezone,
-    parse_ms_param, AppState,
+    parse_ms_param, AppState, SERVER_TIMING_HEADER,
 };
 use axum::{
     extract::{Path, Query, State},
-    http::{HeaderMap, StatusCode},
+    http::{HeaderMap, HeaderValue, StatusCode},
     response::Response,
 };
 use chrono::{DateTime, Duration, Utc};
 use serde_json::{json, Map, Value};
 use sqlx::{PgPool, Row};
-use std::collections::HashMap;
+use std::{collections::HashMap, time::Instant};
 use uuid::Uuid;
 
 const DIMENSIONS: [(&str, &str); 5] = [
@@ -454,12 +454,21 @@ async fn retention(
         .collect())
 }
 
+fn format_server_timing(phases: &[(&str, std::time::Duration)]) -> String {
+    phases
+        .iter()
+        .map(|(name, dur)| format!("{name};dur={:.1}", dur.as_secs_f64() * 1000.0))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
 pub async fn get_app_overview(
     State(state): State<AppState>,
     Path(website_id): Path<Uuid>,
     Query(params): Query<HashMap<String, String>>,
     headers: HeaderMap,
 ) -> Response {
+    let auth_started = Instant::now();
     let pool = match website_pool(&state, &headers, website_id, Access::Read).await {
         Ok(pool) => pool,
         Err(response) => return response,
@@ -477,30 +486,79 @@ pub async fn get_app_overview(
         Ok(timezone) => timezone,
         Err(response) => return response,
     };
+    let auth_dur = auth_started.elapsed();
     let test_mode = is_test_mode(&params);
     let summary_only = is_summary_only(&params);
     let now = Utc::now();
 
-    let (mut summary, daily_users, dimensions, retention) = if summary_only {
+    let (mut summary, daily_users, dimensions, retention, timing) = if summary_only {
         match tokio::try_join!(
-            summary(&pool, website_id, start, end, now, minimum, test_mode),
-            dimensions(&pool, website_id, start, end, test_mode, true),
+            async {
+                let started = Instant::now();
+                let res = summary(&pool, website_id, start, end, now, minimum, test_mode).await?;
+                Ok::<_, sqlx::Error>((res, started.elapsed()))
+            },
+            async {
+                let started = Instant::now();
+                let res = dimensions(&pool, website_id, start, end, test_mode, true).await?;
+                Ok::<_, sqlx::Error>((res, started.elapsed()))
+            },
         ) {
-            Ok((summary, dimensions)) => (summary, Value::Array(Vec::new()), dimensions, Vec::new()),
+            Ok(((summary, summary_dur), (dimensions, dims_dur))) => (
+                summary,
+                Value::Array(Vec::new()),
+                dimensions,
+                Vec::new(),
+                format_server_timing(&[
+                    ("auth", auth_dur),
+                    ("summary", summary_dur),
+                    ("dims", dims_dur),
+                ]),
+            ),
             Err(error) => {
                 return error_response(StatusCode::INTERNAL_SERVER_ERROR, error.to_string());
             }
         }
     } else {
         match tokio::try_join!(
-            summary_and_daily(
-                &pool, website_id, start, end, now, minimum, &timezone, test_mode,
-            ),
-            dimensions(&pool, website_id, start, end, test_mode, false),
-            retention(&pool, website_id, start, end, minimum, &timezone, test_mode),
+            async {
+                let started = Instant::now();
+                let res = summary_and_daily(
+                    &pool, website_id, start, end, now, minimum, &timezone, test_mode,
+                )
+                .await?;
+                Ok::<_, sqlx::Error>((res, started.elapsed()))
+            },
+            async {
+                let started = Instant::now();
+                let res = dimensions(&pool, website_id, start, end, test_mode, false).await?;
+                Ok::<_, sqlx::Error>((res, started.elapsed()))
+            },
+            async {
+                let started = Instant::now();
+                let res =
+                    retention(&pool, website_id, start, end, minimum, &timezone, test_mode).await?;
+                Ok::<_, sqlx::Error>((res, started.elapsed()))
+            },
         ) {
-            Ok(((summary, daily_users), dimensions, retention)) => {
-                (summary, daily_users, dimensions, retention)
+            Ok((
+                (summary_daily, summary_dur),
+                (dimensions, dims_dur),
+                (retention, retention_dur),
+            )) => {
+                let (summary, daily_users) = summary_daily;
+                (
+                    summary,
+                    daily_users,
+                    dimensions,
+                    retention,
+                    format_server_timing(&[
+                        ("auth", auth_dur),
+                        ("summary", summary_dur),
+                        ("dims", dims_dur),
+                        ("retention", retention_dur),
+                    ]),
+                )
             }
             Err(error) => {
                 return error_response(StatusCode::INTERNAL_SERVER_ERROR, error.to_string());
@@ -510,7 +568,7 @@ pub async fn get_app_overview(
 
     summary["mostUsedSdk"] = most_used_sdk(&dimensions);
 
-    json_response(json!({
+    let mut response = json_response(json!({
         "identity": "clientUser",
         "range": {
             "startAt": start,
@@ -521,7 +579,11 @@ pub async fn get_app_overview(
         "dailyUsers": daily_users,
         "retention": retention,
         "dimensions": dimensions,
-    }))
+    }));
+    if let Ok(value) = HeaderValue::from_str(&timing) {
+        response.headers_mut().insert(SERVER_TIMING_HEADER, value);
+    }
+    response
 }
 
 #[cfg(test)]
@@ -586,5 +648,27 @@ mod tests {
         assert!(RETENTION_SQL.contains("($5 AND e_prev.tag = 'test')"));
         assert!(RETENTION_SQL.contains("FROM range_events r"));
         assert!(!RETENTION_SQL.contains("first_seen AS"));
+    }
+
+    #[test]
+    fn format_server_timing_formats_full_and_summary_only_phases() {
+        assert_eq!(
+            format_server_timing(&[
+                ("auth", std::time::Duration::from_micros(1200)),
+                ("summary", std::time::Duration::from_micros(12400)),
+                ("dims", std::time::Duration::from_micros(18900)),
+                ("retention", std::time::Duration::from_micros(42100)),
+            ]),
+            "auth;dur=1.2, summary;dur=12.4, dims;dur=18.9, retention;dur=42.1"
+        );
+        assert_eq!(
+            format_server_timing(&[
+                ("auth", std::time::Duration::from_micros(500)),
+                ("summary", std::time::Duration::from_millis(10)),
+                ("dims", std::time::Duration::from_micros(5200)),
+            ]),
+            "auth;dur=0.5, summary;dur=10.0, dims;dur=5.2"
+        );
+        assert_eq!(format_server_timing(&[]), "");
     }
 }
