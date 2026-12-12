@@ -195,6 +195,11 @@
     );
     mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 2rem), transparent 100%);
   }
+  :global([dir="rtl"]) .tabs,
+  :global([dir="rtl"]) .side {
+    -webkit-mask-image: linear-gradient(to left, #000 0%, #000 calc(100% - 2rem), transparent 100%);
+    mask-image: linear-gradient(to left, #000 0%, #000 calc(100% - 2rem), transparent 100%);
+  }
 }
 
 @media (pointer: coarse) {
