@@ -2,22 +2,35 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { createContext, startTransition, useCallback, useContext, useMemo } from 'react';
 import { buildPath } from '@/lib/url';
 
-export const SpaNavigationContext = createContext<string | null>(null);
+export const SpaNavigationContext = createContext<boolean>(false);
+export const SpaNavigationRegisterContext = createContext<(() => () => void) | null>(null);
+
+const SPA_UUID = '[0-9a-f-]{36}';
+const SPA_ROUTE_RE = new RegExp(
+  `^(?:(?:/teams/${SPA_UUID})?(?:/websites(?:/${SPA_UUID}(?:/.*)?)?|/(?:links|pixels)/${SPA_UUID}(?:/edit)?|/boards/${SPA_UUID}(?:/(?:edit|design))?|/console/${SPA_UUID})|/(?:admin/(?:users|teams|websites)|settings/(?:teams|websites))/${SPA_UUID})/?$`,
+  'i',
+);
 
 export function useNavigationRouter() {
   const nextRouter = useRouter();
-  const root = useContext(SpaNavigationContext);
+  const spaActive = useContext(SpaNavigationContext);
   return useMemo(() => {
     const localUrl = (href: string) => {
-      if (!root || typeof window === 'undefined') return null;
+      if (!spaActive || typeof window === 'undefined') return null;
       const basePath = process.env.basePath || '';
-      const url = new URL(href, window.location.href);
-      if (basePath && href.startsWith(root)) url.pathname = basePath + url.pathname;
-      const scope = basePath + root;
-      return url.origin === window.location.origin &&
-        (url.pathname === scope || url.pathname.startsWith(`${scope}/`))
-        ? url
-        : null;
+      let url: URL;
+      try {
+        url = new URL(href, window.location.href);
+      } catch {
+        return null;
+      }
+      if (url.origin !== window.location.origin) return null;
+      const hasBasePath =
+        !!basePath && (url.pathname === basePath || url.pathname.startsWith(`${basePath}/`));
+      const routePath = hasBasePath ? url.pathname.slice(basePath.length) || '/' : url.pathname;
+      if (!SPA_ROUTE_RE.test(routePath)) return null;
+      if (basePath && !hasBasePath) url.pathname = basePath + url.pathname;
+      return url;
     };
     const navigate =
       (method: 'push' | 'replace'): typeof nextRouter.push =>
@@ -29,7 +42,7 @@ export function useNavigationRouter() {
       };
     return {
       localUrl,
-      router: root
+      router: spaActive
         ? {
             ...nextRouter,
             push: navigate('push'),
@@ -40,7 +53,7 @@ export function useNavigationRouter() {
           }
         : nextRouter,
     };
-  }, [nextRouter, root]);
+  }, [nextRouter, spaActive]);
 }
 
 export function useNavigation() {

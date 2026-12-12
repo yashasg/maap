@@ -1,6 +1,6 @@
 'use client';
 import { usePathname } from 'next/navigation';
-import type { ComponentType, ReactNode } from 'react';
+import { type ComponentType, type ReactNode, useContext, useEffect } from 'react';
 import { LinkEditPage } from '@/app/(main)/links/[linkId]/edit/LinkEditPage';
 import { LinkPage } from '@/app/(main)/links/[linkId]/LinkPage';
 import { PixelEditPage } from '@/app/(main)/pixels/[pixelId]/edit/PixelEditPage';
@@ -23,7 +23,10 @@ import { SessionsPage } from '@/app/(main)/websites/[websiteId]/sessions/Session
 import { SettingsPage } from '@/app/(main)/websites/[websiteId]/settings/SettingsPage';
 import { WebsiteLayout } from '@/app/(main)/websites/[websiteId]/WebsiteLayout';
 import NotFound from '@/app/not-found';
-import { SpaNavigationContext } from '@/components/hooks/useNavigation';
+import {
+  SpaNavigationContext,
+  SpaNavigationRegisterContext,
+} from '@/components/hooks/useNavigation';
 import { AdminLayout } from './admin/AdminLayout';
 import { AdminTeamPage } from './admin/teams/[teamId]/AdminTeamPage';
 import { UserPage } from './admin/users/[userId]/UserPage';
@@ -72,11 +75,12 @@ const WEBSITE_PAGES: Record<string, ComponentType<{ websiteId: string }>> = {
 
 // Only the prerendered websites shell dispatches by URL. Next-rendered pages keep their layouts and modal slots.
 export function SpaRouteView({ children }: { children: ReactNode }) {
-  const root =
-    usePathname().match(/^\/(?:teams\/[0-9a-f-]{36}\/)?websites\/[0-9a-f-]{36}(?=\/|$)/i)?.[0] ??
-    null;
+  const registerSpaShell = useContext(SpaNavigationRegisterContext);
+
+  useEffect(() => registerSpaShell?.(), [registerSpaShell]);
+
   return (
-    <SpaNavigationContext.Provider value={root}>
+    <SpaNavigationContext.Provider value={true}>
       <RouteView>{children}</RouteView>
     </SpaNavigationContext.Provider>
   );
@@ -106,7 +110,11 @@ function RouteView({ children }: { children: ReactNode }) {
       const Page = WEBSITE_PAGES[subpath];
       page = <Page websiteId={websiteId} />;
     } else return <NotFound />;
-    return <WebsiteLayout websiteId={websiteId}>{page}</WebsiteLayout>;
+    return (
+      <WebsiteLayout key={websiteId} websiteId={websiteId}>
+        {page}
+      </WebsiteLayout>
+    );
   }
 
   const linkMatch = normalizedPath.match(/^\/links\/([0-9a-f-]{36})(?:\/(edit))?$/i);

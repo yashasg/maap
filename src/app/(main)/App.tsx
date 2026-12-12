@@ -1,7 +1,7 @@
 'use client';
 import { Column, Grid, Loading, Row, Text } from '@umami/react-zen';
 import Script from 'next/script';
-import { useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { MobileNav } from '@/app/(main)/MobileNav';
 import { SideNav } from '@/app/(main)/SideNav';
 import { TopNav } from '@/app/(main)/TopNav';
@@ -15,6 +15,10 @@ import {
   useTwoFactorStatusQuery,
 } from '@/components/hooks';
 import { useWebsiteQuery } from '@/components/hooks/queries/useWebsiteQuery';
+import {
+  SpaNavigationContext,
+  SpaNavigationRegisterContext,
+} from '@/components/hooks/useNavigation';
 import { PasswordChangeRequiredModal } from '@/components/modals/PasswordChangeRequiredModal';
 import { TwoFactorSetupModal } from '@/components/modals/TwoFactorSetupModal';
 import { LAST_TEAM_CONFIG } from '@/lib/constants';
@@ -22,6 +26,22 @@ import { removeItem, setItem } from '@/lib/storage';
 import { UpdateNotice } from './UpdateNotice';
 
 export function App({ children }) {
+  const [spaMounts, setSpaMounts] = useState(0);
+  const registerSpaShell = useCallback(() => {
+    setSpaMounts(count => count + 1);
+    return () => setSpaMounts(count => Math.max(0, count - 1));
+  }, []);
+
+  return (
+    <SpaNavigationRegisterContext.Provider value={registerSpaShell}>
+      <SpaNavigationContext.Provider value={spaMounts > 0}>
+        <AppShell>{children}</AppShell>
+      </SpaNavigationContext.Provider>
+    </SpaNavigationRegisterContext.Provider>
+  );
+}
+
+function AppShell({ children }) {
   const { user, isLoading, error } = useLoginQuery();
   const config = useConfig();
   const { pathname, router, teamId, websiteId } = useNavigation();
@@ -40,7 +60,7 @@ export function App({ children }) {
     enabled: !!user && reportPath && !isBlockedTeam && !accessBlocked,
     placeholderData: undefined,
   });
-  const propertyReports = reportPath && property?.id === websiteId;
+  const propertyReports = reportPath && (property?.id === websiteId || isPropertyLoading);
   const workspaceHome = /^\/(?:teams\/[a-f0-9-]+\/)?websites\/?$/i.test(pathname);
   const standalone = propertyReports || workspaceHome;
 
@@ -108,10 +128,6 @@ export function App({ children }) {
         </Column>
       </Grid>
     );
-  }
-
-  if (reportPath && !accessBlocked && isPropertyLoading) {
-    return <Loading placement="absolute" />;
   }
 
   return (
