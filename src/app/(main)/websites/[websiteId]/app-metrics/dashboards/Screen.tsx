@@ -1,7 +1,6 @@
 'use client';
 
 import {
-  Box,
   Button,
   Column,
   Form,
@@ -30,7 +29,7 @@ import {
   useTeamMembersQuery,
   useWebsiteQuery,
 } from '@/components/hooks';
-import { ChevronLeft, ChevronRight, FileUp, Gauge, Plus } from '@/components/icons';
+import { FileUp, Gauge, Plus } from '@/components/icons';
 import { DialogButton } from '@/components/input/DialogButton';
 import { BOARD_TYPES } from '@/lib/boards';
 import { ROLES } from '@/lib/constants';
@@ -315,11 +314,11 @@ function ImportDashboardForm({
 }
 
 export default function DashboardsScreen({ websiteId }: { websiteId: string }) {
-  const [isSidebarVisible, setIsSidebarVisible] = useState(true);
   const {
     data: website,
     isLoading: isWebsiteLoading,
     error: websiteError,
+    refetch: refetchWebsite,
   } = useWebsiteQuery(websiteId);
   const { user } = useLoginQuery();
   const { get, post, useMutation, useQuery } = useApi();
@@ -412,156 +411,143 @@ export default function DashboardsScreen({ websiteId }: { websiteId: string }) {
         gap="3"
       >
         <Column className={styles.titleBlock} gap="1">
-          <Heading>Dashboards</Heading>
+          <Heading as="h2" size="lg">
+            Dashboards
+          </Heading>
           <Text color="muted">Build app-scoped views from Maap Board components.</Text>
         </Column>
-        {!isSidebarVisible && (
-          <Button
-            className={styles.headerAction}
-            variant="outline"
-            onPress={() => setIsSidebarVisible(true)}
-          >
-            <Row gap="2" alignItems="center">
-              <ChevronRight size={16} />
-              <Text>Show sidebar</Text>
-            </Row>
-          </Button>
+        {canCreate && (
+          <Row className={styles.headerActions} alignItems="center" wrap="wrap" gap="2">
+            <DialogButton
+              icon={<Plus />}
+              label="New Dashboard"
+              variant="primary"
+              width="520px"
+              onPress={() => createMutation.reset()}
+            >
+              {({ close }) => (
+                <NewDashboardForm
+                  isPending={createMutation.isPending}
+                  error={createMutation.error ? getErrorMessage(createMutation.error) : undefined}
+                  onCancel={close}
+                  onSubmit={({ name }) =>
+                    createMutation.mutate(
+                      {
+                        name: name.trim(),
+                        description: '',
+                        parameters: {
+                          rows: [{ id: uuid(), columns: [{ id: uuid(), component: null }] }],
+                        },
+                      },
+                      { onSuccess: close },
+                    )
+                  }
+                />
+              )}
+            </DialogButton>
+            <DialogButton
+              icon={<FileUp />}
+              label="Import Dashboard"
+              variant="outline"
+              width="520px"
+              onPress={() => createMutation.reset()}
+            >
+              {({ close }) => (
+                <ImportDashboardForm
+                  onClose={close}
+                  onImport={board => createMutation.mutateAsync(board)}
+                />
+              )}
+            </DialogButton>
+          </Row>
         )}
       </Row>
 
-      <Box
-        className={`${styles.workspace} ${!isSidebarVisible ? styles.workspaceExpanded : ''}`}
-        style={{
-          minHeight: 440,
-        }}
-      >
-        {isSidebarVisible && (
-          <Column className={styles.sidebar} gap="3">
-            {canCreate && (
-              <>
-                <DialogButton
-                  icon={<Plus />}
-                  label="New Dashboard"
-                  width="520px"
-                  onPress={() => createMutation.reset()}
-                >
-                  {({ close }) => (
-                    <NewDashboardForm
-                      isPending={createMutation.isPending}
-                      error={
-                        createMutation.error ? getErrorMessage(createMutation.error) : undefined
-                      }
-                      onCancel={close}
-                      onSubmit={({ name }) =>
-                        createMutation.mutate(
-                          {
-                            name: name.trim(),
-                            description: '',
-                            parameters: {
-                              rows: [{ id: uuid(), columns: [{ id: uuid(), component: null }] }],
-                            },
-                          },
-                          { onSuccess: close },
-                        )
-                      }
-                    />
-                  )}
-                </DialogButton>
-                <DialogButton
-                  icon={<FileUp />}
-                  label="Import Dashboard"
-                  variant="outline"
-                  width="520px"
-                  onPress={() => createMutation.reset()}
-                >
-                  {({ close }) => (
-                    <ImportDashboardForm
-                      onClose={close}
-                      onImport={board => createMutation.mutateAsync(board)}
-                    />
-                  )}
-                </DialogButton>
-              </>
-            )}
-            <Button variant="quiet" onPress={() => setIsSidebarVisible(false)}>
-              <Row gap="2" alignItems="center">
-                <ChevronLeft size={16} />
-                <Text>Hide sidebar</Text>
-              </Row>
-            </Button>
-            {boards.length > 0 && (
-              <Column className={styles.boardList} gap="1" paddingTop="3">
-                <Text color="muted" size="sm" weight="bold">
-                  SAVED DASHBOARDS
-                </Text>
-                {boards.map(board => (
-                  <Button
-                    key={board.id}
-                    variant={selectedBoardId === board.id ? 'primary' : 'quiet'}
-                    onPress={() => selectDashboard(board.id)}
-                  >
-                    {board.name}
-                  </Button>
-                ))}
-              </Column>
-            )}
-          </Column>
-        )}
+      {boards.length > 0 && (
+        <nav className={styles.boardBar} aria-label="Saved dashboards">
+          {boards.map(board => (
+            <button
+              key={board.id}
+              type="button"
+              className={styles.boardItem}
+              aria-current={selectedBoardId === board.id ? 'page' : undefined}
+              onClick={() => selectDashboard(board.id)}
+            >
+              {board.name}
+            </button>
+          ))}
+        </nav>
+      )}
 
-        <Panel className={styles.canvas} minHeight="440px">
-          {loading ? (
-            <Loading />
-          ) : error ? (
-            <EmptyPlaceholder
-              title="Dashboards could not be loaded"
-              description={getErrorMessage(error)}
-              minHeight="360px"
-            />
-          ) : selectedBoard ? (
-            <Column gap="4">
-              <Row
-                className={styles.boardHeader}
-                justifyContent="space-between"
-                alignItems="center"
-                wrap="wrap"
-                gap="3"
-              >
-                <Column className={styles.titleBlock} gap="1">
-                  <Heading>{selectedBoard.name}</Heading>
-                  {selectedBoard.description && (
-                    <Text color="muted">{selectedBoard.description}</Text>
-                  )}
-                </Column>
-                {canCreate && (
-                  <LinkButton
-                    className={styles.boardAction}
-                    href={renderUrl(`/boards/${selectedBoard.id}/design`, false)}
-                    variant="outline"
-                  >
-                    Design dashboard
-                  </LinkButton>
+      <Panel className={styles.canvas} minHeight="440px">
+        {loading ? (
+          <Loading placement="center" />
+        ) : error ? (
+          <EmptyPlaceholder
+            title="Dashboards could not be loaded"
+            description={getErrorMessage(error)}
+            minHeight="360px"
+          >
+            <Button
+              variant="outline"
+              isDisabled={boardsQuery.isFetching}
+              onPress={() => {
+                if (websiteError) {
+                  void refetchWebsite();
+                } else {
+                  void boardsQuery.refetch();
+                }
+              }}
+            >
+              Retry
+            </Button>
+          </EmptyPlaceholder>
+        ) : selectedBoard ? (
+          <Column gap="4">
+            <Row
+              className={styles.boardHeader}
+              justifyContent="space-between"
+              alignItems="center"
+              wrap="wrap"
+              gap="3"
+            >
+              <Column className={styles.titleBlock} gap="1">
+                <Heading as="h3" size="base">
+                  {selectedBoard.name}
+                </Heading>
+                {selectedBoard.description && (
+                  <Text color="muted">{selectedBoard.description}</Text>
                 )}
-              </Row>
-              <BoardProvider boardId={selectedBoard.id}>
-                <BoardViewBody showEntityBadges={false} />
-              </BoardProvider>
-            </Column>
-          ) : (
-            <EmptyPlaceholder
-              icon={<Gauge />}
-              title={boards.length ? 'Open a dashboard' : 'Create your first dashboard'}
-              description={
-                boards.length
-                  ? 'Choose a saved dashboard from the sidebar.'
-                  : canCreate
-                    ? 'Dashboards let you arrange supported Maap Board components for this app.'
-                    : 'No dashboards are available for this app. Ask an editor to create one.'
-              }
-              minHeight="360px"
-            />
-          )}
-        </Panel>
-      </Box>
+              </Column>
+              {canCreate && (
+                <LinkButton
+                  className={styles.boardAction}
+                  href={renderUrl(`/boards/${selectedBoard.id}/design`, false)}
+                  variant="outline"
+                >
+                  Design dashboard
+                </LinkButton>
+              )}
+            </Row>
+            <BoardProvider boardId={selectedBoard.id}>
+              <BoardViewBody showEntityBadges={false} />
+            </BoardProvider>
+          </Column>
+        ) : (
+          <EmptyPlaceholder
+            icon={<Gauge />}
+            title={boards.length ? 'Open a dashboard' : 'Create your first dashboard'}
+            description={
+              boards.length
+                ? 'Choose a saved dashboard above.'
+                : canCreate
+                  ? 'Dashboards let you arrange supported Maap Board components for this app.'
+                  : 'No dashboards are available for this app. Ask an editor to create one.'
+            }
+            minHeight="360px"
+          />
+        )}
+      </Panel>
     </Column>
   );
 }
