@@ -1,3 +1,4 @@
+import { Text } from '@umami/react-zen';
 import { LoadingPanel } from '@/components/common/LoadingPanel';
 import { useDateRange, useMessages, useTimezone } from '@/components/hooks';
 import { useWebsiteStatsQuery } from '@/components/hooks/queries/useWebsiteStatsQuery';
@@ -7,6 +8,7 @@ import { formatLongNumber, formatShortTime } from '@/lib/format';
 
 interface WebsiteMetric {
   label: string;
+  unitHint: string;
   value: number;
   prev?: number;
   change: number;
@@ -31,42 +33,52 @@ export function WebsiteMetricsBar({
   });
 
   const { pageviews, visitors, visits, bounces, totaltime, comparison } = data || {};
+  const bounceRate = visits > 0 ? (Math.min(visits, bounces) / visits) * 100 : 0;
+  const prevBounceRate =
+    comparison?.visits > 0
+      ? (Math.min(comparison.visits, comparison.bounces) / comparison.visits) * 100
+      : 0;
+  const avgDuration = visits > 0 ? totaltime / visits : 0;
+  const prevAvgDuration = comparison?.visits > 0 ? comparison.totaltime / comparison.visits : 0;
 
   const metrics: WebsiteMetric[] | null = data
     ? [
         {
           value: visitors,
           label: t(labels.visitors),
+          unitHint: 'Unique people',
           change: visitors - comparison.visitors,
           formatValue: formatLongNumber,
         },
         {
           value: visits,
           label: t(labels.visits),
+          unitHint: 'Sessions started',
           change: visits - comparison.visits,
           formatValue: formatLongNumber,
         },
         {
           value: pageviews,
           label: t(labels.views),
+          unitHint: 'Pageviews loaded',
           change: pageviews - comparison.pageviews,
           formatValue: formatLongNumber,
         },
         {
           label: t(labels.bounceRate),
-          value: (Math.min(visits, bounces) / visits) * 100,
-          prev: (Math.min(comparison.visits, comparison.bounces) / comparison.visits) * 100,
-          change:
-            (Math.min(visits, bounces) / visits) * 100 -
-            (Math.min(comparison.visits, comparison.bounces) / comparison.visits) * 100,
+          unitHint: 'Single-page visits',
+          value: bounceRate,
+          prev: prevBounceRate,
+          change: bounceRate - prevBounceRate,
           formatValue: n => `${Math.round(+n)}%`,
           reverseColors: true,
         },
         {
           label: t(labels.visitDuration),
-          value: totaltime / visits,
-          prev: comparison.totaltime / comparison.visits,
-          change: totaltime / visits - comparison.totaltime / comparison.visits,
+          unitHint: 'Average time per visit',
+          value: avgDuration,
+          prev: prevAvgDuration,
+          change: avgDuration - prevAvgDuration,
           formatValue: n =>
             `${+n < 0 ? '-' : ''}${formatShortTime(Math.abs(~~n), ['m', 's'], ' ')}`,
         },
@@ -81,8 +93,8 @@ export function WebsiteMetricsBar({
       error={getErrorMessage(error)}
       minHeight="136px"
     >
-      <MetricsBar>
-        {metrics?.map(({ label, value, prev, change, formatValue, reverseColors }) => {
+      <MetricsBar style={{ fontVariantNumeric: 'tabular-nums' }}>
+        {metrics?.map(({ label, unitHint, value, prev, change, formatValue, reverseColors }) => {
           return (
             <MetricCard
               key={label}
@@ -93,6 +105,11 @@ export function WebsiteMetricsBar({
               formatValue={formatValue}
               reverseColors={reverseColors}
               showChange={!isAllTime && hasComparison}
+              footer={
+                <Text size="xs" color="muted">
+                  {unitHint}
+                </Text>
+              }
             />
           );
         })}

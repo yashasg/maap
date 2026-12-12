@@ -59,3 +59,13 @@ test('keeps bar clicks off unless the page opts in', () => {
 
   expect(mocks.chartProps.onBarClick).toBeUndefined();
 });
+
+test('describes the chart series and bucket unit for assistive tech', () => {
+  const { getByRole } = render(<WebsiteChart websiteId="website-1" />);
+
+  expect(
+    getByRole('region', {
+      name: 'Unique people (visitors) and pageviews loaded per day',
+    }),
+  ).toBeTruthy();
+});
