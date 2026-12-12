@@ -65,17 +65,18 @@ select:is(:-webkit-autofill, :autofill):focus {
   padding-right: 36px;
 }
 
-/* rrweb-player overrides */
+/* rrweb-player renders a light controller surface even under dark app themes. */
+.rr-controller {
+  --rr-controller-fg: oklch(14.5% 0 0);
+}
+
 .rr-controller__btns {
   gap: 8px;
 }
 
-[data-theme="dark"] .rr-controller__btns button {
-  color: black;
-}
-
+[data-theme="dark"] .rr-controller__btns button,
 [data-theme="dark"] .rr-controller__btns .label {
-  color: black;
+  color: var(--rr-controller-fg);
 }
 
 @media (max-width: 640px) {

@@ -65,13 +65,22 @@ export function WebsiteDateFilter({
     <Row wrap="wrap" gap>
       {showButtons && !isAllTime && !isCustomRange && (
         <Row gap="1">
-          <Button onPress={() => handleIncrement(-1)} variant="outline">
-            <Icon rotate={180}>
+          <Button
+            onPress={() => handleIncrement(-1)}
+            variant="outline"
+            aria-label="Previous period"
+          >
+            <Icon rotate={180} aria-hidden="true">
               <ChevronRight />
             </Icon>
           </Button>
-          <Button onPress={() => handleIncrement(1)} variant="outline" isDisabled={disableForward}>
-            <Icon>
+          <Button
+            onPress={() => handleIncrement(1)}
+            variant="outline"
+            isDisabled={disableForward}
+            aria-label="Next period"
+          >
+            <Icon aria-hidden="true">
               <ChevronRight />
             </Icon>
           </Button>

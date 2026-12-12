@@ -7,6 +7,7 @@ import { getCompareDate, getOffsetDateRange, parseDateRange } from '@/lib/date';
 import { getItem } from '@/lib/storage';
 
 export function useDateRange(options: { ignoreOffset?: boolean; timezone?: string } = {}) {
+  const { ignoreOffset, timezone } = options;
   const {
     query: { date = '', unit = '', offset = 0, compare = 'prev' },
   } = useNavigation();
@@ -16,24 +17,22 @@ export function useDateRange(options: { ignoreOffset?: boolean; timezone?: strin
       date || getItem(DATE_RANGE_CONFIG) || DEFAULT_DATE_RANGE_VALUE,
       unit,
       locale,
-      options.timezone,
+      timezone,
     );
 
     if (!dateRangeObject) {
-      dateRangeObject = parseDateRange(DEFAULT_DATE_RANGE_VALUE, unit, locale, options.timezone);
+      dateRangeObject = parseDateRange(DEFAULT_DATE_RANGE_VALUE, unit, locale, timezone);
     }
 
-    return !options.ignoreOffset && offset
-      ? getOffsetDateRange(dateRangeObject, +offset)
-      : dateRangeObject;
-  }, [date, unit, offset, options, locale]);
+    return !ignoreOffset && offset ? getOffsetDateRange(dateRangeObject, +offset) : dateRangeObject;
+  }, [date, unit, offset, ignoreOffset, timezone, locale]);
 
   const now = new Date();
   const dateCompare = getCompareDate(
     compare,
     dateRange.startDate,
     dateRange.endDate,
-    options.timezone ? toZonedTime(now, options.timezone) : now,
+    timezone ? toZonedTime(now, timezone) : now,
   );
   // In the first hour of a period no whole hour has elapsed, so the comparison window is empty.
   const hasComparison = !(dateCompare.endDate < dateCompare.startDate);

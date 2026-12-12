@@ -33,6 +33,30 @@ fn is_test_mode(params: &HashMap<String, String>) -> bool {
             .is_some_and(|value| value == "test" || value == "eq.test")
 }
 
+fn is_summary_only(params: &HashMap<String, String>) -> bool {
+    params
+        .get("summaryOnly")
+        .is_some_and(|value| value.eq_ignore_ascii_case("true"))
+}
+
+fn empty_dimensions() -> Map<String, Value> {
+    let mut result = Map::new();
+    for (_, dimension) in DIMENSIONS {
+        result.insert(dimension.to_string(), Value::Array(Vec::new()));
+    }
+    result
+}
+
+fn most_used_sdk(dimensions: &Map<String, Value>) -> Value {
+    dimensions
+        .get("sdkName")
+        .and_then(Value::as_array)
+        .and_then(|values| values.first())
+        .and_then(|item| item.get("value"))
+        .cloned()
+        .unwrap_or(Value::Null)
+}
+
 fn required_date_bounds(
     params: &HashMap<String, String>,
 ) -> Result<(DateTime<Utc>, DateTime<Utc>), Response> {
@@ -63,19 +87,8 @@ async fn summary(
 ) -> Result<Value, sqlx::Error> {
     let row = sqlx::query(
         r#"
-        WITH scoped AS (
-          SELECT e.event_id, e.session_id, e.created_at, s.distinct_id
-          FROM website_event e
-          JOIN session s
-            ON s.website_id = e.website_id AND s.session_id = e.session_id
-          WHERE e.website_id = $1
-            AND e.created_at BETWEEN $2 AND $3
-            AND (($6 AND e.tag = 'test') OR (NOT $6 AND COALESCE(e.tag, '') != 'test'))
-        ),
-        last_hour AS (
-          SELECT count(DISTINCT s.distinct_id) FILTER (
-            WHERE NULLIF(s.distinct_id, '') IS NOT NULL
-          )::bigint AS users
+        WITH last_hour AS (
+          SELECT count(DISTINCT NULLIF(s.distinct_id, ''))::bigint AS users
           FROM website_event e
           JOIN session s
             ON s.website_id = e.website_id AND s.session_id = e.session_id
@@ -86,11 +99,14 @@ async fn summary(
         )
         SELECT
           count(*)::bigint AS events,
-          count(DISTINCT distinct_id) FILTER (
-            WHERE NULLIF(distinct_id, '') IS NOT NULL
-          )::bigint AS total_users,
+          count(DISTINCT NULLIF(s.distinct_id, ''))::bigint AS total_users,
           (SELECT users FROM last_hour)::bigint AS users_last_hour
-        FROM scoped
+        FROM website_event e
+        JOIN session s
+          ON s.website_id = e.website_id AND s.session_id = e.session_id
+        WHERE e.website_id = $1
+          AND e.created_at BETWEEN $2 AND $3
+          AND (($6 AND e.tag = 'test') OR (NOT $6 AND COALESCE(e.tag, '') != 'test'))
         "#,
     )
     .bind(website_id)
@@ -110,17 +126,30 @@ async fn summary(
     }))
 }
 
-async fn daily_users(
+async fn summary_and_daily(
     pool: &PgPool,
     website_id: Uuid,
     start: DateTime<Utc>,
     end: DateTime<Utc>,
+    now: DateTime<Utc>,
+    minimum: Option<DateTime<Utc>>,
     timezone: &str,
     test_mode: bool,
-) -> Result<Vec<Value>, sqlx::Error> {
-    let rows = sqlx::query(
+) -> Result<(Value, Value), sqlx::Error> {
+    let row = sqlx::query(
         r#"
-        WITH bounds AS (
+        WITH scoped AS (
+          SELECT
+            (e.created_at AT TIME ZONE $4)::date AS day,
+            NULLIF(s.distinct_id, '') AS distinct_id
+          FROM website_event e
+          JOIN session s
+            ON s.website_id = e.website_id AND s.session_id = e.session_id
+          WHERE e.website_id = $1
+            AND e.created_at BETWEEN $2 AND $3
+            AND (($7 AND e.tag = 'test') OR (NOT $7 AND COALESCE(e.tag, '') != 'test'))
+        ),
+        bounds AS (
           SELECT
             ($2::timestamptz AT TIME ZONE $4)::date AS start_day,
             ($3::timestamptz AT TIME ZONE $4)::date AS end_day
@@ -130,37 +159,60 @@ async fn daily_users(
           FROM bounds
         ),
         counts AS (
-          SELECT
-            (e.created_at AT TIME ZONE $4)::date AS day,
-            count(DISTINCT s.distinct_id) FILTER (
-              WHERE NULLIF(s.distinct_id, '') IS NOT NULL
-            )::bigint AS users
+          SELECT day, count(DISTINCT distinct_id)::bigint AS users
+          FROM scoped
+          GROUP BY day
+        ),
+        last_hour AS (
+          SELECT count(DISTINCT NULLIF(s.distinct_id, ''))::bigint AS users
           FROM website_event e
           JOIN session s
             ON s.website_id = e.website_id AND s.session_id = e.session_id
           WHERE e.website_id = $1
-            AND e.created_at BETWEEN $2 AND $3
-            AND (($5 AND e.tag = 'test') OR (NOT $5 AND COALESCE(e.tag, '') != 'test'))
-          GROUP BY 1
+            AND e.created_at >= $5
+            AND e.created_at <= $6
+            AND (($7 AND e.tag = 'test') OR (NOT $7 AND COALESCE(e.tag, '') != 'test'))
         )
-        SELECT to_char(days.day, 'YYYY-MM-DD') AS x, COALESCE(counts.users, 0)::bigint AS y
-        FROM days
-        LEFT JOIN counts USING (day)
-        ORDER BY days.day
+        SELECT
+          (SELECT count(*)::bigint FROM scoped) AS events,
+          (SELECT count(DISTINCT distinct_id)::bigint FROM scoped) AS total_users,
+          (SELECT users FROM last_hour)::bigint AS users_last_hour,
+          COALESCE(
+            (
+              SELECT json_agg(
+                json_build_object('x', to_char(days.day, 'YYYY-MM-DD'), 'y', COALESCE(counts.users, 0))
+                ORDER BY days.day
+              )
+              FROM days
+              LEFT JOIN counts USING (day)
+            ),
+            '[]'::json
+          )::text AS daily_users
         "#,
     )
     .bind(website_id)
     .bind(start)
     .bind(end)
     .bind(timezone)
+    .bind(clamp_to_activity_floor(last_hour_cutoff(now), minimum))
+    .bind(now)
     .bind(test_mode)
-    .fetch_all(pool)
+    .fetch_one(pool)
     .await?;
 
-    Ok(rows
-        .into_iter()
-        .map(|row| json!({ "x": row.get::<String, _>("x"), "y": row.get::<i64, _>("y") }))
-        .collect())
+    let daily_users_json: String = row.get("daily_users");
+    let daily_users = serde_json::from_str::<Value>(&daily_users_json)
+        .unwrap_or_else(|_| Value::Array(Vec::new()));
+
+    Ok((
+        json!({
+            "users": row.get::<i64, _>("total_users"),
+            "usersLastHour": row.get::<i64, _>("users_last_hour"),
+            "events": row.get::<i64, _>("events"),
+            "errors": Value::Null,
+        }),
+        daily_users,
+    ))
 }
 
 async fn dimensions(
@@ -169,8 +221,45 @@ async fn dimensions(
     start: DateTime<Utc>,
     end: DateTime<Utc>,
     test_mode: bool,
+    summary_only: bool,
 ) -> Result<Map<String, Value>, sqlx::Error> {
-    let rows = sqlx::query(
+    let sql = if summary_only {
+        r#"
+        WITH scoped AS (
+          SELECT e.event_id, e.created_at, s.distinct_id
+          FROM website_event e
+          JOIN session s
+            ON s.website_id = e.website_id AND s.session_id = e.session_id
+          WHERE e.website_id = $1
+            AND e.created_at BETWEEN $2 AND $3
+            AND NULLIF(s.distinct_id, '') IS NOT NULL
+            AND (($4 AND e.tag = 'test') OR (NOT $4 AND COALESCE(e.tag, '') != 'test'))
+        ),
+        identities AS (
+          SELECT DISTINCT distinct_id FROM scoped
+        ),
+        latest AS (
+          SELECT DISTINCT ON (scoped.distinct_id)
+            scoped.distinct_id,
+            d.string_value
+          FROM scoped
+          JOIN event_data d
+            ON d.website_id = $1
+           AND d.website_event_id = scoped.event_id
+           AND d.data_key = 'TelemetryDeck.SDK.name'
+          ORDER BY scoped.distinct_id, scoped.created_at DESC, scoped.event_id DESC
+        )
+        SELECT
+          'sdkName'::text AS dimension,
+          COALESCE(NULLIF(latest.string_value, ''), 'Unknown') AS value,
+          count(*)::bigint AS users
+        FROM identities
+        LEFT JOIN latest
+          ON latest.distinct_id = identities.distinct_id
+        GROUP BY COALESCE(NULLIF(latest.string_value, ''), 'Unknown')
+        ORDER BY users DESC, value
+        "#
+    } else {
         r#"
         WITH scoped AS (
           SELECT e.event_id, e.created_at, s.distinct_id
@@ -193,24 +282,24 @@ async fn dimensions(
             ('TelemetryDeck.AppInfo.buildNumber', 'buildNumber'),
             ('TelemetryDeck.Device.systemVersion', 'systemVersion')
         ),
-        ranked AS (
-          SELECT
+        latest AS (
+          SELECT DISTINCT ON (scoped.distinct_id, keys.dimension)
             scoped.distinct_id,
             keys.dimension,
-            d.string_value,
-            row_number() OVER (
-              PARTITION BY scoped.distinct_id, keys.dimension
-              ORDER BY scoped.created_at DESC, scoped.event_id DESC
-            ) AS row_number
+            d.string_value
           FROM scoped
           JOIN event_data d
-            ON d.website_id = $1 AND d.website_event_id = scoped.event_id
+            ON d.website_id = $1
+           AND d.website_event_id = scoped.event_id
+           AND d.data_key IN (
+             'TelemetryDeck.SDK.name',
+             'TelemetryDeck.SDK.version',
+             'TelemetryDeck.AppInfo.version',
+             'TelemetryDeck.AppInfo.buildNumber',
+             'TelemetryDeck.Device.systemVersion'
+           )
           JOIN keys ON keys.data_key = d.data_key
-        ),
-        latest AS (
-          SELECT distinct_id, dimension, string_value
-          FROM ranked
-          WHERE row_number = 1
+          ORDER BY scoped.distinct_id, keys.dimension, scoped.created_at DESC, scoped.event_id DESC
         )
         SELECT
           keys.dimension,
@@ -223,19 +312,18 @@ async fn dimensions(
          AND latest.dimension = keys.dimension
         GROUP BY keys.dimension, COALESCE(NULLIF(latest.string_value, ''), 'Unknown')
         ORDER BY keys.dimension, users DESC, value
-        "#,
-    )
-    .bind(website_id)
-    .bind(start)
-    .bind(end)
-    .bind(test_mode)
-    .fetch_all(pool)
-    .await?;
+        "#
+    };
 
-    let mut result = Map::new();
-    for (_, dimension) in DIMENSIONS {
-        result.insert(dimension.to_string(), Value::Array(Vec::new()));
-    }
+    let rows = sqlx::query(sql)
+        .bind(website_id)
+        .bind(start)
+        .bind(end)
+        .bind(test_mode)
+        .fetch_all(pool)
+        .await?;
+
+    let mut result = empty_dimensions();
     for row in rows {
         let dimension: String = row.get("dimension");
         if let Some(Value::Array(values)) = result.get_mut(&dimension) {
@@ -248,6 +336,86 @@ async fn dimensions(
     Ok(result)
 }
 
+const RETENTION_SQL: &str = r#"
+        WITH bounds AS (
+          SELECT
+            ($2::timestamptz AT TIME ZONE $4)::date AS start_day,
+            ($3::timestamptz AT TIME ZONE $4)::date AS end_day,
+            ((($2::timestamptz AT TIME ZONE $4)::date)::timestamp AT TIME ZONE $4) AS start_day_ts
+        ),
+        range_events AS (
+          SELECT
+            s.distinct_id,
+            e.created_at,
+            (e.created_at AT TIME ZONE $4)::date AS activity_day
+          FROM bounds
+          JOIN website_event e
+            ON e.website_id = $1
+           AND e.created_at >= GREATEST(
+             LEAST($2::timestamptz, bounds.start_day_ts),
+             COALESCE($6::timestamptz, LEAST($2::timestamptz, bounds.start_day_ts))
+           )
+           AND e.created_at <= $3
+           AND (($5 AND e.tag = 'test') OR (NOT $5 AND COALESCE(e.tag, '') != 'test'))
+          JOIN session s
+            ON s.website_id = e.website_id AND s.session_id = e.session_id
+          WHERE NULLIF(s.distinct_id, '') IS NOT NULL
+        ),
+        candidate_cohorts AS (
+          SELECT
+            r.distinct_id,
+            min(r.activity_day) AS cohort_day
+          FROM range_events r
+          GROUP BY r.distinct_id
+        ),
+        cohort AS (
+          SELECT c.distinct_id, c.cohort_day
+          FROM candidate_cohorts c
+          CROSS JOIN bounds
+          WHERE c.cohort_day BETWEEN bounds.start_day AND bounds.end_day
+            AND NOT EXISTS (
+              SELECT 1
+              FROM session s_prev
+              JOIN website_event e_prev
+                ON e_prev.website_id = s_prev.website_id
+               AND e_prev.session_id = s_prev.session_id
+              WHERE s_prev.website_id = $1
+                AND s_prev.distinct_id = c.distinct_id
+                AND e_prev.created_at < bounds.start_day_ts
+                AND ($6::timestamptz IS NULL OR e_prev.created_at >= $6)
+                AND (e_prev.created_at AT TIME ZONE $4)::date < bounds.start_day
+                AND (($5 AND e_prev.tag = 'test') OR (NOT $5 AND COALESCE(e_prev.tag, '') != 'test'))
+            )
+        ),
+        activity AS (
+          SELECT DISTINCT
+            r.distinct_id,
+            r.activity_day
+          FROM range_events r
+          JOIN cohort c
+            ON c.distinct_id = r.distinct_id
+          WHERE r.created_at >= $2
+            AND r.created_at <= $3
+        ),
+        intervals(day) AS (VALUES (1), (7), (14))
+        SELECT
+          intervals.day,
+          count(cohort.distinct_id) FILTER (
+            WHERE cohort.cohort_day + intervals.day <= bounds.end_day
+          )::bigint AS eligible_users,
+          count(activity.distinct_id) FILTER (
+            WHERE cohort.cohort_day + intervals.day <= bounds.end_day
+          )::bigint AS returning_users
+        FROM intervals
+        CROSS JOIN bounds
+        LEFT JOIN cohort ON true
+        LEFT JOIN activity
+          ON activity.distinct_id = cohort.distinct_id
+         AND activity.activity_day = cohort.cohort_day + intervals.day
+        GROUP BY intervals.day
+        ORDER BY intervals.day
+        "#;
+
 async fn retention(
     pool: &PgPool,
     website_id: Uuid,
@@ -257,71 +425,15 @@ async fn retention(
     timezone: &str,
     test_mode: bool,
 ) -> Result<Vec<Value>, sqlx::Error> {
-    let rows = sqlx::query(
-        r#"
-        WITH first_seen AS (
-          SELECT
-            s.distinct_id,
-            min((e.created_at AT TIME ZONE $4)::date) AS cohort_day
-          FROM website_event e
-          JOIN session s
-            ON s.website_id = e.website_id AND s.session_id = e.session_id
-          WHERE e.website_id = $1
-            AND ($6::timestamptz IS NULL OR e.created_at >= $6)
-            AND e.created_at <= $3
-            AND NULLIF(s.distinct_id, '') IS NOT NULL
-            AND (($5 AND e.tag = 'test') OR (NOT $5 AND COALESCE(e.tag, '') != 'test'))
-          GROUP BY s.distinct_id
-        ),
-        cohort AS (
-          SELECT distinct_id, cohort_day
-          FROM first_seen
-          WHERE cohort_day BETWEEN
-            ($2::timestamptz AT TIME ZONE $4)::date
-            AND ($3::timestamptz AT TIME ZONE $4)::date
-        ),
-        activity AS (
-          SELECT DISTINCT
-            s.distinct_id,
-            (e.created_at AT TIME ZONE $4)::date AS activity_day
-          FROM website_event e
-          JOIN session s
-            ON s.website_id = e.website_id AND s.session_id = e.session_id
-          WHERE e.website_id = $1
-            AND e.created_at BETWEEN $2 AND $3
-            AND NULLIF(s.distinct_id, '') IS NOT NULL
-            AND (($5 AND e.tag = 'test') OR (NOT $5 AND COALESCE(e.tag, '') != 'test'))
-        ),
-        intervals(day) AS (VALUES (1), (7), (14))
-        SELECT
-          intervals.day,
-          count(cohort.distinct_id) FILTER (
-            WHERE cohort.cohort_day + intervals.day
-              <= ($3::timestamptz AT TIME ZONE $4)::date
-          )::bigint AS eligible_users,
-          count(cohort.distinct_id) FILTER (
-            WHERE cohort.cohort_day + intervals.day
-              <= ($3::timestamptz AT TIME ZONE $4)::date
-              AND EXISTS (
-                SELECT 1 FROM activity
-                WHERE activity.distinct_id = cohort.distinct_id
-                  AND activity.activity_day = cohort.cohort_day + intervals.day
-              )
-          )::bigint AS returning_users
-        FROM intervals
-        LEFT JOIN cohort ON true
-        GROUP BY intervals.day
-        ORDER BY intervals.day
-        "#,
-    )
-    .bind(website_id)
-    .bind(start)
-    .bind(end)
-    .bind(timezone)
-    .bind(test_mode)
-    .bind(minimum)
-    .fetch_all(pool)
-    .await?;
+    let rows = sqlx::query(RETENTION_SQL)
+        .bind(website_id)
+        .bind(start)
+        .bind(end)
+        .bind(timezone)
+        .bind(test_mode)
+        .bind(minimum)
+        .fetch_all(pool)
+        .await?;
 
     Ok(rows
         .into_iter()
@@ -366,28 +478,37 @@ pub async fn get_app_overview(
         Err(response) => return response,
     };
     let test_mode = is_test_mode(&params);
+    let summary_only = is_summary_only(&params);
     let now = Utc::now();
 
-    let (mut summary, daily_users, dimensions, retention) = match tokio::try_join!(
-        summary(&pool, website_id, start, end, now, minimum, test_mode),
-        daily_users(&pool, website_id, start, end, &timezone, test_mode),
-        dimensions(&pool, website_id, start, end, test_mode),
-        retention(&pool, website_id, start, end, minimum, &timezone, test_mode),
-    ) {
-        Ok(data) => data,
-        Err(error) => {
-            return error_response(StatusCode::INTERNAL_SERVER_ERROR, error.to_string());
+    let (mut summary, daily_users, dimensions, retention) = if summary_only {
+        match tokio::try_join!(
+            summary(&pool, website_id, start, end, now, minimum, test_mode),
+            dimensions(&pool, website_id, start, end, test_mode, true),
+        ) {
+            Ok((summary, dimensions)) => (summary, Value::Array(Vec::new()), dimensions, Vec::new()),
+            Err(error) => {
+                return error_response(StatusCode::INTERNAL_SERVER_ERROR, error.to_string());
+            }
+        }
+    } else {
+        match tokio::try_join!(
+            summary_and_daily(
+                &pool, website_id, start, end, now, minimum, &timezone, test_mode,
+            ),
+            dimensions(&pool, website_id, start, end, test_mode, false),
+            retention(&pool, website_id, start, end, minimum, &timezone, test_mode),
+        ) {
+            Ok(((summary, daily_users), dimensions, retention)) => {
+                (summary, daily_users, dimensions, retention)
+            }
+            Err(error) => {
+                return error_response(StatusCode::INTERNAL_SERVER_ERROR, error.to_string());
+            }
         }
     };
 
-    let most_used_sdk = dimensions
-        .get("sdkName")
-        .and_then(Value::as_array)
-        .and_then(|values| values.first())
-        .and_then(|item| item.get("value"))
-        .cloned()
-        .unwrap_or(Value::Null);
-    summary["mostUsedSdk"] = most_used_sdk;
+    summary["mostUsedSdk"] = most_used_sdk(&dimensions);
 
     json_response(json!({
         "identity": "clientUser",
@@ -427,5 +548,43 @@ mod tests {
 
         assert_eq!(cutoff, now - Duration::minutes(60));
         assert_eq!(users, HashSet::from(["user-a"]));
+    }
+
+    #[test]
+    fn summary_only_parses_case_insensitively_and_preserves_dimension_keys() {
+        let with_param = |value: &str| HashMap::from([("summaryOnly".to_string(), value.to_string())]);
+        assert!(is_summary_only(&with_param("true")));
+        assert!(is_summary_only(&with_param("TRUE")));
+        assert!(is_summary_only(&with_param("True")));
+        assert!(!is_summary_only(&with_param("false")));
+        assert!(!is_summary_only(&with_param("1")));
+        assert!(!is_summary_only(&HashMap::new()));
+
+        let mut dims = empty_dimensions();
+        assert_eq!(dims.len(), 5);
+        assert_eq!(most_used_sdk(&dims), Value::Null);
+        dims.insert(
+            "sdkName".to_string(),
+            json!([{ "value": "TelemetryDeckSwift", "users": 4 }]),
+        );
+        assert_eq!(most_used_sdk(&dims), json!("TelemetryDeckSwift"));
+        for key in ["sdkVersion", "appVersion", "buildNumber", "systemVersion"] {
+            assert_eq!(dims.get(key), Some(&json!([])));
+        }
+    }
+
+    #[test]
+    fn retention_query_bounds_window_and_uses_anti_semi_join() {
+        assert!(RETENTION_SQL.contains("start_day_ts"));
+        assert!(RETENTION_SQL.contains("range_events AS"));
+        assert!(RETENTION_SQL.contains("candidate_cohorts AS"));
+        assert!(RETENTION_SQL.contains("AND NOT EXISTS ("));
+        assert!(RETENTION_SQL.contains("FROM session s_prev"));
+        assert!(RETENTION_SQL.contains("e_prev.created_at < bounds.start_day_ts"));
+        assert!(RETENTION_SQL.contains("($6::timestamptz IS NULL OR e_prev.created_at >= $6)"));
+        assert!(RETENTION_SQL.contains("(e_prev.created_at AT TIME ZONE $4)::date < bounds.start_day"));
+        assert!(RETENTION_SQL.contains("($5 AND e_prev.tag = 'test')"));
+        assert!(RETENTION_SQL.contains("FROM range_events r"));
+        assert!(!RETENTION_SQL.contains("first_seen AS"));
     }
 }

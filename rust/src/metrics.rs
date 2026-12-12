@@ -55,6 +55,19 @@ impl AnalyticsFilterSet {
     }
 }
 
+static PG_TIMEZONES: tokio::sync::OnceCell<HashSet<String>> = tokio::sync::OnceCell::const_new();
+
+async fn pg_timezone_names(pool: &PgPool) -> Result<&'static HashSet<String>, sqlx::Error> {
+    PG_TIMEZONES
+        .get_or_try_init(|| async {
+            let names = sqlx::query_scalar::<_, String>("SELECT name FROM pg_timezone_names")
+                .fetch_all(pool)
+                .await?;
+            Ok(names.into_iter().collect())
+        })
+        .await
+}
+
 pub(crate) async fn analytics_timezone(
     pool: &PgPool,
     params: &HashMap<String, String>,
@@ -68,14 +81,10 @@ pub(crate) async fn analytics_timezone(
         };
     };
     let timezone = normalize_timezone(timezone);
-    let valid = sqlx::query_scalar::<_, bool>(
-        "SELECT EXISTS(SELECT 1 FROM pg_timezone_names WHERE name = $1)",
-    )
-    .bind(timezone)
-    .fetch_one(pool)
-    .await
-    .map_err(|error| error_response(StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?;
-    if valid {
+    let timezones = pg_timezone_names(pool)
+        .await
+        .map_err(|error| error_response(StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?;
+    if timezones.contains(timezone) {
         Ok(timezone.to_string())
     } else {
         Err(error_response(StatusCode::BAD_REQUEST, "Invalid timezone"))

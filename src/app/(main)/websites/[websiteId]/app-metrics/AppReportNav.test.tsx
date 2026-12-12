@@ -1,10 +1,18 @@
-import { expect, test, vi } from 'vitest';
+import { beforeEach, expect, test, vi } from 'vitest';
+import { WebsiteContext } from '@/app/(main)/websites/WebsiteProvider';
 import { getTestRouter } from '@/test/navigation';
-import { render, screen, within } from '@/test/render';
+import { createTestQueryClient, render, screen, waitFor, within } from '@/test/render';
 import { WebsiteControls } from '../WebsiteControls';
 import { AppReportHeader } from './AppReportHeader';
 import { AppReportNav, WebsiteReportNav } from './AppReportNav';
+import { AppReportPage } from './AppReportPage';
 import { isPropertyPath } from './report-layout';
+
+const mockUseAnalyticsQuery = vi.hoisted(() =>
+  vi.fn<(...args: unknown[]) => unknown>(() => ({
+    data: { summary: { users: 12, mostUsedSdk: 'Swift', errors: null } },
+  })),
+);
 
 vi.mock('@/components/hooks/queries/useWebsiteStatsQuery', () => ({
   useWebsiteStatsQuery: () => ({
@@ -17,10 +25,20 @@ vi.mock('@/components/input/WebsiteDateFilter', () => ({
 }));
 
 vi.mock('@/components/hooks/queries/useAnalyticsQuery', () => ({
-  useAnalyticsQuery: () => ({
-    data: { summary: { users: 12, mostUsedSdk: 'Swift', errors: null } },
-  }),
+  useAnalyticsQuery: (...args: unknown[]) => mockUseAnalyticsQuery(...args),
 }));
+
+vi.mock('./overview/Screen', () => ({
+  default: () => <div>Overview body</div>,
+}));
+
+vi.mock('./versions/Screen', () => ({
+  default: () => <div>Versions body</div>,
+}));
+
+beforeEach(() => {
+  mockUseAnalyticsQuery.mockClear();
+});
 
 test('every property route uses the shared shell, without matching admin, share or another property', () => {
   const id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -142,4 +160,130 @@ test('every Metrics sidebar item is a scoped link that preserves Test Mode and d
   expect(top.getByRole('link', { name: 'Explore' }).getAttribute('href')).toContain(
     '/recent-events?',
   );
+});
+
+test('AppReportPage omits summaryOnly on overview and requests summaryOnly=true on other screens', () => {
+  const website = {
+    id: 'app',
+    name: 'Field Notes',
+    domain: 'app.ios',
+  } as never;
+  const { unmount } = render(
+    <WebsiteContext.Provider value={website}>
+      <AppReportPage websiteId="app" screen="overview" />
+    </WebsiteContext.Provider>,
+  );
+  expect(mockUseAnalyticsQuery).toHaveBeenCalledWith(
+    'app-reports/overview',
+    { websiteId: 'app' },
+    { staleTime: 60_000 },
+  );
+
+  unmount();
+  mockUseAnalyticsQuery.mockClear();
+
+  render(
+    <WebsiteContext.Provider value={website}>
+      <AppReportPage websiteId="app" screen="versions" />
+    </WebsiteContext.Provider>,
+  );
+  expect(mockUseAnalyticsQuery).toHaveBeenCalledWith(
+    'app-reports/overview',
+    { websiteId: 'app', summaryOnly: 'true' },
+    { staleTime: 60_000 },
+  );
+});
+
+test('AppReportHeader with summaryOnly reuses a fresh cached full overview entry without refetching', async () => {
+  const { useAnalyticsQuery: realUseAnalyticsQuery } = await vi.importActual<
+    typeof import('@/components/hooks/queries/useAnalyticsQuery')
+  >('@/components/hooks/queries/useAnalyticsQuery');
+  const fullOverview = {
+    summary: { users: 42, mostUsedSdk: 'Kotlin', errors: 3 },
+    dailyUsers: [],
+  };
+  const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+    new Response(JSON.stringify(fullOverview), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    }),
+  );
+  const queryClient = createTestQueryClient();
+  const route = '/websites/app/app-reports/overview?date=7day';
+
+  mockUseAnalyticsQuery.mockImplementation((...args) =>
+    realUseAnalyticsQuery(...(args as Parameters<typeof realUseAnalyticsQuery>)),
+  );
+  try {
+    const first = render(<AppReportHeader websiteId="app" name="Field Notes" />, {
+      queryClient,
+      route,
+    });
+    await waitFor(() => {
+      expect(within(screen.getByRole('banner')).getByText('42')).toBeVisible();
+    });
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    const cachedState = queryClient
+      .getQueryCache()
+      .findAll({ queryKey: ['websites:app-reports/overview'] })[0]?.state;
+    expect(cachedState?.dataUpdatedAt).toBeGreaterThan(0);
+
+    first.unmount();
+    mockUseAnalyticsQuery.mockClear();
+
+    const second = render(<AppReportHeader websiteId="app" name="Field Notes" summaryOnly />, {
+      queryClient,
+      route: '/websites/app/app-reports/versions?date=7day',
+    });
+    const header = screen.getByRole('banner');
+    expect(within(header).getByText('42')).toBeVisible();
+    expect(within(header).getByText('Kotlin')).toBeVisible();
+    expect(within(header).getByText('3')).toBeVisible();
+    expect(mockUseAnalyticsQuery).toHaveBeenCalledWith(
+      'app-reports/overview',
+      { websiteId: 'app', summaryOnly: 'true' },
+      {
+        staleTime: 60_000,
+        initialData: { summary: fullOverview.summary },
+        initialDataUpdatedAt: cachedState?.dataUpdatedAt,
+      },
+    );
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+    second.unmount();
+    mockUseAnalyticsQuery.mockClear();
+
+    // Changing filters (e.g. testMode=true) must not reuse the unfiltered overview cache.
+    render(<AppReportHeader websiteId="app" name="Field Notes" summaryOnly />, {
+      queryClient,
+      route: '/websites/app/app-reports/versions?date=7day&testMode=true',
+    });
+    expect(mockUseAnalyticsQuery).toHaveBeenCalledWith(
+      'app-reports/overview',
+      { websiteId: 'app', summaryOnly: 'true' },
+      { staleTime: 60_000 },
+    );
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+    });
+  } finally {
+    mockUseAnalyticsQuery.mockImplementation(() => ({
+      data: { summary: { users: 12, mostUsedSdk: 'Swift', errors: null } },
+    }));
+  }
+});
+
+test('WebsiteDateFilter exposes accessible previous and next period buttons', async () => {
+  const { WebsiteDateFilter } = await vi.importActual<
+    typeof import('@/components/input/WebsiteDateFilter')
+  >('@/components/input/WebsiteDateFilter');
+  const { user } = render(<WebsiteDateFilter />, { route: '/websites/example?date=7day' });
+
+  const prevButton = screen.getByRole('button', { name: 'Previous period' });
+  const nextButton = screen.getByRole('button', { name: 'Next period' });
+  expect(prevButton).toBeVisible();
+  expect(nextButton).toBeVisible();
+
+  await user.click(prevButton);
+  expect(getTestRouter().push).toHaveBeenLastCalledWith('/websites/example?date=7day&offset=-1');
 });

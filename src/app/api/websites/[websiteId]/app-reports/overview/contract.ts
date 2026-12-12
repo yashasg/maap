@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { defineOperation } from '@/openapi/operation';
 import {
   badRequestResponse,
@@ -8,6 +9,13 @@ import {
 import { websiteIdPathSchema } from '../../../response-schema';
 import { analyticsQuerySchema } from '../../analytics-schema';
 import { appOverviewResponseSchema } from '../schemas';
+
+export const overviewQuerySchema = analyticsQuerySchema.extend({
+  summaryOnly: z.enum(['true', 'false']).optional().meta({
+    description:
+      'When `true`, skips daily user series, retention, and non-`sdkName` dimensions, returning only summary totals and `dimensions.sdkName`.',
+  }),
+});
 
 export const operations = [
   defineOperation({
@@ -23,7 +31,7 @@ export const operations = [
       tags: ['App Reports'],
       requestParams: {
         path: websiteIdPathSchema,
-        query: analyticsQuerySchema,
+        query: overviewQuerySchema,
       },
       responses: {
         '200': jsonResponse(appOverviewResponseSchema, 'App overview report.'),

@@ -106,10 +106,19 @@ export function TopNav({
           propertyReports ? styles.pickers : workspaceHome ? workspaceStyles.pickers : undefined
         }
       >
-        <TeamsButton compact={standalone} />
+        <div className={workspaceHome ? workspaceStyles.teamPicker : undefined}>
+          <TeamsButton compact={standalone} />
+        </div>
         {(workspaceHome || websiteId || linkId || pixelId || boardId) && (
           <>
-            <Icon size="sm" color="muted" rotate={90} style={{ opacity: 0.7, margin: '0 6px' }}>
+            <Icon
+              size="sm"
+              color="muted"
+              rotate={90}
+              className={workspaceHome ? workspaceStyles.pickerDivider : undefined}
+              style={{ opacity: 0.7, margin: '0 6px' }}
+              aria-hidden="true"
+            >
               <Minus />
             </Icon>
             {(workspaceHome || websiteId) && (
@@ -125,7 +134,13 @@ export function TopNav({
                   placeholder={workspaceHome ? 'Select an app' : undefined}
                   buttonProps={{
                     style: standalone
-                      ? { minWidth: 0, width: '100%', maxWidth: 'min(28vw, 200px)' }
+                      ? {
+                          minWidth: 0,
+                          width: '100%',
+                          maxWidth: workspaceHome
+                            ? 'var(--app-picker-max-width, min(28vw, 200px))'
+                            : 'min(28vw, 200px)',
+                        }
                       : { minWidth: 200, maxWidth: 200 },
                   }}
                 />
@@ -173,18 +188,6 @@ export function TopNav({
       {workspaceHome && (
         <>
           <span className={workspaceStyles.divider} aria-hidden />
-          <div className={workspaceStyles.mobileAppPicker}>
-            <WebsiteSelect
-              websiteId={websiteId}
-              teamId={teamId}
-              includeTeams={!teamId}
-              onChange={handleWebsiteChange}
-              placeholder="Select an app"
-              buttonProps={{
-                style: { width: '100%', minWidth: 0, maxWidth: '100%' },
-              }}
-            />
-          </div>
           <label className={workspaceStyles.search}>
             <Search size={15} aria-hidden />
             <input

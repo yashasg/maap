@@ -104,4 +104,19 @@ describe('useDateRange dateCompare', () => {
     expect(result.current.dateRange.value).toBe('24hour');
     expect(result.current.isCustomRange).toBe(false);
   });
+
+  test('keeps dateRange referentially stable across fresh options objects with identical values', () => {
+    const { result, rerender } = renderHook(
+      ({ timezone, ignoreOffset }: { timezone?: string; ignoreOffset?: boolean }) =>
+        useDateRange({ timezone, ignoreOffset }),
+      { initialProps: { timezone: 'UTC', ignoreOffset: false } },
+    );
+    const first = result.current.dateRange;
+
+    rerender({ timezone: 'UTC', ignoreOffset: false });
+    expect(result.current.dateRange).toBe(first);
+
+    rerender({ timezone: 'Asia/Tokyo', ignoreOffset: false });
+    expect(result.current.dateRange).not.toBe(first);
+  });
 });

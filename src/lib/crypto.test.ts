@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { describe, expect, test, vi } from 'vitest';
 import { decrypt, encrypt, getSalt, hash, md5, uuid } from './crypto';
 
@@ -10,6 +11,36 @@ describe('encrypt/decrypt', () => {
 
     expect(encrypted).not.toBe(value);
     expect(decrypt(encrypted, secret)).toBe(value);
+  });
+
+  test('caches derived PBKDF2 key across repeated decrypt calls without weakening rejection', () => {
+    const secret = 'cache-test-secret';
+    const value = 'cached payload';
+    const encrypted = encrypt(value, secret);
+    const pbkdf2Spy = vi.spyOn(crypto, 'pbkdf2Sync');
+
+    try {
+      expect(decrypt(encrypted, secret)).toBe(value);
+      expect(pbkdf2Spy).toHaveBeenCalledTimes(1);
+
+      expect(decrypt(encrypted, secret)).toBe(value);
+      expect(pbkdf2Spy).toHaveBeenCalledTimes(1);
+
+      // Wrong secret still fails even after the valid key is cached
+      expect(() => decrypt(encrypted, 'wrong-secret')).toThrow();
+      expect(pbkdf2Spy).toHaveBeenCalledTimes(2);
+
+      // Failed decrypt does not pollute the cache
+      expect(() => decrypt(encrypted, 'wrong-secret')).toThrow();
+      expect(pbkdf2Spy).toHaveBeenCalledTimes(3);
+
+      // Tampered ciphertext still fails even with the salt key cached
+      const buf = Buffer.from(encrypted, 'base64');
+      buf[buf.length - 1] ^= 0xff;
+      expect(() => decrypt(buf.toString('base64'), secret)).toThrow();
+    } finally {
+      pbkdf2Spy.mockRestore();
+    }
   });
 
   test('produces different ciphertext on each call (random iv/salt)', () => {

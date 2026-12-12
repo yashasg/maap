@@ -7,12 +7,14 @@ use axum::{
     body::{to_bytes, Body},
     extract::{Path, Query, Request, State},
     http::{header, HeaderMap, HeaderValue, StatusCode},
+    middleware::{self, Next},
     response::{IntoResponse, Response},
     routing::{any, get, post},
     Json, Router,
 };
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
 use chrono::{DateTime, Datelike, TimeZone, Timelike, Utc};
+use flate2::{write::GzEncoder, Compression};
 use jsonwebtoken::{decode, encode, Algorithm, DecodingKey, EncodingKey, Header, Validation};
 use pbkdf2::pbkdf2_hmac;
 use rand::{distributions::Alphanumeric, Rng, RngCore};
@@ -25,6 +27,7 @@ use sqlx::{postgres::PgPoolOptions, PgPool, Row};
 use std::{
     collections::{HashMap, HashSet},
     env,
+    io::Write,
     path::{Path as FsPath, PathBuf},
     str::FromStr,
     sync::{Arc, OnceLock},
@@ -78,6 +81,8 @@ type Aes256Gcm16 = AesGcm<Aes256, U16>;
 const HISTORICAL_CUTOFF_MS: i64 = 5 * 60 * 1000;
 const ICON_CACHE_TTL_SECS: u64 = 7 * 24 * 60 * 60;
 const ICON_CACHE_CONTROL: &str = "public, max-age=86400, s-maxage=604800";
+const GZIP_MIN_BYTES: usize = 1024;
+const GZIP_MAX_BYTES: usize = 16 * 1024 * 1024;
 
 #[derive(Clone)]
 pub struct AppState {
@@ -816,6 +821,120 @@ async fn fallback_proxy(State(state): State<AppState>, req: Request) -> Response
     }
 }
 
+fn accepts_gzip(headers: &HeaderMap) -> bool {
+    headers.get_all(header::ACCEPT_ENCODING).iter().any(|val| {
+        val.to_str().ok().is_some_and(|raw| {
+            raw.split(',').any(|entry| {
+                let mut parts = entry.split(';').map(str::trim);
+                let Some(coding) = parts.next() else {
+                    return false;
+                };
+                if !coding.eq_ignore_ascii_case("gzip") {
+                    return false;
+                }
+                for param in parts {
+                    if let Some((k, v)) = param.split_once('=') {
+                        if k.trim().eq_ignore_ascii_case("q") {
+                            return v.trim().parse::<f32>().ok().is_some_and(|q| q > 0.0);
+                        }
+                    }
+                }
+                true
+            })
+        })
+    })
+}
+
+fn is_compressible_content_type(headers: &HeaderMap) -> bool {
+    let Some(ct) = headers
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+    else {
+        return false;
+    };
+    let mime = ct.split(';').next().unwrap_or("").trim();
+    (mime
+        .as_bytes()
+        .get(..5)
+        .is_some_and(|prefix| prefix.eq_ignore_ascii_case(b"text/"))
+        && !mime.eq_ignore_ascii_case("text/event-stream"))
+        || mime.eq_ignore_ascii_case("application/json")
+        || mime.eq_ignore_ascii_case("application/javascript")
+        || mime.eq_ignore_ascii_case("image/svg+xml")
+}
+
+fn append_vary_accept_encoding(headers: &mut HeaderMap) {
+    let already_varies = headers.get_all(header::VARY).iter().any(|val| {
+        val.to_str().ok().is_some_and(|raw| {
+            raw.split(',')
+                .map(str::trim)
+                .any(|token| token == "*" || token.eq_ignore_ascii_case("accept-encoding"))
+        })
+    });
+    if !already_varies {
+        headers.append(header::VARY, HeaderValue::from_static("Accept-Encoding"));
+    }
+}
+
+async fn compress_response(req: Request, next: Next) -> Response {
+    let is_head = *req.method() == axum::http::Method::HEAD;
+    let client_accepts_gzip = accepts_gzip(req.headers());
+    let mut res = next.run(req).await;
+
+    let status = res.status();
+    if status.is_informational()
+        || status == StatusCode::NO_CONTENT
+        || status == StatusCode::NOT_MODIFIED
+        || res.headers().contains_key(header::CONTENT_ENCODING)
+        || !is_compressible_content_type(res.headers())
+    {
+        return res;
+    }
+
+    append_vary_accept_encoding(res.headers_mut());
+
+    if is_head || !client_accepts_gzip {
+        return res;
+    }
+
+    if res
+        .headers()
+        .get(header::CONTENT_LENGTH)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|s| s.parse::<usize>().ok())
+        .is_some_and(|len| len < GZIP_MIN_BYTES || len > GZIP_MAX_BYTES)
+    {
+        return res;
+    }
+
+    let (mut parts, body) = res.into_parts();
+    let Ok(bytes) = to_bytes(body, GZIP_MAX_BYTES).await else {
+        return status_response(StatusCode::INTERNAL_SERVER_ERROR);
+    };
+
+    if bytes.len() < GZIP_MIN_BYTES {
+        return Response::from_parts(parts, Body::from(bytes));
+    }
+
+    let mut encoder = GzEncoder::new(Vec::new(), Compression::fast());
+    if encoder.write_all(&bytes).is_err() {
+        return Response::from_parts(parts, Body::from(bytes));
+    }
+    let Ok(compressed) = encoder.finish() else {
+        return Response::from_parts(parts, Body::from(bytes));
+    };
+
+    if compressed.len() >= bytes.len() {
+        return Response::from_parts(parts, Body::from(bytes));
+    }
+
+    parts
+        .headers
+        .insert(header::CONTENT_ENCODING, HeaderValue::from_static("gzip"));
+    parts.headers.remove(header::CONTENT_LENGTH);
+    Response::from_parts(parts, Body::from(compressed))
+}
+
 fn build_csp() -> String {
     let live = if env::var("NODE_ENV").ok().as_deref() == Some("development") {
         " http://localhost:8400"
@@ -947,6 +1066,7 @@ pub fn build_router(state: AppState) -> Router {
         }),
     )
     .fallback(any(fallback_proxy).with_state(state))
+    .layer(middleware::from_fn(compress_response))
     .layer(axum::middleware::map_response(move |mut res: Response| {
         let csp = csp.clone();
         async move {
@@ -1906,6 +2026,205 @@ mod tests {
             not_found.headers().get(header::CONTENT_TYPE).unwrap(),
             "text/plain; charset=utf-8"
         );
+
+        let _ = tokio::fs::remove_dir_all(dir).await;
+    }
+
+    #[tokio::test]
+    async fn gzip_middleware_compresses_large_compressible_responses_and_sets_vary() {
+        use flate2::read::GzDecoder;
+        use std::io::Read;
+
+        let large_json = json!({
+            "items": (0..100)
+                .map(|i| json!({ "id": i, "label": "telemetry-overview-payload" }))
+                .collect::<Vec<_>>()
+        });
+        let expected_json = serde_json::to_vec(&large_json).unwrap();
+        assert!(expected_json.len() >= GZIP_MIN_BYTES);
+
+        let large_js = "console.log('maap-bundle-chunk');\n".repeat(80);
+        assert!(large_js.len() >= GZIP_MIN_BYTES);
+
+        let large_png = vec![0x89u8; 4096];
+
+        let dir = std::env::temp_dir().join(format!("maap-gzip-test-{}", Uuid::new_v4()));
+        tokio::fs::create_dir_all(dir.join(".next/static/chunks"))
+            .await
+            .unwrap();
+        tokio::fs::create_dir_all(dir.join("public/images"))
+            .await
+            .unwrap();
+        tokio::fs::write(dir.join(".next/static/chunks/bundle.js"), &large_js)
+            .await
+            .unwrap();
+        tokio::fs::write(dir.join("public/images/large.png"), &large_png)
+            .await
+            .unwrap();
+
+        let app_router = build_router(AppState {
+            db: None,
+            http: reqwest::Client::new(),
+            td_options: TdOptions::default(),
+            node_upstream: None,
+            static_root: dir.clone(),
+            icon_cache: Arc::new(RwLock::new(HashMap::new())),
+        });
+
+        // >=1KB JS asset served through build_router is gzipped and decompresses identically
+        let js_res = app_router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/_next/static/chunks/bundle.js")
+                    .header(header::ACCEPT_ENCODING, "br, gzip")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(js_res.status(), StatusCode::OK);
+        assert_eq!(js_res.headers()[header::CONTENT_ENCODING], "gzip");
+        assert_eq!(js_res.headers()[header::VARY], "Accept-Encoding");
+        let js_compressed = to_bytes(js_res.into_body(), 1024 * 1024).await.unwrap();
+        assert!(js_compressed.len() < large_js.len());
+        let mut js_decoded = String::new();
+        GzDecoder::new(&js_compressed[..])
+            .read_to_string(&mut js_decoded)
+            .unwrap();
+        assert_eq!(js_decoded, large_js);
+
+        // Small (<1KB) JSON response is not compressed but still carries Vary
+        let small_res = app_router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/heartbeat")
+                    .header(header::ACCEPT_ENCODING, "gzip")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(small_res.status(), StatusCode::OK);
+        assert!(!small_res.headers().contains_key(header::CONTENT_ENCODING));
+        assert_eq!(small_res.headers()[header::VARY], "Accept-Encoding");
+        let small_body = to_bytes(small_res.into_body(), 1024).await.unwrap();
+        assert_eq!(
+            serde_json::from_slice::<Value>(&small_body).unwrap(),
+            json!({ "ok": true })
+        );
+
+        // Binary image/png >=1KB is skipped
+        let png_res = app_router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/images/large.png")
+                    .header(header::ACCEPT_ENCODING, "gzip")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(png_res.status(), StatusCode::OK);
+        assert!(!png_res.headers().contains_key(header::CONTENT_ENCODING));
+        assert!(!png_res.headers().contains_key(header::VARY));
+        assert_eq!(
+            to_bytes(png_res.into_body(), 1024 * 1024)
+                .await
+                .unwrap()
+                .as_ref(),
+            large_png.as_slice()
+        );
+
+        // Missing Accept-Encoding, non-gzip, or gzip;q=0 skips compression while keeping Vary
+        for accept in [
+            None,
+            Some("br, deflate"),
+            Some("gzip;q=0"),
+            Some("gzip; q=0.000"),
+        ] {
+            let mut req = Request::builder().uri("/_next/static/chunks/bundle.js");
+            if let Some(val) = accept {
+                req = req.header(header::ACCEPT_ENCODING, val);
+            }
+            let res = app_router
+                .clone()
+                .oneshot(req.body(Body::empty()).unwrap())
+                .await
+                .unwrap();
+            assert_eq!(res.status(), StatusCode::OK);
+            assert!(
+                !res.headers().contains_key(header::CONTENT_ENCODING),
+                "{accept:?}"
+            );
+            assert_eq!(res.headers()[header::VARY], "Accept-Encoding");
+            assert_eq!(
+                to_bytes(res.into_body(), 1024 * 1024)
+                    .await
+                    .unwrap()
+                    .as_ref(),
+                large_js.as_bytes()
+            );
+        }
+
+        // >=1KB JSON compresses cleanly, respects HEAD, and avoids duplicating Vary
+        let json_payload = large_json.clone();
+        let json_router = Router::new()
+            .route(
+                "/large.json",
+                get(move || {
+                    let payload = json_payload.clone();
+                    async move {
+                        let mut res = Json(payload).into_response();
+                        res.headers_mut()
+                            .insert(header::VARY, HeaderValue::from_static("Accept-Encoding"));
+                        res
+                    }
+                }),
+            )
+            .layer(middleware::from_fn(compress_response));
+
+        let json_res = json_router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/large.json")
+                    .header(header::ACCEPT_ENCODING, "gzip;q=0.8")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(json_res.status(), StatusCode::OK);
+        assert_eq!(json_res.headers()[header::CONTENT_ENCODING], "gzip");
+        assert_eq!(json_res.headers().get_all(header::VARY).iter().count(), 1);
+        let json_compressed = to_bytes(json_res.into_body(), 1024 * 1024).await.unwrap();
+        assert!(json_compressed.len() < expected_json.len());
+        let mut json_decoded = Vec::new();
+        GzDecoder::new(&json_compressed[..])
+            .read_to_end(&mut json_decoded)
+            .unwrap();
+        assert_eq!(
+            serde_json::from_slice::<Value>(&json_decoded).unwrap(),
+            large_json
+        );
+
+        let head_res = json_router
+            .oneshot(
+                Request::builder()
+                    .method(axum::http::Method::HEAD)
+                    .uri("/large.json")
+                    .header(header::ACCEPT_ENCODING, "gzip")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(head_res.status(), StatusCode::OK);
+        assert!(!head_res.headers().contains_key(header::CONTENT_ENCODING));
+        assert_eq!(head_res.headers().get_all(header::VARY).iter().count(), 1);
 
         let _ = tokio::fs::remove_dir_all(dir).await;
     }

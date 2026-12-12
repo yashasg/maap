@@ -15031,6 +15031,8 @@ export interface operations {
         startAt?: number;
         /** @description Start of the date range as an ISO 8601 date or date-time. */
         startDate?: string;
+        /** @description When `true`, skips daily user series, retention, and non-`sdkName` dimensions, returning only summary totals and `dimensions.sdkName`. */
+        summaryOnly?: 'true' | 'false';
         /** @description Tag attached to the tracked activity. */
         tag?: string;
         /** @description IANA time zone used to interpret dates and group results, for example America/New_York. */

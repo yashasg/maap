@@ -13,13 +13,19 @@ export function WebsiteProvider({
   websiteId: string;
   children: ReactNode;
 }) {
-  const { data: website, isFetching, isLoading } = useWebsiteQuery(websiteId);
+  const {
+    data: website,
+    isFetching,
+    isLoading,
+  } = useWebsiteQuery(websiteId, {
+    placeholderData: undefined,
+  });
 
-  if (isFetching && isLoading) {
+  if (isLoading || (isFetching && website?.id !== websiteId)) {
     return <Loading placement="absolute" />;
   }
 
-  if (!website) {
+  if (!website || website.id !== websiteId) {
     return null;
   }
 

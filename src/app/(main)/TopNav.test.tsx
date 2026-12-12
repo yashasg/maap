@@ -119,9 +119,11 @@ test('lists only the selected team websites inside a team', () => {
   );
 });
 
-test('shows app picker and updates search on the workspace home', async () => {
+test('mounts a single app picker and updates search on the workspace home', async () => {
   const { user } = render(<TopNav workspaceHome />);
 
+  expect(mockWebsiteSelectProps).toHaveBeenCalledTimes(1);
+  expect(screen.getAllByRole('button', { name: 'select website' })).toHaveLength(1);
   expect(mockWebsiteSelectProps).toHaveBeenLastCalledWith(
     expect.objectContaining({ placeholder: 'Select an app' }),
   );

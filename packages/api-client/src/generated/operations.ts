@@ -583,6 +583,7 @@ export const operations = {
       'eventType',
       'excludeBounce',
       'match',
+      'summaryOnly',
     ],
     hasBody: false,
   },
