@@ -144,20 +144,26 @@ export function WebsiteChart({
     [toUtc, onAnnotationMoreClick, unit],
   );
 
+  const chartLabel = `Unique people (visitors) and pageviews loaded per ${unit}${
+    compareMode && compare ? ', compared with the previous period' : ''
+  }`;
+
   return (
     <LoadingPanel data={data} isFetching={isFetching} isLoading={isLoading} error={error}>
-      <PageviewsChart
-        key={value}
-        data={chartData}
-        legendActions={legendActions}
-        minDate={startDate}
-        maxDate={endDate}
-        unit={unit}
-        annotations={annotations}
-        onAnnotationClick={handleAnnotationClick}
-        onAnnotationMoreClick={onAnnotationMoreClick ? handleAnnotationMoreClick : undefined}
-        onBarClick={handleBarClick}
-      />
+      <div role="region" aria-label={chartLabel}>
+        <PageviewsChart
+          key={value}
+          data={chartData}
+          legendActions={legendActions}
+          minDate={startDate}
+          maxDate={endDate}
+          unit={unit}
+          annotations={annotations}
+          onAnnotationClick={handleAnnotationClick}
+          onAnnotationMoreClick={onAnnotationMoreClick ? handleAnnotationMoreClick : undefined}
+          onBarClick={handleBarClick}
+        />
+      </div>
     </LoadingPanel>
   );
 }
