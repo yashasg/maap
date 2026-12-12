@@ -43,7 +43,7 @@ Within a property, the Rust-served shell uses browser history for report and fil
 
 Versions uses metadata on **each event**, not the browser value saved when a session began. “Not reported” means the SDK did not send the dimension or the collector did not retain it; older events are not backfilled. Use an isolated app and an explicit allowlist to evaluate additional SDK dimensions before enabling them for users.
 
-In **Dashboards**, choose **New Dashboard**, enter a name, and choose **Create**. The saved dashboard appears in the sidebar and has a URL you can reopen. **Design dashboard** opens the component editor. **Import Dashboard** accepts version 1 Maap Board JSON, not TelemetryDeck export files.
+In **Dashboards**, choose **New Dashboard**, enter a name, and choose **Create**. The saved dashboard appears in the saved dashboards bar above the canvas and has a URL you can reopen. **Design dashboard** opens the component editor. **Import Dashboard** accepts version 1 Maap Board JSON, not TelemetryDeck export files.
 
 **Build and release.** The **Maap image** GitHub Actions workflow runs the adapter
 tests on Linux, builds the upstream Dockerfile for `linux/amd64`, and exercises
