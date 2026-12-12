@@ -3,14 +3,18 @@ export const reportGroups = {
   Customers: ['acquisition', 'activation', 'retention', 'revenue'],
   Metrics: ['devices', 'versions', 'errors', 'localization', 'accessibility'],
   Explore: ['recent-events', 'event-types', 'parameters', 'playground'],
-  Dashboards: ['dashboards'],
-  Notebooks: ['notebooks'],
-  Settings: ['settings'],
-  Setup: ['setup'],
+  Dashboards: ['dashboards', 'notebooks'],
 } as const;
 
-export type AppReport = (typeof reportGroups)[keyof typeof reportGroups][number];
+export const manageReports = ['setup', 'settings'] as const;
+
+export type AppReport =
+  | (typeof reportGroups)[keyof typeof reportGroups][number]
+  | (typeof manageReports)[number];
 
 export function isAppReport(value: string): value is AppReport {
-  return Object.values(reportGroups).some(group => group.some(slug => slug === value));
+  return (
+    Object.values(reportGroups).some(group => group.some(slug => slug === value)) ||
+    manageReports.some(slug => slug === value)
+  );
 }
