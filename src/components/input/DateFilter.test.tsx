@@ -8,10 +8,10 @@ test('groups presets under Recent, Calendar, and Advanced and progressively disc
 
   await user.click(screen.getByRole('combobox'));
 
+  expect(await screen.findByRole('option', { name: 'Last 7 days' })).toBeVisible();
   expect(screen.getByText('Recent')).toBeVisible();
   expect(screen.getByText('Calendar')).toBeVisible();
   expect(screen.getByText('Advanced')).toBeVisible();
-  expect(screen.getByRole('option', { name: 'Last 7 days' })).toBeVisible();
   expect(screen.getByRole('option', { name: 'This month' })).toBeVisible();
   expect(screen.getByRole('option', { name: 'Custom range' })).toBeVisible();
   expect(screen.queryByRole('option', { name: 'Last 6 months' })).not.toBeInTheDocument();
@@ -38,7 +38,7 @@ test('auto-expands extended ranges when an extended preset is already selected',
   expect(trigger).toHaveTextContent('Last 6 months');
 
   await user.click(trigger);
-  expect(screen.getByRole('option', { name: 'Last 6 months' })).toBeVisible();
+  expect(await screen.findByRole('option', { name: 'Last 6 months' })).toBeVisible();
   expect(screen.getByRole('option', { name: 'Last 12 months' })).toBeVisible();
   expect(screen.getByRole('option', { name: 'All time' })).toBeVisible();
 });
@@ -47,7 +47,7 @@ test('opens the custom date picker dialog when Custom range is chosen', async ()
   const { user } = render(<DateFilter value="7day" onChange={vi.fn()} />);
 
   await user.click(screen.getByRole('combobox'));
-  await user.click(screen.getByRole('option', { name: 'Custom range' }));
+  await user.click(await screen.findByRole('option', { name: 'Custom range' }));
 
-  expect(screen.getByRole('dialog')).toBeVisible();
+  expect(await screen.findByRole('dialog')).toBeVisible();
 });

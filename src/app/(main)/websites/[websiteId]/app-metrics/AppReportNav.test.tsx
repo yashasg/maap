@@ -85,7 +85,7 @@ test('website reports share the app shell with real website metrics and scoped n
     ['Sessions', '/sessions'],
   ]) {
     const url = new URL(
-      sidebar.getByRole('link', { name }).getAttribute('href')!,
+      sidebar.getByRole('link', { name }).getAttribute('href') ?? '',
       'http://localhost',
     );
     expect(url.pathname).toBe(`${root}${path}`);
@@ -152,7 +152,7 @@ test('every Metrics sidebar item is a scoped link that preserves Test Mode and d
   const sidebar = within(screen.getByRole('navigation', { name: 'Metrics reports' }));
   for (const name of ['Devices', 'Versions', 'Errors', 'Localization', 'Accessibility']) {
     const link = sidebar.getByRole('link', { name });
-    const url = new URL(link.getAttribute('href')!, 'http://localhost');
+    const url = new URL(link.getAttribute('href') ?? '', 'http://localhost');
     expect(url.pathname).toBe(root + name.toLowerCase());
     expect(Object.fromEntries(url.searchParams)).toEqual({ testMode: 'true', date: '30day' });
     expect(link.getAttribute('aria-current')).toBe(name === 'Versions' ? 'page' : null);

@@ -90,31 +90,12 @@ export function AppReportHeader({
   return (
     <>
       {testMode && (
-        <div
-          role="status"
-          data-scope="test"
-          style={{
-            position: 'sticky',
-            top: 0,
-            zIndex: 20,
-            display: 'flex',
-            flexWrap: 'wrap',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: '0.5rem 0.75rem',
-            width: '100%',
-            padding: '0.5rem var(--report-gutter, 1.25rem)',
-            background: 'var(--zen-status-error)',
-            color: '#fff',
-            fontSize: '0.8125rem',
-            lineHeight: 1.4,
-            boxSizing: 'border-box',
-          }}
-        >
+        <div role="status" data-scope="test" className={styles.testBanner}>
           <strong>{t('test-banner-title')}</strong>
           <span>{t('test-banner-detail')}</span>
           <button
             type="button"
+            className={styles.testBannerButton}
             onClick={() =>
               router.push(
                 updateParams({
@@ -124,17 +105,6 @@ export function AppReportHeader({
                 }),
               )
             }
-            style={{
-              minHeight: '1.75rem',
-              padding: '0.125rem 0.625rem',
-              border: '1px solid rgba(255, 255, 255, 0.7)',
-              borderRadius: '999px',
-              background: 'transparent',
-              color: '#fff',
-              cursor: 'pointer',
-              font: 'inherit',
-              fontWeight: 600,
-            }}
           >
             {t('exit-test-mode')}
           </button>
@@ -196,34 +166,13 @@ function WebsiteSummary({ websiteId }: { websiteId: string }) {
   const { data, error, refetch, isFetching } = useWebsiteStatsQuery({ websiteId });
   if (error) {
     return (
-      <div
-        role="status"
-        style={{
-          display: 'flex',
-          flexWrap: 'wrap',
-          alignItems: 'center',
-          gap: '0.75rem',
-          marginTop: '0.75rem',
-          fontSize: '0.875rem',
-          color: 'var(--zen-fg-muted)',
-        }}
-      >
+      <div role="status" className={styles.summaryError}>
         <span>{getErrorMessage(error)}</span>
         <button
           type="button"
+          className={styles.summaryRetry}
           disabled={isFetching}
           onClick={() => refetch()}
-          style={{
-            minHeight: '2rem',
-            padding: '0.25rem 0.75rem',
-            border: '1px solid var(--zen-border-strong)',
-            borderRadius: '0.375rem',
-            background: 'var(--zen-surface)',
-            color: 'var(--zen-fg)',
-            cursor: 'pointer',
-            font: 'inherit',
-            fontWeight: 600,
-          }}
         >
           {tNav('retry')}
         </button>
@@ -293,34 +242,13 @@ function AppSummary({ websiteId, summaryOnly }: { websiteId: string; summaryOnly
 
   if (error) {
     return (
-      <div
-        role="status"
-        style={{
-          display: 'flex',
-          flexWrap: 'wrap',
-          alignItems: 'center',
-          gap: '0.75rem',
-          marginTop: '0.75rem',
-          fontSize: '0.875rem',
-          color: 'var(--zen-fg-muted)',
-        }}
-      >
+      <div role="status" className={styles.summaryError}>
         <span>{t('summary-error-detail')}</span>
         <button
           type="button"
+          className={styles.summaryRetry}
           disabled={isFetching}
           onClick={() => refetch()}
-          style={{
-            minHeight: '2rem',
-            padding: '0.25rem 0.75rem',
-            border: '1px solid var(--zen-border-strong)',
-            borderRadius: '0.375rem',
-            background: 'var(--zen-surface)',
-            color: 'var(--zen-fg)',
-            cursor: 'pointer',
-            font: 'inherit',
-            fontWeight: 600,
-          }}
         >
           {t('retry')}
         </button>

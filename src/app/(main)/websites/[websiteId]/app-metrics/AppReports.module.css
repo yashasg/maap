@@ -32,6 +32,72 @@
   width: 2.5rem;
   margin-inline-start: auto;
 }
+.testBanner {
+  position: sticky;
+  top: 0;
+  z-index: 55;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem 0.75rem;
+  width: 100%;
+  padding: 0.5rem var(--report-gutter, 1.25rem);
+  background: var(--zen-status-error);
+  color: #fff;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  box-sizing: border-box;
+}
+.testBannerButton {
+  min-height: 1.75rem;
+  padding: 0.125rem 0.625rem;
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  border-radius: 999px;
+  background: transparent;
+  color: #fff;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+}
+.testBannerButton:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+.testBannerButton:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+.summaryError {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+  font-size: 0.875rem;
+  color: var(--zen-fg-muted);
+}
+.summaryRetry {
+  min-height: 2rem;
+  padding: 0.25rem 0.75rem;
+  border: 1px solid var(--zen-border-strong);
+  border-radius: 0.375rem;
+  background: var(--zen-surface);
+  color: var(--zen-fg);
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+}
+.summaryRetry:hover:not(:disabled) {
+  background: var(--zen-surface-sunken);
+}
+.summaryRetry:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.summaryRetry:focus-visible {
+  outline: 2px solid var(--zen-focus-ring, var(--zen-primary));
+  outline-offset: 2px;
+}
 .masthead {
   background: var(--zen-surface-raised);
   padding: clamp(1.25rem, 2.25vw, 2rem) var(--report-gutter) 1.25rem;
@@ -229,7 +295,9 @@
   .tabsTrack a,
   .manageTrigger,
   .side a,
-  .controls button[aria-pressed] {
+  .controls button[aria-pressed],
+  .testBannerButton,
+  .summaryRetry {
     min-height: 2.75rem;
   }
 }
