@@ -10,15 +10,21 @@ export function AppReportHeader({
   websiteId,
   name,
   nativeApp = true,
+  summaryOnly = false,
 }: {
   websiteId: string;
   name: string;
   nativeApp?: boolean;
+  summaryOnly?: boolean;
 }) {
   return (
     <header className={styles.masthead}>
       <h1>{name}</h1>
-      {nativeApp ? <AppSummary websiteId={websiteId} /> : <WebsiteSummary websiteId={websiteId} />}
+      {nativeApp ? (
+        <AppSummary websiteId={websiteId} summaryOnly={summaryOnly} />
+      ) : (
+        <WebsiteSummary websiteId={websiteId} />
+      )}
     </header>
   );
 }
@@ -43,11 +49,13 @@ function WebsiteSummary({ websiteId }: { websiteId: string }) {
   );
 }
 
-function AppSummary({ websiteId }: { websiteId: string }) {
+function AppSummary({ websiteId, summaryOnly }: { websiteId: string; summaryOnly: boolean }) {
   const t = useTranslations('appReportsNav');
   const { data, error } = useAnalyticsQuery<{
     summary: { users: number; mostUsedSdk: string | null; errors: number | null };
-  }>('app-reports/overview', { websiteId }, { staleTime: 60_000 });
+  }>('app-reports/overview', summaryOnly ? { websiteId, summaryOnly: 'true' } : { websiteId }, {
+    staleTime: 60_000,
+  });
   const summary = data?.summary;
   return error ? (
     <p role="status">{t('summary-error')}</p>

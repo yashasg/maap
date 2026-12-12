@@ -57,6 +57,7 @@ function formatDate(value: string) {
 }
 
 function DailyUsersChart({ values }: { values: Array<{ x: string; y: number }> }) {
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const max = Math.max(1, ...values.map(value => value.y));
   const yTicks = Array.from(new Set([0, 0.25, 0.5, 0.75, 1].map(ratio => Math.round(max * ratio))));
   const points = values.map((value, index) => ({
@@ -64,6 +65,7 @@ function DailyUsersChart({ values }: { values: Array<{ x: string; y: number }> }
     xPct: values.length <= 1 ? 50 : (index / (values.length - 1)) * 100,
     yPct: (value.y / max) * 100,
   }));
+  const activePoint = points.find(point => point.x === selectedDate) ?? null;
   const line = points
     .map(({ xPct, yPct }, index) => `${index ? 'L' : 'M'} ${xPct} ${100 - yPct}`)
     .join(' ');
@@ -74,7 +76,7 @@ function DailyUsersChart({ values }: { values: Array<{ x: string; y: number }> }
   ).filter(index => index >= 0);
 
   return (
-    <div className={styles.chart} role="img" aria-label="Daily active identified users">
+    <div className={styles.chart}>
       <div className={styles.chartBody}>
         <div className={styles.yAxis} aria-hidden="true">
           {yTicks.map(tick => (
@@ -93,7 +95,8 @@ function DailyUsersChart({ values }: { values: Array<{ x: string; y: number }> }
             className={styles.chartSvg}
             viewBox="0 0 100 100"
             preserveAspectRatio="none"
-            aria-hidden="true"
+            role="img"
+            aria-label="Daily active identified users"
           >
             {yTicks.map(tick => {
               const y = 100 - (tick / max) * 100;
@@ -102,14 +105,43 @@ function DailyUsersChart({ values }: { values: Array<{ x: string; y: number }> }
             {area && <path className={styles.area} d={area} />}
             {line && <path className={styles.line} d={line} />}
           </svg>
-          {points.map(point => (
-            <span
-              key={point.x}
-              className={styles.point}
-              style={{ left: `${point.xPct}%`, bottom: `${point.yPct}%` }}
-              title={`${formatDate(point.x)}: ${formatLongNumber(point.y)}`}
-            />
-          ))}
+          {points.map(point => {
+            const label = `${formatDate(point.x)}: ${formatLongNumber(point.y)}`;
+            return (
+              <button
+                key={point.x}
+                type="button"
+                className={styles.point}
+                style={{ left: `${point.xPct}%`, bottom: `${point.yPct}%` }}
+                aria-label={label}
+                title={label}
+                data-active={activePoint?.x === point.x ? 'true' : undefined}
+                onMouseEnter={() => setSelectedDate(point.x)}
+                onMouseLeave={() =>
+                  setSelectedDate(current => (current === point.x ? null : current))
+                }
+                onFocus={() => setSelectedDate(point.x)}
+                onBlur={() => setSelectedDate(current => (current === point.x ? null : current))}
+                onClick={() => setSelectedDate(point.x)}
+                onKeyDown={event => {
+                  if (event.key === 'Escape') setSelectedDate(null);
+                }}
+              />
+            );
+          })}
+          {activePoint && (
+            <div
+              className={styles.chartTooltip}
+              role="status"
+              aria-live="polite"
+              style={{ left: `${activePoint.xPct}%`, bottom: `${activePoint.yPct}%` }}
+              data-align={
+                activePoint.xPct < 15 ? 'start' : activePoint.xPct > 85 ? 'end' : 'center'
+              }
+            >
+              {formatDate(activePoint.x)}: <strong>{formatLongNumber(activePoint.y)}</strong>
+            </div>
+          )}
         </div>
         <div className={styles.xAxis} aria-hidden="true">
           {labelIndexes.map(index => {
@@ -162,7 +194,7 @@ function SegmentedControl({
   label: string;
 }) {
   return (
-    <div className={styles.segmented} aria-label={label}>
+    <div className={styles.segmented} role="group" aria-label={label}>
       {options.map(option => (
         <button
           key={option.value}
@@ -248,8 +280,8 @@ export default function Screen({ websiteId }: { websiteId: string }) {
       }`}
       style={
         {
-          '--overview-accent': palette[0],
-          '--overview-accent-soft': palette[1] ?? palette[0],
+          '--overview-palette-accent': palette[0],
+          '--overview-palette-accent-soft': palette[1] ?? palette[0],
         } as CSSProperties
       }
       data-overview-layout={settings.overviewLayout}
@@ -258,11 +290,9 @@ export default function Screen({ websiteId }: { websiteId: string }) {
     >
       <LoadingPanel
         data={data}
-        error={query.error ?? settingsQuery.error}
-        isLoading={query.isLoading || settingsQuery.isLoading}
-        isFetching={
-          (query.isFetching && !data) || (settingsQuery.isFetching && !settingsQuery.data)
-        }
+        error={query.error}
+        isLoading={query.isLoading}
+        isFetching={query.isFetching && !data}
         minHeight="32rem"
         loadingContent={<OverviewSkeleton />}
       >

@@ -1,10 +1,18 @@
-import { expect, test, vi } from 'vitest';
+import { beforeEach, expect, test, vi } from 'vitest';
+import { WebsiteContext } from '@/app/(main)/websites/WebsiteProvider';
 import { getTestRouter } from '@/test/navigation';
 import { render, screen, within } from '@/test/render';
 import { WebsiteControls } from '../WebsiteControls';
 import { AppReportHeader } from './AppReportHeader';
 import { AppReportNav, WebsiteReportNav } from './AppReportNav';
+import { AppReportPage } from './AppReportPage';
 import { isPropertyPath } from './report-layout';
+
+const mockUseAnalyticsQuery = vi.hoisted(() =>
+  vi.fn((..._args: unknown[]) => ({
+    data: { summary: { users: 12, mostUsedSdk: 'Swift', errors: null } },
+  })),
+);
 
 vi.mock('@/components/hooks/queries/useWebsiteStatsQuery', () => ({
   useWebsiteStatsQuery: () => ({
@@ -17,10 +25,20 @@ vi.mock('@/components/input/WebsiteDateFilter', () => ({
 }));
 
 vi.mock('@/components/hooks/queries/useAnalyticsQuery', () => ({
-  useAnalyticsQuery: () => ({
-    data: { summary: { users: 12, mostUsedSdk: 'Swift', errors: null } },
-  }),
+  useAnalyticsQuery: (...args: unknown[]) => mockUseAnalyticsQuery(...args),
 }));
+
+vi.mock('./overview/Screen', () => ({
+  default: () => <div>Overview body</div>,
+}));
+
+vi.mock('./versions/Screen', () => ({
+  default: () => <div>Versions body</div>,
+}));
+
+beforeEach(() => {
+  mockUseAnalyticsQuery.mockClear();
+});
 
 test('every property route uses the shared shell, without matching admin, share or another property', () => {
   const id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -142,4 +160,51 @@ test('every Metrics sidebar item is a scoped link that preserves Test Mode and d
   expect(top.getByRole('link', { name: 'Explore' }).getAttribute('href')).toContain(
     '/recent-events?',
   );
+});
+
+test('AppReportPage omits summaryOnly on overview and requests summaryOnly=true on other screens', () => {
+  const website = {
+    id: 'app',
+    name: 'Field Notes',
+    domain: 'app.ios',
+  } as never;
+  const { unmount } = render(
+    <WebsiteContext.Provider value={website}>
+      <AppReportPage websiteId="app" screen="overview" />
+    </WebsiteContext.Provider>,
+  );
+  expect(mockUseAnalyticsQuery).toHaveBeenCalledWith(
+    'app-reports/overview',
+    { websiteId: 'app' },
+    { staleTime: 60_000 },
+  );
+
+  unmount();
+  mockUseAnalyticsQuery.mockClear();
+
+  render(
+    <WebsiteContext.Provider value={website}>
+      <AppReportPage websiteId="app" screen="versions" />
+    </WebsiteContext.Provider>,
+  );
+  expect(mockUseAnalyticsQuery).toHaveBeenCalledWith(
+    'app-reports/overview',
+    { websiteId: 'app', summaryOnly: 'true' },
+    { staleTime: 60_000 },
+  );
+});
+
+test('WebsiteDateFilter exposes accessible previous and next period buttons', async () => {
+  const { WebsiteDateFilter } = await vi.importActual<
+    typeof import('@/components/input/WebsiteDateFilter')
+  >('@/components/input/WebsiteDateFilter');
+  const { user } = render(<WebsiteDateFilter />, { route: '/websites/example?date=7day' });
+
+  const prevButton = screen.getByRole('button', { name: 'Previous period' });
+  const nextButton = screen.getByRole('button', { name: 'Next period' });
+  expect(prevButton).toBeVisible();
+  expect(nextButton).toBeVisible();
+
+  await user.click(prevButton);
+  expect(getTestRouter().push).toHaveBeenLastCalledWith('/websites/example?date=7day&offset=-1');
 });

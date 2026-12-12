@@ -166,6 +166,16 @@
     gap: 0.25rem;
     padding-inline: 0.5rem;
   }
+  .tabs {
+    padding-inline-end: 2rem;
+    -webkit-mask-image: linear-gradient(
+      to right,
+      #000 0%,
+      #000 calc(100% - 2rem),
+      transparent 100%
+    );
+    mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 2rem), transparent 100%);
+  }
   .columns {
     grid-template-columns: minmax(0, 1fr);
     gap: 1rem;
@@ -175,6 +185,22 @@
     flex-direction: row;
     overflow-x: auto;
     padding-bottom: 0.25rem;
+    padding-inline-end: 2rem;
     scrollbar-width: none;
+    -webkit-mask-image: linear-gradient(
+      to right,
+      #000 0%,
+      #000 calc(100% - 2rem),
+      transparent 100%
+    );
+    mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 2rem), transparent 100%);
+  }
+}
+
+@media (pointer: coarse) {
+  .tabs a,
+  .side a,
+  .controls button[aria-pressed] {
+    min-height: 2.75rem;
   }
 }

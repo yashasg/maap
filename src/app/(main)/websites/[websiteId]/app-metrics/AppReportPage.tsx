@@ -46,7 +46,9 @@ export function AppReportPage({ websiteId, screen }: { websiteId: string; screen
   const Screen = screens[screen];
   return (
     <AppReportNav
-      header={<AppReportHeader websiteId={websiteId} name={name} />}
+      header={
+        <AppReportHeader websiteId={websiteId} name={name} summaryOnly={screen !== 'overview'} />
+      }
       websiteId={websiteId}
       screen={screen}
       controls={

@@ -22,15 +22,20 @@
   min-width: 0;
 }
 
+.teamPicker {
+  min-width: 0;
+  flex-shrink: 0;
+}
+
+.workspaceAppPicker {
+  --app-picker-max-width: min(28vw, 200px);
+}
+
 .divider {
   width: 1px;
   height: 1.5rem;
   margin-inline: 0.25rem;
   background: var(--zen-border);
-}
-
-.mobileAppPicker {
-  display: none;
 }
 
 .search {
@@ -90,27 +95,22 @@
   }
 
   .pickers {
+    display: contents;
+  }
+
+  .teamPicker {
     grid-column: 1;
     grid-row: 1;
-    gap: 0;
     overflow-x: auto;
     scrollbar-width: none;
   }
 
-  .pickers > * {
-    flex-shrink: 0;
-  }
-
-  .pickers > :nth-child(2) {
+  .pickerDivider {
     display: none;
   }
 
   .workspaceAppPicker {
-    display: none;
-  }
-
-  .mobileAppPicker {
-    display: block;
+    --app-picker-max-width: 100%;
     grid-column: 1 / -1;
     grid-row: 2;
     width: 100%;
