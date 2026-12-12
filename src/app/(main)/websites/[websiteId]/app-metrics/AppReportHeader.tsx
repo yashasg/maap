@@ -1,7 +1,6 @@
 'use client';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
-import { useEffect } from 'react';
 import Link from '@/components/common/Link';
 import {
   useDateParameters,
@@ -75,11 +74,7 @@ export function AppReportHeader({
   const testTag = query.tag === 'test' || query.tag === 'eq.test';
   const testMode = query.testMode === 'true' || testTag;
   const isOverview = nativeApp && !summaryOnly;
-
-  useEffect(() => {
-    if (!isOverview) return;
-    document.title = name ? `${t('Overview')} — ${name} | Maap` : `${t('Overview')} | Maap`;
-  }, [isOverview, name, t]);
+  const pageTitle = name ? `${t('Overview')} — ${name} | Maap` : `${t('Overview')} | Maap`;
 
   const scopeParts = [
     formatScopeRange(startDate, endDate, timezone),
@@ -89,6 +84,7 @@ export function AppReportHeader({
 
   return (
     <>
+      {isOverview && <title>{pageTitle}</title>}
       {testMode && (
         <div role="status" data-scope="test" className={styles.testBanner}>
           <strong>{t('test-banner-title')}</strong>

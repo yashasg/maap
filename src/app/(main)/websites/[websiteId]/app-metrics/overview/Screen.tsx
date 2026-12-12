@@ -5,7 +5,6 @@ import {
   type CSSProperties,
   type KeyboardEvent,
   type PointerEvent,
-  useEffect,
   useId,
   useMemo,
   useRef,
@@ -16,16 +15,14 @@ import { LoadingPanel } from '@/components/common/LoadingPanel';
 import { Panel } from '@/components/common/Panel';
 import { useDateParameters, useDateRange, useNavigation } from '@/components/hooks';
 import { useAnalyticsQuery } from '@/components/hooks/queries/useAnalyticsQuery';
-import { useAppSettingsQuery } from '@/components/hooks/queries/useAppSettingsQuery';
-import { useWebsiteAnnotationsQuery } from '@/components/hooks/queries/useWebsiteAnnotationsQuery';
-import { RefreshCw } from '@/components/icons';
 import {
-  APP_COLOR_PALETTES,
-  APP_COLOR_SCHEMES,
-  type AppSettings,
-  DEFAULT_APP_SETTINGS,
-  OVERVIEW_LAYOUTS,
-} from '@/lib/app-settings';
+  readCachedAppSettings,
+  useAppSettingsQuery,
+} from '@/components/hooks/queries/useAppSettingsQuery';
+import { useWebsiteAnnotationsQuery } from '@/components/hooks/queries/useWebsiteAnnotationsQuery';
+import { useWindowEvent } from '@/components/hooks/useWindowEvent';
+import { RefreshCw } from '@/components/icons';
+import { APP_COLOR_PALETTES, DEFAULT_APP_SETTINGS } from '@/lib/app-settings';
 import { formatLongNumber } from '@/lib/format';
 import { OverviewSkeleton } from '../ReportSkeleton';
 import styles from './Overview.module.css';
@@ -63,38 +60,6 @@ interface AppOverviewData {
     buildNumber: BreakdownValue[];
     systemVersion: BreakdownValue[];
   };
-}
-
-type DisplaySettings = Pick<AppSettings, 'overviewLayout' | 'colorScheme'>;
-
-function readCachedSettings(websiteId: string): DisplaySettings | null {
-  if (typeof window === 'undefined') return null;
-  try {
-    const raw = window.localStorage.getItem(`maap:app-settings:${websiteId}`);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (
-      OVERVIEW_LAYOUTS.includes(parsed?.overviewLayout) &&
-      APP_COLOR_SCHEMES.includes(parsed?.colorScheme)
-    ) {
-      return {
-        overviewLayout: parsed.overviewLayout,
-        colorScheme: parsed.colorScheme,
-      };
-    }
-  } catch {
-    // Ignore storage read failures in restricted environments.
-  }
-  return null;
-}
-
-function writeCachedSettings(websiteId: string, settings: DisplaySettings) {
-  if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(`maap:app-settings:${websiteId}`, JSON.stringify(settings));
-  } catch {
-    // Ignore storage write failures in restricted environments.
-  }
 }
 
 function formatDate(value: string) {
@@ -295,12 +260,7 @@ function DailyUsersChart({
     }
   };
 
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const handleWindowBlur = () => releaseActivePointer(true);
-    window.addEventListener('blur', handleWindowBlur);
-    return () => window.removeEventListener('blur', handleWindowBlur);
-  }, []);
+  useWindowEvent('blur', () => releaseActivePointer(true));
 
   const handlePointerDown = (event: PointerEvent<HTMLDivElement>) => {
     if (activePointerIdRef.current !== null && activePointerIdRef.current !== event.pointerId) {
@@ -696,16 +656,7 @@ export default function Screen({ websiteId }: { websiteId: string }) {
   const [appMode, setAppMode] = useState<'versions' | 'builds'>('versions');
   const [systemMode, setSystemMode] = useState<'major' | 'minor'>('major');
 
-  const cachedSettings = useMemo(() => readCachedSettings(websiteId), [websiteId]);
-
-  useEffect(() => {
-    if (settingsQuery.data) {
-      writeCachedSettings(websiteId, {
-        overviewLayout: settingsQuery.data.overviewLayout,
-        colorScheme: settingsQuery.data.colorScheme,
-      });
-    }
-  }, [websiteId, settingsQuery.data]);
+  const cachedSettings = useMemo(() => readCachedAppSettings(websiteId), [websiteId]);
 
   const data = query.data;
   const compareData = isComparing ? compareQuery.data : undefined;

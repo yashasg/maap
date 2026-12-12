@@ -25,23 +25,28 @@ const settings = vi.hoisted(() => ({
   error: null as Error | null,
 }));
 
-vi.mock('@/components/hooks/queries/useAppSettingsQuery', () => ({
-  useAppSettingsQuery: () => ({
-    data: settings.hasData
-      ? {
-          websiteId: 'website-1',
-          canWrite: true,
-          revenueDisplayMode: 'none',
-          overviewLayout: settings.overviewLayout,
-          colorScheme: settings.colorScheme,
-        }
-      : undefined,
-    error: settings.error,
-    isLoading: settings.isLoading,
-    isFetching: settings.isFetching,
-    refetch: refetchSettings,
-  }),
-}));
+vi.mock('@/components/hooks/queries/useAppSettingsQuery', async importOriginal => {
+  const actual =
+    await importOriginal<typeof import('@/components/hooks/queries/useAppSettingsQuery')>();
+  return {
+    ...actual,
+    useAppSettingsQuery: () => ({
+      data: settings.hasData
+        ? {
+            websiteId: 'website-1',
+            canWrite: true,
+            revenueDisplayMode: 'none',
+            overviewLayout: settings.overviewLayout,
+            colorScheme: settings.colorScheme,
+          }
+        : undefined,
+      error: settings.error,
+      isLoading: settings.isLoading,
+      isFetching: settings.isFetching,
+      refetch: refetchSettings,
+    }),
+  };
+});
 
 vi.mock('@/components/hooks/queries/useWebsiteAnnotationsQuery', () => ({
   useWebsiteAnnotationsQuery: () => ({
