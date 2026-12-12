@@ -18,7 +18,7 @@ export function AppReportControls({
   const testTag = query.tag === 'test' || query.tag === 'eq.test';
   const enabled = query.testMode === 'true' || testTag;
   return (
-    <div className={styles.controls}>
+    <div className={styles.controls} data-test-mode={enabled ? 'true' : 'false'}>
       {allowDateFilter && <WebsiteDateFilter websiteId={websiteId} allowCompare={allowCompare} />}
       <button
         type="button"

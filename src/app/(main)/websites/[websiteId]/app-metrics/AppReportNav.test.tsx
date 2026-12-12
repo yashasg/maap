@@ -132,7 +132,8 @@ test('the app identity and real summary precede the report navigation', () => {
   const header = screen.getByRole('banner');
   expect(within(header).getByRole('heading', { name: 'Field Notes' })).toBeVisible();
   expect(within(header).getByText('Swift')).toBeVisible();
-  expect(within(header).getByText('Not available')).toBeVisible();
+  expect(within(header).getByText('Tracked on Errors report')).toBeVisible();
+  expect(within(header).getByRole('link', { name: 'View Errors' })).toBeVisible();
   expect(header.nextElementSibling).toBe(screen.getByRole('navigation', { name: 'App reports' }));
 });
 

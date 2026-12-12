@@ -23,6 +23,6 @@ export default async function ({
 export const metadata: Metadata = {
   title: {
     template: '%s | Maap',
-    default: 'Websites | Maap',
+    default: 'Overview | Maap',
   },
 };
