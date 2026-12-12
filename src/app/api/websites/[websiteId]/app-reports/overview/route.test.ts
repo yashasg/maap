@@ -2,6 +2,8 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import prisma from '@/lib/prisma';
 import { getQueryFilters, parseRequest } from '@/lib/request';
 import { canViewWebsite } from '@/permissions';
+import { appOverviewResponseSchema } from '../schemas';
+import { overviewQuerySchema } from './contract';
 import { GET } from './route';
 
 vi.mock('@/lib/prisma', () => ({
@@ -35,14 +37,24 @@ beforeEach(() => {
     timezone: 'America/Los_Angeles',
     tag: 'neq.test',
   } as any);
-  rawQuery.mockImplementation(async (_sql, _params, name) => {
+  rawQuery.mockImplementation(async (sql, _params, name) => {
     if (name === 'getAppOverviewSummary') {
       return [{ events: 8n, totalUsers: 2n, usersLastHour: 1n }];
     }
-    if (name === 'getAppOverviewDailyUsers') {
-      return [{ x: '2026-11-20', y: 2n }];
+    if (name === 'getAppOverviewSummaryAndDaily') {
+      return [
+        {
+          events: 8n,
+          totalUsers: 2n,
+          usersLastHour: 1n,
+          dailyUsers: [{ x: '2026-11-20', y: 2 }],
+        },
+      ];
     }
     if (name === 'getAppOverviewDimensions') {
+      if (String(sql).includes("d.data_key = 'TelemetryDeck.SDK.name'")) {
+        return [{ dimension: 'sdkName', value: 'TelemetryDeckSwift', users: 2n }];
+      }
       return [
         { dimension: 'sdkName', value: 'TelemetryDeckSwift', users: 2n },
         { dimension: 'sdkVersion', value: '2.5.0', users: 2n },
@@ -68,7 +80,9 @@ test('uses an actual rolling hour and returns distinct SDK identity metrics', as
     { params: Promise.resolve({ websiteId: '00000000-0000-0000-0000-000000000001' }) },
   );
   const body = await response.json();
-  const summaryCall = rawQuery.mock.calls.find(([, , name]) => name === 'getAppOverviewSummary');
+  const summaryCall = rawQuery.mock.calls.find(
+    ([, , name]) => name === 'getAppOverviewSummaryAndDaily',
+  );
 
   expect(response.status).toBe(200);
   expect(summaryCall?.[1]).toMatchObject({
@@ -82,6 +96,7 @@ test('uses an actual rolling hour and returns distinct SDK identity metrics', as
   expect(retentionCall?.[1]).toMatchObject({
     minimumDate: new Date('2026-11-20T11:30:00.000Z'),
   });
+  expect(appOverviewResponseSchema.parse(body)).toEqual(body);
   expect(body.identity).toBe('clientUser');
   expect(body.summary).toEqual({
     users: 2,
@@ -89,6 +104,49 @@ test('uses an actual rolling hour and returns distinct SDK identity metrics', as
     events: 8,
     errors: null,
     mostUsedSdk: 'TelemetryDeckSwift',
+  });
+  expect(body.dailyUsers).toEqual([{ x: '2026-11-20', y: 2 }]);
+});
+
+test('summaryOnly=true skips daily users, retention, and non-sdkName dimensions while keeping schema parity', async () => {
+  vi.mocked(parseRequest).mockResolvedValue({
+    auth: { user: { id: 'user-1' } },
+    query: { summaryOnly: 'true' },
+    error: undefined,
+  } as any);
+
+  const response = await GET(
+    new Request(
+      'http://localhost/api/websites/00000000-0000-0000-0000-000000000001/app-reports/overview?summaryOnly=true',
+    ),
+    { params: Promise.resolve({ websiteId: '00000000-0000-0000-0000-000000000001' }) },
+  );
+  const body = await response.json();
+  const queryNames = rawQuery.mock.calls.map(([, , name]) => name);
+  const dimensionsCall = rawQuery.mock.calls.find(
+    ([, , name]) => name === 'getAppOverviewDimensions',
+  );
+
+  expect(response.status).toBe(200);
+  expect(queryNames).toEqual(['getAppOverviewSummary', 'getAppOverviewDimensions']);
+  expect(dimensionsCall?.[0]).toContain("d.data_key = 'TelemetryDeck.SDK.name'");
+  expect(dimensionsCall?.[0]).not.toContain('TelemetryDeck.SDK.version');
+  expect(appOverviewResponseSchema.parse(body)).toEqual(body);
+  expect(body.summary).toEqual({
+    users: 2,
+    usersLastHour: 1,
+    events: 8,
+    errors: null,
+    mostUsedSdk: 'TelemetryDeckSwift',
+  });
+  expect(body.dailyUsers).toEqual([]);
+  expect(body.retention).toEqual([]);
+  expect(body.dimensions).toEqual({
+    sdkName: [{ value: 'TelemetryDeckSwift', users: 2 }],
+    sdkVersion: [],
+    appVersion: [],
+    buildNumber: [],
+    systemVersion: [],
   });
 });
 
@@ -109,4 +167,11 @@ test('does not expose app identity dimensions through a share token', async () =
   expect(response.status).toBe(401);
   expect(canViewWebsite).not.toHaveBeenCalled();
   expect(rawQuery).not.toHaveBeenCalled();
+});
+
+test('overviewQuerySchema validates optional summaryOnly flag', () => {
+  expect(overviewQuerySchema.safeParse({ period: '7d' }).success).toBe(true);
+  expect(overviewQuerySchema.safeParse({ period: '7d', summaryOnly: 'true' }).success).toBe(true);
+  expect(overviewQuerySchema.safeParse({ period: '7d', summaryOnly: 'false' }).success).toBe(true);
+  expect(overviewQuerySchema.safeParse({ period: '7d', summaryOnly: 'maybe' }).success).toBe(false);
 });

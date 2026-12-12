@@ -12,6 +12,21 @@ const ENC_POSITION = TAG_POSITION + TAG_LENGTH;
 
 const HASH_ALGO = 'sha512';
 const HASH_ENCODING = 'hex';
+const KEY_CACHE_MAX_ENTRIES = 256;
+
+// ponytail: bounded FIFO cache for PBKDF2 derived keys; switch to LRU if active tokens exceed 256
+const keyCache = new Map<string, Buffer>();
+
+const getKeyCacheKey = (password: string | Buffer, salt: Buffer) => {
+  const passwordBuf = Buffer.isBuffer(password) ? password : Buffer.from(String(password), 'utf8');
+  return crypto
+    .createHash(HASH_ALGO)
+    .update(String(passwordBuf.length))
+    .update(':')
+    .update(passwordBuf)
+    .update(salt)
+    .digest('base64');
+};
 
 const getKey = (password: string, salt: Buffer) =>
   crypto.pbkdf2Sync(password, salt, 10000, 32, 'sha512');
@@ -37,13 +52,27 @@ export function decrypt(value: any, secret: any) {
   const tag = str.subarray(TAG_POSITION, ENC_POSITION);
   const encrypted = str.subarray(ENC_POSITION);
 
-  const key = getKey(secret, salt);
+  const cacheKey = getKeyCacheKey(secret, salt);
+  const cachedKey = keyCache.get(cacheKey);
+  const key = cachedKey ?? getKey(secret, salt);
 
   const decipher = crypto.createDecipheriv(ALGORITHM, key, iv);
 
   decipher.setAuthTag(tag);
 
-  return decipher.update(encrypted) + decipher.final('utf8');
+  const result = decipher.update(encrypted) + decipher.final('utf8');
+
+  if (!cachedKey) {
+    if (keyCache.size >= KEY_CACHE_MAX_ENTRIES) {
+      const oldest = keyCache.keys().next().value;
+      if (oldest !== undefined) {
+        keyCache.delete(oldest);
+      }
+    }
+    keyCache.set(cacheKey, key);
+  }
+
+  return result;
 }
 
 export function hash(...args: string[]) {

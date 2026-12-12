@@ -1,7 +1,59 @@
 use super::*;
 use aes_gcm::Aes256Gcm;
 use sqlx::{Postgres, Transaction};
+use std::collections::VecDeque;
+use std::sync::Mutex;
 use totp_rs::{Algorithm as TotpAlgorithm, Secret, TOTP};
+
+const PBKDF2_CACHE_MAX_ENTRIES: usize = 256;
+
+// ponytail: bounded FIFO cache for PBKDF2 derived keys; switch to LRU if concurrent active tokens exceed 256
+struct Pbkdf2KeyCache {
+    entries: HashMap<[u8; 64], [u8; 32]>,
+    order: VecDeque<[u8; 64]>,
+}
+
+impl Pbkdf2KeyCache {
+    fn new() -> Self {
+        Self {
+            entries: HashMap::new(),
+            order: VecDeque::new(),
+        }
+    }
+
+    fn get(&self, key: &[u8; 64]) -> Option<[u8; 32]> {
+        self.entries.get(key).copied()
+    }
+
+    fn insert(&mut self, cache_key: [u8; 64], derived: [u8; 32]) {
+        if self.entries.contains_key(&cache_key) {
+            return;
+        }
+        if self.entries.len() >= PBKDF2_CACHE_MAX_ENTRIES {
+            if let Some(oldest) = self.order.pop_front() {
+                self.entries.remove(&oldest);
+            }
+        }
+        self.entries.insert(cache_key, derived);
+        self.order.push_back(cache_key);
+    }
+}
+
+fn pbkdf2_cache() -> &'static Mutex<Pbkdf2KeyCache> {
+    static CACHE: OnceLock<Mutex<Pbkdf2KeyCache>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(Pbkdf2KeyCache::new()))
+}
+
+fn pbkdf2_cache_key(secret: &str, salt: &[u8; 64]) -> [u8; 64] {
+    let mut hasher = Sha512::new();
+    hasher.update((secret.len() as u64).to_le_bytes());
+    hasher.update(secret.as_bytes());
+    hasher.update(salt);
+    let digest = hasher.finalize();
+    let mut out = [0u8; 64];
+    out.copy_from_slice(&digest);
+    out
+}
 
 const PARTIAL_AUTH_TOKEN_TYPE: &str = "partial-auth";
 const API_KEY_PREFIX: &str = "umami_";
@@ -54,13 +106,24 @@ pub fn parse_secure_token(token: &str, secret: &str) -> Option<Value> {
     if raw.len() < 96 {
         return None;
     }
-    let salt = &raw[0..64];
+    let salt: [u8; 64] = raw[0..64].try_into().ok()?;
     let iv = &raw[64..80];
     let tag = &raw[80..96];
     let encrypted = &raw[96..];
 
-    let mut key = [0u8; 32];
-    pbkdf2_hmac::<Sha512>(secret.as_bytes(), salt, 10_000, &mut key);
+    let cache_key = pbkdf2_cache_key(secret, &salt);
+    let cached_key = pbkdf2_cache()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(&cache_key);
+    let key = match cached_key {
+        Some(key) => key,
+        None => {
+            let mut key = [0u8; 32];
+            pbkdf2_hmac::<Sha512>(secret.as_bytes(), &salt, 10_000, &mut key);
+            key
+        }
+    };
     let cipher = Aes256Gcm16::new_from_slice(&key).ok()?;
 
     let mut combined = Vec::with_capacity(encrypted.len() + 16);
@@ -76,13 +139,22 @@ pub fn parse_secure_token(token: &str, secret: &str) -> Option<Value> {
     validation.required_spec_claims.clear();
     validation.validate_exp = true;
     validation.leeway = 0;
-    decode::<Value>(
+    let claims = decode::<Value>(
         &jwt_str,
         &DecodingKey::from_secret(secret.as_bytes()),
         &validation,
     )
     .ok()
-    .map(|decoded| decoded.claims)
+    .map(|decoded| decoded.claims)?;
+
+    if cached_key.is_none() {
+        pbkdf2_cache()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(cache_key, key);
+    }
+
+    Some(claims)
 }
 
 fn api_error(status: StatusCode, code: &str, message: &str) -> Response {
@@ -1713,6 +1785,10 @@ mod tests {
             secret,
         )
         .unwrap();
+        let raw = BASE64.decode(&token).unwrap();
+        let salt: [u8; 64] = raw[0..64].try_into().unwrap();
+        let cache_key = pbkdf2_cache_key(secret, &salt);
+
         assert_eq!(
             parse_secure_token(&token, secret)
                 .unwrap()
@@ -1720,6 +1796,30 @@ mod tests {
                 .and_then(Value::as_str),
             Some(user_id.as_str())
         );
+        // Key is cached after a valid parse and reused on subsequent parses
+        assert!(pbkdf2_cache().lock().unwrap().get(&cache_key).is_some());
+        assert_eq!(
+            parse_secure_token(&token, secret)
+                .unwrap()
+                .get("userId")
+                .and_then(Value::as_str),
+            Some(user_id.as_str())
+        );
+
+        // Wrong secret must still fail and must not pollute the cache
+        let wrong_secret = "wrong-secret";
+        assert!(parse_secure_token(&token, wrong_secret).is_none());
+        assert!(pbkdf2_cache()
+            .lock()
+            .unwrap()
+            .get(&pbkdf2_cache_key(wrong_secret, &salt))
+            .is_none());
+
+        // Tampering ciphertext/tag still fails even with the salt key cached
+        let mut tampered_ciphertext = raw.clone();
+        let last = tampered_ciphertext.len() - 1;
+        tampered_ciphertext[last] ^= 1;
+        assert!(parse_secure_token(&BASE64.encode(tampered_ciphertext), secret).is_none());
 
         let mut tampered = token.into_bytes();
         tampered[20] ^= 1;
@@ -1730,7 +1830,30 @@ mod tests {
             secret,
         )
         .unwrap();
+        let expired_salt: [u8; 64] = BASE64.decode(&expired).unwrap()[0..64].try_into().unwrap();
         assert!(parse_secure_token(&expired, secret).is_none());
+        assert!(pbkdf2_cache()
+            .lock()
+            .unwrap()
+            .get(&pbkdf2_cache_key(secret, &expired_salt))
+            .is_none());
+    }
+
+    #[test]
+    fn pbkdf2_key_cache_evicts_oldest_when_full() {
+        let mut cache = Pbkdf2KeyCache::new();
+        for idx in 0..(PBKDF2_CACHE_MAX_ENTRIES + 5) {
+            let mut key = [0u8; 64];
+            key[0..8].copy_from_slice(&(idx as u64).to_le_bytes());
+            cache.insert(key, [idx as u8; 32]);
+        }
+        assert_eq!(cache.entries.len(), PBKDF2_CACHE_MAX_ENTRIES);
+        assert_eq!(cache.order.len(), PBKDF2_CACHE_MAX_ENTRIES);
+        assert!(cache.get(&[0u8; 64]).is_none());
+
+        let mut newest = [0u8; 64];
+        newest[0..8].copy_from_slice(&((PBKDF2_CACHE_MAX_ENTRIES + 4) as u64).to_le_bytes());
+        assert!(cache.get(&newest).is_some());
     }
 
     #[test]
