@@ -1,11 +1,12 @@
 'use client';
+import { Menu, MenuItem, MenuTrigger, Popover } from '@umami/react-zen';
 import { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
 import Link from '@/components/common/Link';
 import { useMessages, useNavigation, useWebsiteNavItems } from '@/components/hooks';
 import {
-  BookOpen,
   ChartNoAxesCombined,
+  ChevronDown,
   CircleGauge,
   Compass,
   LayoutDashboard,
@@ -15,17 +16,27 @@ import {
 } from '@/components/icons';
 import { AppReportControls } from './AppReportControls';
 import styles from './AppReports.module.css';
-import { type AppReport, reportGroups } from './sections';
+import { type AppReport, manageReports, reportGroups } from './sections';
 
-const icons = {
+const groupIcons = {
   Overview: CircleGauge,
   Customers: Users,
   Metrics: ChartNoAxesCombined,
   Explore: Compass,
   Dashboards: LayoutDashboard,
-  Notebooks: BookOpen,
-  Settings,
-  Setup: Wrench,
+};
+
+const manageIcons = {
+  setup: Wrench,
+  settings: Settings,
+};
+
+const slugLabelKeys: Partial<Record<AppReport, string>> = {
+  overview: 'Overview',
+  dashboards: 'Dashboards',
+  notebooks: 'Notebooks',
+  setup: 'Setup',
+  settings: 'Settings',
 };
 
 export function AppReportNav({
@@ -42,23 +53,36 @@ export function AppReportNav({
   header?: ReactNode;
 }) {
   const { renderUrl } = useNavigation();
+  const { t: tMsg, labels } = useMessages();
   const t = useTranslations('appReportsNav');
   const href = (slug: string) =>
     renderUrl(`/websites/${websiteId}/app-reports/${slug}`, {
       page: undefined,
       search: undefined,
     });
+  const labelFor = (slug: AppReport) => t(slugLabelKeys[slug] ?? slug);
   const groups = Object.entries(reportGroups).map(([group, items]) => {
-    const Icon = icons[group as keyof typeof icons];
+    const Icon = groupIcons[group as keyof typeof groupIcons];
     return {
       label: t(group),
       icon: <Icon size={16} aria-hidden />,
-      items: items.map(slug => ({ id: slug, label: t(slug), path: href(slug) })),
+      items: items.map(slug => ({ id: slug, label: labelFor(slug), path: href(slug) })),
+    };
+  });
+  const manageItems = manageReports.map(slug => {
+    const Icon = manageIcons[slug];
+    return {
+      id: slug,
+      label: labelFor(slug),
+      icon: <Icon size={16} aria-hidden />,
+      path: href(slug),
     };
   });
   return (
     <ReportNav
       groups={groups}
+      manageLabel={tMsg(labels.manage)}
+      manageItems={manageItems}
       selectedKey={screen}
       navigationLabel={t('navigation')}
       header={header}
@@ -117,6 +141,8 @@ export function WebsiteReportNav({
 
 function ReportNav({
   groups,
+  manageLabel,
+  manageItems,
   selectedKey,
   navigationLabel,
   children,
@@ -128,33 +154,71 @@ function ReportNav({
     icon: ReactNode;
     items: { id: string; label: string; path: string }[];
   }[];
+  manageLabel?: string;
+  manageItems?: { id: string; label: string; icon: ReactNode; path: string }[];
   selectedKey?: string;
   navigationLabel: string;
   children: ReactNode;
   controls?: ReactNode;
   header?: ReactNode;
 }) {
+  const { router } = useNavigation();
   const t = useTranslations('appReportsNav');
   const activeGroup = groups.find(group => group.items.some(item => item.id === selectedKey));
+  const activeManageItem = manageItems?.find(item => item.id === selectedKey);
   const siblings = activeGroup?.items ?? [];
   const hasSidebar = siblings.length > 1;
   return (
     <div className={styles.shell}>
       {header}
       <nav className={styles.tabs} aria-label={navigationLabel}>
-        {groups.map(group => {
-          const item = group.items.find(item => item.id === selectedKey) ?? group.items[0];
-          return (
-            <Link
-              key={group.label}
-              href={item.path}
-              aria-current={group === activeGroup ? 'location' : undefined}
-            >
-              {group.icon}
-              {group.label}
-            </Link>
-          );
-        })}
+        <div className={styles.tabsTrack}>
+          {groups.map(group => {
+            const item = group.items.find(item => item.id === selectedKey) ?? group.items[0];
+            return (
+              <Link
+                key={group.label}
+                href={item.path}
+                aria-current={group === activeGroup ? 'location' : undefined}
+              >
+                {group.icon}
+                {group.label}
+              </Link>
+            );
+          })}
+          {manageItems && manageItems.length > 0 && manageLabel && (
+            <MenuTrigger>
+              <button
+                type="button"
+                className={styles.manageTrigger}
+                aria-current={activeManageItem ? 'location' : undefined}
+              >
+                <Settings size={16} aria-hidden />
+                {manageLabel}
+                <ChevronDown size={14} className={styles.chevron} aria-hidden />
+              </button>
+              <Popover side="bottom" align="end">
+                <Menu
+                  aria-label={manageLabel}
+                  selectionMode="single"
+                  selectedKeys={activeManageItem ? [activeManageItem.id] : []}
+                  style={{ minWidth: '10rem' }}
+                >
+                  {manageItems.map(item => (
+                    <MenuItem
+                      key={item.id}
+                      id={item.id}
+                      icon={item.icon}
+                      onAction={() => router.push(item.path)}
+                    >
+                      {item.label}
+                    </MenuItem>
+                  ))}
+                </Menu>
+              </Popover>
+            </MenuTrigger>
+          )}
+        </div>
       </nav>
       {controls}
       <div className={`${styles.reportBody} ${hasSidebar ? styles.columns : ''}`}>
