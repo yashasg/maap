@@ -1,0 +1,17 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "prisma": false,
+  "workspaces": {
+    ".": {
+      "entry": [
+        "src/app/api/**/contract.ts",
+        "src/app/api/**/contract.generated.ts",
+        "scripts/**/*.{ts,js,mjs}",
+        "docker/proxy.ts",
+        ".eloqnt/config.ts"
+      ],
+      "project": ["src/**/*.{ts,tsx,js,jsx}"],
+      "ignoreDependencies": ["@umami/react-zen"]
+    }
+  }
+}
