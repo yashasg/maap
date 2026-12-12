@@ -164,7 +164,7 @@ export function DateFilter({
       {showPicker && (
         <ControlledDialog>
           <Modal isOpen={true}>
-            <Dialog>
+            <Dialog aria-label={t(labels.customRange)}>
               <DatePickerForm
                 startDate={startDate}
                 endDate={endDate}

@@ -170,6 +170,8 @@ export function AppReportHeader({
             data-test="masthead-scope"
             style={{
               margin: 0,
+              minWidth: 0,
+              overflowWrap: 'anywhere',
               fontSize: '0.8125rem',
               fontWeight: testMode ? 600 : 500,
               color: testMode ? 'var(--zen-status-error)' : 'var(--zen-fg-muted)',

@@ -11,6 +11,7 @@ const overviewState = vi.hoisted(() => ({
   hasData: true,
   empty: false,
   error: null as Error | null,
+  compareError: null as Error | null,
   isLoading: false,
   isFetching: false,
   annotations: [] as Array<{ id: string; date: string; note: string }>,
@@ -60,6 +61,15 @@ vi.mock('@/components/hooks/queries/useAnalyticsQuery', () => ({
       return { data: undefined, error: null, isLoading: false, isFetching: false, refetch };
     }
     if (params.startDate && params.endDate) {
+      if (overviewState.compareError) {
+        return {
+          data: undefined,
+          error: overviewState.compareError,
+          isLoading: false,
+          isFetching: false,
+          refetch,
+        };
+      }
       return {
         data: overviewState.hasData
           ? {
@@ -200,6 +210,7 @@ beforeEach(() => {
   overviewState.hasData = true;
   overviewState.empty = false;
   overviewState.error = null;
+  overviewState.compareError = null;
   overviewState.isLoading = false;
   overviewState.isFetching = false;
   overviewState.annotations = [];
@@ -477,4 +488,56 @@ test('renders evidence-grounded synthesis items with scoped report links and hon
       'No app identities or events were recorded in this range. Inspect Recent Events or check SDK setup if you expected traffic.',
     ),
   ).toBeInTheDocument();
+});
+
+test('isolates active drag pointer and recovers cleanly after pointercancel and window blur', () => {
+  render(<OverviewScreen websiteId="website-1" />);
+
+  const plot = screen.getByRole('listbox', { name: 'Daily active app identities' });
+  vi.spyOn(plot, 'getBoundingClientRect').mockReturnValue({
+    left: 0,
+    top: 0,
+    width: 200,
+    height: 100,
+    right: 200,
+    bottom: 100,
+    x: 0,
+    y: 0,
+    toJSON: () => {},
+  });
+
+  // Start drag with pointer 1 at the first day (x=0 -> Nov 18)
+  fireEvent.pointerDown(plot, { pointerId: 1, pointerType: 'touch', clientX: 0 });
+  expect(screen.getByRole('status')).toHaveTextContent('Nov 18: 1 app identity');
+
+  // Second finger touches and moves to the last day (x=200 -> Nov 20) — must be ignored
+  fireEvent.pointerDown(plot, { pointerId: 2, pointerType: 'touch', clientX: 200 });
+  fireEvent.pointerMove(plot, { pointerId: 2, pointerType: 'touch', clientX: 200 });
+  expect(screen.getByRole('status')).toHaveTextContent('Nov 18: 1 app identity');
+
+  // Browser cancels pointer 1 gesture -> clears selection cleanly
+  fireEvent.pointerCancel(plot, { pointerId: 1, pointerType: 'touch' });
+  expect(screen.queryByRole('status')).not.toBeInTheDocument();
+
+  // Subsequent drag works immediately without reload, and window blur clears it
+  fireEvent.pointerDown(plot, { pointerId: 3, pointerType: 'touch', clientX: 200 });
+  expect(screen.getByRole('status')).toHaveTextContent('Nov 20: 2 app identities');
+  act(() => {
+    window.dispatchEvent(new Event('blur'));
+  });
+  expect(screen.queryByRole('status')).not.toBeInTheDocument();
+});
+
+test('shows non-blocking retry notice when comparison query fails while primary overview loads', async () => {
+  overviewState.compareError = new Error('Comparison timeout');
+  const { user } = render(<OverviewScreen websiteId="website-1" />, {
+    route: '/websites/website-1?date=7day&compare=prev',
+  });
+
+  expect(screen.getByRole('heading', { name: 'Daily Active App Identities' })).toBeInTheDocument();
+  const notice = screen.getByText('Comparison period unavailable; showing selected period only.');
+  expect(notice).toBeInTheDocument();
+  const retry = within(notice.parentElement as HTMLElement).getByRole('button', { name: 'Retry' });
+  await user.click(retry);
+  expect(refetch).toHaveBeenCalledTimes(1);
 });

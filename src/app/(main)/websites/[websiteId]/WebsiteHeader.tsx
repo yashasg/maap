@@ -18,6 +18,9 @@ import { ActiveUsers } from '@/components/metrics/ActiveUsers';
 import { detectPlatform } from '../WebsiteAddForm';
 
 function formatDateSpan(startDate: Date, endDate: Date, locale?: string) {
+  if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime())) {
+    return '';
+  }
   const sameDay = isSameDay(startDate, endDate);
   const sameYear = startDate.getFullYear() === endDate.getFullYear();
   const full = new Intl.DateTimeFormat(locale, {

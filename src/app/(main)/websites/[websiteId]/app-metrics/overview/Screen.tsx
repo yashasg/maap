@@ -8,6 +8,7 @@ import {
   useEffect,
   useId,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import Link from '@/components/common/Link';
@@ -98,11 +99,13 @@ function writeCachedSettings(websiteId: string, settings: DisplaySettings) {
 
 function formatDate(value: string) {
   if (!value) return '—';
+  const date = new Date(`${value}T00:00:00Z`);
+  if (Number.isNaN(date.getTime())) return value;
   return new Intl.DateTimeFormat(undefined, {
     month: 'short',
     day: 'numeric',
     timeZone: 'UTC',
-  }).format(new Date(`${value}T00:00:00Z`));
+  }).format(date);
 }
 
 function formatScopeDate(iso: string, timezone: string) {
@@ -198,11 +201,26 @@ function DailyUsersChart({
 }) {
   const chartId = useId();
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
-  const hasCompare = Boolean(compareValues?.length);
+  const activePointerIdRef = useRef<number | null>(null);
+  const plotRef = useRef<HTMLDivElement | null>(null);
+  const safeValues = useMemo(
+    () =>
+      values.map(value => ({ ...value, y: Number.isFinite(value.y) ? Math.max(0, value.y) : 0 })),
+    [values],
+  );
+  const safeCompareValues = useMemo(
+    () =>
+      compareValues?.map(value => ({
+        ...value,
+        y: Number.isFinite(value.y) ? Math.max(0, value.y) : 0,
+      })),
+    [compareValues],
+  );
+  const hasCompare = Boolean(safeCompareValues?.length);
   const max = Math.max(
     1,
-    ...values.map(value => value.y),
-    ...(compareValues?.map(value => value.y) ?? []),
+    ...safeValues.map(value => value.y),
+    ...(safeCompareValues?.map(value => value.y) ?? []),
   );
   const yTicks = Array.from(new Set([0, 0.25, 0.5, 0.75, 1].map(ratio => Math.round(max * ratio))));
   const annotationsByDate = useMemo(() => {
@@ -215,11 +233,11 @@ function DailyUsersChart({
     return map;
   }, [annotations]);
 
-  const points = values.map((value, index) => {
-    const comparePoint = compareValues?.[index];
+  const points = safeValues.map((value, index) => {
+    const comparePoint = safeCompareValues?.[index];
     return {
       ...value,
-      xPct: values.length <= 1 ? 50 : (index / (values.length - 1)) * 100,
+      xPct: safeValues.length <= 1 ? 50 : (index / (safeValues.length - 1)) * 100,
       yPct: (value.y / max) * 100,
       comparePoint,
       compareYPct: comparePoint ? (comparePoint.y / max) * 100 : null,
@@ -245,7 +263,7 @@ function DailyUsersChart({
   const area =
     points.length > 1 ? `${line} L ${points.at(-1)?.xPct} 100 L ${points[0].xPct} 100 Z` : '';
   const labelIndexes = Array.from(
-    new Set([0, Math.floor((values.length - 1) / 2), values.length - 1]),
+    new Set([0, Math.floor((safeValues.length - 1) / 2), safeValues.length - 1]),
   ).filter(index => index >= 0);
 
   const selectNearestPoint = (event: PointerEvent<HTMLDivElement>) => {
@@ -258,6 +276,72 @@ function DailyUsersChart({
     const ratio = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
     const index = points.length <= 1 ? 0 : Math.round(ratio * (points.length - 1));
     setSelectedDate(points[index].x);
+  };
+
+  const releaseActivePointer = (clearSelection: boolean) => {
+    const pointerId = activePointerIdRef.current;
+    if (pointerId !== null) {
+      try {
+        if (plotRef.current?.hasPointerCapture?.(pointerId)) {
+          plotRef.current.releasePointerCapture(pointerId);
+        }
+      } catch {
+        // Ignore release errors when pointer capture was already lost.
+      }
+      activePointerIdRef.current = null;
+    }
+    if (clearSelection) {
+      setSelectedDate(null);
+    }
+  };
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleWindowBlur = () => releaseActivePointer(true);
+    window.addEventListener('blur', handleWindowBlur);
+    return () => window.removeEventListener('blur', handleWindowBlur);
+  }, []);
+
+  const handlePointerDown = (event: PointerEvent<HTMLDivElement>) => {
+    if (activePointerIdRef.current !== null && activePointerIdRef.current !== event.pointerId) {
+      return;
+    }
+    activePointerIdRef.current = event.pointerId;
+    try {
+      event.currentTarget.setPointerCapture?.(event.pointerId);
+    } catch {
+      // Synthetic or unsupported pointer capture environments.
+    }
+    selectNearestPoint(event);
+  };
+
+  const handlePointerMove = (event: PointerEvent<HTMLDivElement>) => {
+    if (activePointerIdRef.current !== null) {
+      if (activePointerIdRef.current !== event.pointerId) return;
+      selectNearestPoint(event);
+      return;
+    }
+    if (event.pointerType === 'mouse' || !event.pointerType) {
+      selectNearestPoint(event);
+    }
+  };
+
+  const handlePointerUp = (event: PointerEvent<HTMLDivElement>) => {
+    if (activePointerIdRef.current !== event.pointerId) return;
+    releaseActivePointer(false);
+  };
+
+  const handlePointerCancel = (event: PointerEvent<HTMLDivElement>) => {
+    if (activePointerIdRef.current !== null && activePointerIdRef.current !== event.pointerId) {
+      return;
+    }
+    releaseActivePointer(true);
+  };
+
+  const handleLostPointerCapture = (event: PointerEvent<HTMLDivElement>) => {
+    if (activePointerIdRef.current !== event.pointerId) return;
+    activePointerIdRef.current = null;
+    setSelectedDate(null);
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -322,6 +406,7 @@ function DailyUsersChart({
           ))}
         </div>
         <div
+          ref={plotRef}
           className={styles.chartPlot}
           role="listbox"
           tabIndex={0}
@@ -331,11 +416,16 @@ function DailyUsersChart({
           onFocus={() => {
             if (!activePoint && points.length) setSelectedDate(points[0].x);
           }}
-          onBlur={() => setSelectedDate(null)}
+          onBlur={() => releaseActivePointer(true)}
           onKeyDown={handleKeyDown}
-          onPointerDown={selectNearestPoint}
-          onPointerMove={selectNearestPoint}
-          onPointerLeave={() => setSelectedDate(null)}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onPointerCancel={handlePointerCancel}
+          onLostPointerCapture={handleLostPointerCapture}
+          onPointerLeave={() => {
+            if (activePointerIdRef.current === null) setSelectedDate(null);
+          }}
         >
           {/* ponytail: SVG stretches only area/line/gridlines; HTML renders crisp text & round dots */}
           <svg
@@ -436,38 +526,40 @@ function DailyUsersChart({
       </p>
       <details className={styles.chartTableDetails}>
         <summary>View daily data table</summary>
-        <table className={styles.chartTable}>
-          <thead>
-            <tr>
-              <th scope="col">Date</th>
-              <th scope="col">Active app identities</th>
-              {hasCompare && <th scope="col">Comparison ({comparePeriodLabel || 'Prior'})</th>}
-              {matchedAnnotations.length > 0 && <th scope="col">Markers</th>}
-            </tr>
-          </thead>
-          <tbody>
-            {points.map(point => (
-              <tr key={point.x}>
-                <td>{formatDate(point.x)}</td>
-                <td>{formatLongNumber(point.y)}</td>
-                {hasCompare && (
-                  <td>
-                    {point.comparePoint
-                      ? `${formatDate(point.comparePoint.x)}: ${formatLongNumber(point.comparePoint.y)}`
-                      : '—'}
-                  </td>
-                )}
-                {matchedAnnotations.length > 0 && (
-                  <td>
-                    {point.dayAnnotations.length
-                      ? point.dayAnnotations.map(item => item.note).join('; ')
-                      : '—'}
-                  </td>
-                )}
+        <div className={styles.chartTableWrap}>
+          <table className={styles.chartTable}>
+            <thead>
+              <tr>
+                <th scope="col">Date</th>
+                <th scope="col">Active app identities</th>
+                {hasCompare && <th scope="col">Comparison ({comparePeriodLabel || 'Prior'})</th>}
+                {matchedAnnotations.length > 0 && <th scope="col">Markers</th>}
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {points.map(point => (
+                <tr key={point.x}>
+                  <td>{formatDate(point.x)}</td>
+                  <td>{formatLongNumber(point.y)}</td>
+                  {hasCompare && (
+                    <td>
+                      {point.comparePoint
+                        ? `${formatDate(point.comparePoint.x)}: ${formatLongNumber(point.comparePoint.y)}`
+                        : '—'}
+                    </td>
+                  )}
+                  {matchedAnnotations.length > 0 && (
+                    <td>
+                      {point.dayAnnotations.length
+                        ? point.dayAnnotations.map(item => item.note).join('; ')
+                        : '—'}
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </details>
     </div>
   );
@@ -522,25 +614,27 @@ function SegmentedControl({
 }
 
 function Breakdown({ values, total }: { values: BreakdownValue[]; total: number }) {
-  if (!values.length || total === 0) {
+  if (!values.length || !Number.isFinite(total) || total <= 0) {
     return <div className={styles.empty}>No app identity data for this period</div>;
   }
 
   return (
     <div className={styles.breakdown}>
       {values.slice(0, 5).map(item => {
-        const percentage = (item.users / total) * 100;
+        const safeUsers = Number.isFinite(item.users) ? Math.max(0, item.users) : 0;
+        const rawPct = (safeUsers / total) * 100;
+        const barPct = Math.max(0, Math.min(100, rawPct));
         return (
           <div className={styles.breakdownRow} key={item.value}>
             <div className={styles.breakdownLabel}>
               <span title={item.value}>{item.value}</span>
               <strong>
-                {formatLongNumber(item.users)} {identityUnit(item.users)} · {percentage.toFixed(1)}%
-                of selected range
+                {formatLongNumber(safeUsers)} {identityUnit(safeUsers)} · {rawPct.toFixed(1)}% of
+                selected range
               </strong>
             </div>
             <div className={styles.track}>
-              <span style={{ width: `${percentage}%` }} />
+              <span style={{ width: `${barPct}%` }} />
             </div>
           </div>
         );
@@ -754,6 +848,20 @@ export default function Screen({ websiteId }: { websiteId: string }) {
         </div>
       )}
 
+      {isComparing && compareQuery.error && !compareQuery.isLoading && data && (
+        <div className={styles.settingsNotice} role="status">
+          <span>Comparison period unavailable; showing selected period only.</span>
+          <Button
+            size="sm"
+            variant="quiet"
+            isDisabled={compareQuery.isFetching}
+            onPress={() => compareQuery.refetch()}
+          >
+            Retry
+          </Button>
+        </div>
+      )}
+
       {query.error && !query.isLoading && !data ? (
         <Panel className={styles.errorPanel} role="alert">
           <Heading size="base">Couldn’t load Overview</Heading>
@@ -885,7 +993,11 @@ export default function Screen({ websiteId }: { websiteId: string }) {
                           </strong>
                         </div>
                         <div className={styles.track}>
-                          <span style={{ width: `${item.percentage ?? 0}%` }} />
+                          <span
+                            style={{
+                              width: `${Math.max(0, Math.min(100, Number.isFinite(item.percentage) ? (item.percentage ?? 0) : 0))}%`,
+                            }}
+                          />
                         </div>
                       </div>
                     ))}
