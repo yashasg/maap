@@ -41,6 +41,22 @@ For manual setup or inspection on the host:
 
    The JSON snapshot reports the main server's current and peak RSS and swap, the number of Node processes, the container working set and memory limit, and available host RAM, all memory values in MiB. Peak RSS is since that process started. Missing measurements and unlimited container limits are `null`; only the HTTP heartbeat determines health.
 
+   ### Performance diagnostics
+
+   `/api/*` responses include a `Server-Timing` header (visible in browser DevTools → Network → Timing or via `curl -i`), with per-phase durations (`auth`, `summary`, `dims`, `retention`) on `/api/websites/<id>/app-reports/overview` and `total` including gzip compression. Requests at or above `MAAP_SLOW_REQUEST_MS` (default `200`, set `0` to disable) log one line to `umami` stderr without query strings or headers; PostgreSQL logs queries `>= 100ms` to `db` logs and tracks aggregates via `pg_stat_statements`:
+
+   ```sh
+   docker compose logs --tail=200 umami | grep 'slow request:'
+   docker compose logs --tail=200 db | grep 'duration:'
+   docker compose exec -T db psql -U umami -d umami -c "CREATE EXTENSION IF NOT EXISTS pg_stat_statements;"
+   docker compose exec -T db psql -U umami -d umami -c "
+     SELECT calls, round(total_exec_time::numeric, 1) AS total_ms, round(mean_exec_time::numeric, 1) AS mean_ms, rows, left(query, 120) AS query
+     FROM pg_stat_statements
+     ORDER BY total_exec_time DESC
+     LIMIT 15;
+   "
+   ```
+
    Record the SHA and pulled image digest. The app runs DB migrations at startup. For subsequent releases, take and validate a backup first; change **only** the SHA in `.env`, `docker compose pull umami`, then `docker compose up -d --wait --wait-timeout 240 umami`. If unhealthy, check `docker compose logs --tail=80 umami db` privately and inspect memory/restart counts. Revert to the last healthy SHA only if the schema is compatible; otherwise plan recovery into a **fresh** volume from the pre-release backup. Never run `down -v` on production. Changing `POSTGRES_PASSWORD` in `.env` alone does not rotate a password in an existing volume.
 
 ## Bootstrap Umami and verify a release

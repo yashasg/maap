@@ -83,6 +83,8 @@ const ICON_CACHE_TTL_SECS: u64 = 7 * 24 * 60 * 60;
 const ICON_CACHE_CONTROL: &str = "public, max-age=86400, s-maxage=604800";
 const GZIP_MIN_BYTES: usize = 1024;
 const GZIP_MAX_BYTES: usize = 16 * 1024 * 1024;
+const DEFAULT_SLOW_REQUEST_MS: u64 = 200;
+pub(crate) const SERVER_TIMING_HEADER: &str = "server-timing";
 
 #[derive(Clone)]
 pub struct AppState {
@@ -935,6 +937,55 @@ async fn compress_response(req: Request, next: Next) -> Response {
     Response::from_parts(parts, Body::from(compressed))
 }
 
+fn parse_slow_request_ms(raw: Option<&str>) -> u64 {
+    raw.and_then(|v| v.trim().parse::<u64>().ok())
+        .unwrap_or(DEFAULT_SLOW_REQUEST_MS)
+}
+
+fn slow_request_threshold_ms() -> u64 {
+    static THRESHOLD: OnceLock<u64> = OnceLock::new();
+    *THRESHOLD.get_or_init(|| parse_slow_request_ms(env::var("MAAP_SLOW_REQUEST_MS").ok().as_deref()))
+}
+
+fn append_server_timing(headers: &mut HeaderMap, dur_ms: f64) -> String {
+    let mut parts: Vec<String> = headers
+        .get_all(SERVER_TIMING_HEADER)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToOwned::to_owned)
+        .collect();
+    parts.push(format!("total;dur={dur_ms:.1}"));
+    let combined = parts.join(", ");
+    if let Ok(value) = HeaderValue::from_str(&combined) {
+        headers.insert(SERVER_TIMING_HEADER, value);
+    }
+    combined
+}
+
+async fn record_server_timing(req: Request, next: Next) -> Response {
+    let started = Instant::now();
+    let method = req.method().clone();
+    let path = req.uri().path().to_owned();
+    let mut res = next.run(req).await;
+    let elapsed = started.elapsed();
+    let dur_ms = elapsed.as_secs_f64() * 1000.0;
+    let timing = if path.starts_with("/api/") {
+        append_server_timing(res.headers_mut(), dur_ms)
+    } else {
+        format!("total;dur={dur_ms:.1}")
+    };
+    let threshold_ms = slow_request_threshold_ms();
+    if threshold_ms > 0 && elapsed.as_millis() >= u128::from(threshold_ms) {
+        eprintln!(
+            "slow request: {method} {path} status={} dur={dur_ms:.1}ms timing={timing}",
+            res.status().as_u16()
+        );
+    }
+    res
+}
+
 fn build_csp() -> String {
     let live = if env::var("NODE_ENV").ok().as_deref() == Some("development") {
         " http://localhost:8400"
@@ -1067,6 +1118,7 @@ pub fn build_router(state: AppState) -> Router {
     )
     .fallback(any(fallback_proxy).with_state(state))
     .layer(middleware::from_fn(compress_response))
+    .layer(middleware::from_fn(record_server_timing))
     .layer(axum::middleware::map_response(move |mut res: Response| {
         let csp = csp.clone();
         async move {
@@ -2225,6 +2277,109 @@ mod tests {
         assert_eq!(head_res.status(), StatusCode::OK);
         assert!(!head_res.headers().contains_key(header::CONTENT_ENCODING));
         assert_eq!(head_res.headers().get_all(header::VARY).iter().count(), 1);
+
+        let _ = tokio::fs::remove_dir_all(dir).await;
+    }
+
+    #[tokio::test]
+    async fn server_timing_middleware_scopes_to_api_and_preserves_handler_entries() {
+        let dir = std::env::temp_dir().join(format!("maap-timing-test-{}", Uuid::new_v4()));
+        tokio::fs::create_dir_all(dir.join(".next/static/chunks"))
+            .await
+            .unwrap();
+        tokio::fs::write(dir.join(".next/static/chunks/app.js"), "console.log(1);")
+            .await
+            .unwrap();
+
+        let app_router = build_router(AppState {
+            db: None,
+            http: reqwest::Client::new(),
+            td_options: TdOptions::default(),
+            node_upstream: None,
+            static_root: dir.clone(),
+            icon_cache: Arc::new(RwLock::new(HashMap::new())),
+        });
+
+        let hb_res = app_router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/heartbeat")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(hb_res.status(), StatusCode::OK);
+        let hb_timing = hb_res
+            .headers()
+            .get(SERVER_TIMING_HEADER)
+            .and_then(|v| v.to_str().ok())
+            .expect("heartbeat should include Server-Timing");
+        let hb_dur = hb_timing
+            .strip_prefix("total;dur=")
+            .and_then(|s| s.parse::<f64>().ok())
+            .expect("total;dur should be numeric");
+        assert!(hb_dur >= 0.0);
+
+        let static_res = app_router
+            .oneshot(
+                Request::builder()
+                    .uri("/_next/static/chunks/app.js")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(static_res.status(), StatusCode::OK);
+        assert!(!static_res.headers().contains_key(SERVER_TIMING_HEADER));
+
+        let phased_router = Router::new()
+            .route(
+                "/api/phased",
+                get(|| async {
+                    let mut res = StatusCode::OK.into_response();
+                    res.headers_mut().insert(
+                        SERVER_TIMING_HEADER,
+                        HeaderValue::from_static("auth;dur=1.2, summary;dur=14.3"),
+                    );
+                    res
+                }),
+            )
+            .layer(middleware::from_fn(compress_response))
+            .layer(middleware::from_fn(record_server_timing));
+
+        let phased_res = phased_router
+            .oneshot(
+                Request::builder()
+                    .uri("/api/phased")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(phased_res.status(), StatusCode::OK);
+        assert_eq!(
+            phased_res
+                .headers()
+                .get_all(SERVER_TIMING_HEADER)
+                .iter()
+                .count(),
+            1
+        );
+        let phased_timing = phased_res.headers()[SERVER_TIMING_HEADER]
+            .to_str()
+            .unwrap();
+        let phased_total = phased_timing
+            .strip_prefix("auth;dur=1.2, summary;dur=14.3, total;dur=")
+            .and_then(|s| s.parse::<f64>().ok())
+            .expect("phased timing should preserve entries and append numeric total;dur");
+        assert!(phased_total >= 0.0);
+
+        assert_eq!(parse_slow_request_ms(None), DEFAULT_SLOW_REQUEST_MS);
+        assert_eq!(parse_slow_request_ms(Some("0")), 0);
+        assert_eq!(parse_slow_request_ms(Some(" 350 ")), 350);
+        assert_eq!(parse_slow_request_ms(Some("nope")), DEFAULT_SLOW_REQUEST_MS);
 
         let _ = tokio::fs::remove_dir_all(dir).await;
     }

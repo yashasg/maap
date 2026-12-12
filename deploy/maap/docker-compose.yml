@@ -9,7 +9,20 @@ x-logging: &logging
 services:
   db:
     image: "postgres:16-alpine"
-    command: ["postgres", "-c", "shared_buffers=64MB", "-c", "max_connections=20", "-c", "work_mem=4MB"]
+    command:
+      - "postgres"
+      - "-c"
+      - "shared_buffers=64MB"
+      - "-c"
+      - "max_connections=20"
+      - "-c"
+      - "work_mem=4MB"
+      - "-c"
+      - "shared_preload_libraries=pg_stat_statements"
+      - "-c"
+      - "pg_stat_statements.max=500"
+      - "-c"
+      - "log_min_duration_statement=100"
     mem_limit: "200m"
     environment:
       POSTGRES_DB: "umami"
