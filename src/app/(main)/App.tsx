@@ -42,6 +42,7 @@ export function App({ children }) {
 }
 
 function AppShell({ children }) {
+  const [shellMounted, setShellMounted] = useState(false);
   const { user, isLoading, error } = useLoginQuery();
   const config = useConfig();
   const { pathname, router, teamId, websiteId } = useNavigation();
@@ -63,6 +64,22 @@ function AppShell({ children }) {
   const propertyReports = reportPath && (property?.id === websiteId || isPropertyLoading);
   const workspaceHome = /^\/(?:teams\/[a-f0-9-]+\/)?websites\/?$/i.test(pathname);
   const standalone = propertyReports || workspaceHome;
+  const deferColdProperty = !shellMounted && reportPath && !accessBlocked && isPropertyLoading;
+  const showShell =
+    !isLoading &&
+    !(config.cloudMode && isSubscriptionLoading) &&
+    !(teamId && isTeamLoading) &&
+    !error &&
+    !!user &&
+    !(teamId && teamError) &&
+    !isBlockedTeam &&
+    !deferColdProperty;
+
+  useEffect(() => {
+    if (showShell && !shellMounted) {
+      setShellMounted(true);
+    }
+  }, [showShell, shellMounted]);
 
   useEffect(() => {
     if (teamId) {
@@ -128,6 +145,10 @@ function AppShell({ children }) {
         </Column>
       </Grid>
     );
+  }
+
+  if (deferColdProperty) {
+    return <Loading placement="absolute" />;
   }
 
   return (

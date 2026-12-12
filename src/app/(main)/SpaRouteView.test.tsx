@@ -143,11 +143,11 @@ test('renders workspace children for /teams/<uuid>/websites', () => {
   expect(screen.getByRole('heading', { name: 'Team Workspace' })).toBeVisible();
 });
 
-test('keeps TopNav mounted while an uncached property is loading', () => {
+test('shows loading on a cold property load and keeps TopNav mounted when switching to an uncached property', () => {
   mocks.websiteLoading = true;
   delete mocks.websiteData[websiteB];
 
-  render(
+  const { unmount } = render(
     <App>
       <SpaRouteView>
         <h1>Workspace Home</h1>
@@ -155,6 +155,25 @@ test('keeps TopNav mounted while an uncached property is loading', () => {
     </App>,
     { route: `/websites/${websiteB}` },
   );
+
+  expect(document.querySelector('[data-slot="loading"]')).toBeVisible();
+  expect(mocks.topNavMounts).toBe(0);
+  unmount();
+
+  mocks.websiteLoading = false;
+  const renderApp = () => (
+    <App>
+      <SpaRouteView>
+        <h1>Workspace Home</h1>
+      </SpaRouteView>
+    </App>
+  );
+  const { rerender } = render(renderApp(), { route: `/websites/${websiteA}` });
+  expect(mocks.topNavMounts).toBe(1);
+
+  mocks.websiteLoading = true;
+  setTestUrl(`/websites/${websiteB}`);
+  rerender(renderApp());
 
   expect(screen.getByRole('navigation', { name: 'Top navigation' })).toBeVisible();
   expect(screen.queryByText('SideNav')).not.toBeInTheDocument();
