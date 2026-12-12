@@ -69,6 +69,7 @@
     "test:api:coverage": "tsx scripts/test-api.ts --coverage-report",
     "db:seed": "tsx scripts/seed-data.ts",
     "lint": "biome lint .",
+    "lint:guardrails": "biome lint --only=style/noRestrictedImports --only=style/noRestrictedGlobals src/app src/components",
     "lint:i18n": "eloqnt lint",
     "format": "biome format --write .",
     "check": "biome check --write"
