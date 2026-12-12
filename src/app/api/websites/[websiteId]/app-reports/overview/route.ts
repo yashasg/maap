@@ -149,7 +149,9 @@ export async function GET(
     const lastHourStart =
       minimumDate && minimumDate > rollingHourStart ? minimumDate : rollingHourStart;
     const eventMode = modePredicate(isTest);
+    const prevEventMode = modePredicate(isTest, 'e_prev');
     const historyFloorPredicate = minimumDate ? 'and e.created_at >= {{minimumDate}}' : '';
+    const prevHistoryFloorPredicate = minimumDate ? 'and e_prev.created_at >= {{minimumDate}}' : '';
 
     const [summaryRows, dimensionRows, retentionRows] = summaryOnly
       ? [
@@ -255,40 +257,60 @@ export async function GET(
             with bounds as (
               select
                 ({{startDate}}::timestamptz at time zone {{timezone}})::date as start_day,
-                ({{endDate}}::timestamptz at time zone {{timezone}})::date as end_day
+                ({{endDate}}::timestamptz at time zone {{timezone}})::date as end_day,
+                ((({{startDate}}::timestamptz at time zone {{timezone}})::date)::timestamp at time zone {{timezone}}) as start_day_ts
             ),
-            first_seen as (
+            range_events as (
               select
                 s.distinct_id,
-                min((e.created_at at time zone {{timezone}})::date) as cohort_day
-              from website_event e
+                e.created_at,
+                (e.created_at at time zone {{timezone}})::date as activity_day
+              from bounds
+              join website_event e
+                on e.website_id = {{websiteId::uuid}}
+               and e.created_at >= least({{startDate}}::timestamptz, bounds.start_day_ts)
+               ${historyFloorPredicate}
+               and e.created_at <= {{endDate}}
+               and ${eventMode}
               join session s
                 on s.website_id = e.website_id and s.session_id = e.session_id
-              where e.website_id = {{websiteId::uuid}}
-                and e.created_at <= {{endDate}}
-                ${historyFloorPredicate}
-                and nullif(s.distinct_id, '') is not null
-                and ${eventMode}
-              group by s.distinct_id
+              where nullif(s.distinct_id, '') is not null
+            ),
+            candidate_cohorts as (
+              select
+                r.distinct_id,
+                min(r.activity_day) as cohort_day
+              from range_events r
+              group by r.distinct_id
             ),
             cohort as (
-              select first_seen.distinct_id, first_seen.cohort_day
-              from first_seen
+              select c.distinct_id, c.cohort_day
+              from candidate_cohorts c
               cross join bounds
-              where first_seen.cohort_day between bounds.start_day and bounds.end_day
+              where c.cohort_day between bounds.start_day and bounds.end_day
+                and not exists (
+                  select 1
+                  from session s_prev
+                  join website_event e_prev
+                    on e_prev.website_id = s_prev.website_id
+                   and e_prev.session_id = s_prev.session_id
+                  where s_prev.website_id = {{websiteId::uuid}}
+                    and s_prev.distinct_id = c.distinct_id
+                    and e_prev.created_at < bounds.start_day_ts
+                    ${prevHistoryFloorPredicate}
+                    and (e_prev.created_at at time zone {{timezone}})::date < bounds.start_day
+                    and ${prevEventMode}
+                )
             ),
             activity as (
               select distinct
-                s.distinct_id,
-                (e.created_at at time zone {{timezone}})::date as activity_day
-              from website_event e
-              join session s
-                on s.website_id = e.website_id and s.session_id = e.session_id
+                r.distinct_id,
+                r.activity_day
+              from range_events r
               join cohort c
-                on c.distinct_id = s.distinct_id
-              where e.website_id = {{websiteId::uuid}}
-                and e.created_at between {{startDate}} and {{endDate}}
-                and ${eventMode}
+                on c.distinct_id = r.distinct_id
+              where r.created_at >= {{startDate}}
+                and r.created_at <= {{endDate}}
             ),
             intervals(day) as (values (1), (7), (14)),
             counts as (

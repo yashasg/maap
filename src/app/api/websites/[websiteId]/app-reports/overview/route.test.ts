@@ -92,7 +92,20 @@ test('uses an actual rolling hour and returns distinct SDK identity metrics', as
   const retentionCall = rawQuery.mock.calls.find(
     ([, , name]) => name === 'getAppOverviewRetention',
   );
-  expect(retentionCall?.[0]).toContain('e.created_at >= {{minimumDate}}');
+  const retentionSql = String(retentionCall?.[0] ?? '');
+  expect(retentionSql).toContain('range_events as');
+  expect(retentionSql).toContain('candidate_cohorts as');
+  expect(retentionSql).toContain('and not exists (');
+  expect(retentionSql).toContain('from session s_prev');
+  expect(retentionSql).toContain('e_prev.created_at < bounds.start_day_ts');
+  expect(retentionSql).toContain('e.created_at >= {{minimumDate}}');
+  expect(retentionSql).toContain('e_prev.created_at >= {{minimumDate}}');
+  expect(retentionSql).toContain(
+    '(e_prev.created_at at time zone {{timezone}})::date < bounds.start_day',
+  );
+  expect(retentionSql).toContain("coalesce(e_prev.tag, '') != 'test'");
+  expect(retentionSql).toContain('from range_events r');
+  expect(retentionSql).not.toContain('first_seen as');
   expect(retentionCall?.[1]).toMatchObject({
     minimumDate: new Date('2026-11-20T11:30:00.000Z'),
   });
@@ -167,6 +180,51 @@ test('does not expose app identity dimensions through a share token', async () =
   expect(response.status).toBe(401);
   expect(canViewWebsite).not.toHaveBeenCalled();
   expect(rawQuery).not.toHaveBeenCalled();
+});
+
+test('retention applies test-mode predicate to anti-semi-join and omits minimumDate when unset', async () => {
+  vi.mocked(getQueryFilters).mockResolvedValue({
+    minimumDate: undefined,
+    startDate: new Date('2026-11-10T00:00:00.000Z'),
+    endDate: new Date('2026-11-20T23:59:59.999Z'),
+    timezone: 'UTC',
+    tag: 'test',
+  } as any);
+  rawQuery.mockImplementation(async (_sql, _params, name) => {
+    if (name === 'getAppOverviewSummaryAndDaily') {
+      return [{ events: 0n, totalUsers: 0n, usersLastHour: 0n, dailyUsers: [] }];
+    }
+    if (name === 'getAppOverviewDimensions') {
+      return [];
+    }
+    return [
+      { day: 1, eligibleUsers: 0n, returningUsers: 0n, percentage: null },
+      { day: 7, eligibleUsers: 0n, returningUsers: 0n, percentage: null },
+      { day: 14, eligibleUsers: 0n, returningUsers: 0n, percentage: null },
+    ];
+  });
+
+  const response = await GET(
+    new Request(
+      'http://localhost/api/websites/00000000-0000-0000-0000-000000000001/app-reports/overview?testMode=true',
+    ),
+    { params: Promise.resolve({ websiteId: '00000000-0000-0000-0000-000000000001' }) },
+  );
+  const body = await response.json();
+  const retentionSql = String(
+    rawQuery.mock.calls.find(([, , name]) => name === 'getAppOverviewRetention')?.[0] ?? '',
+  );
+
+  expect(response.status).toBe(200);
+  expect(retentionSql).toContain("e.tag = 'test'");
+  expect(retentionSql).toContain("e_prev.tag = 'test'");
+  expect(retentionSql).not.toContain('{{minimumDate}}');
+  expect(appOverviewResponseSchema.parse(body)).toEqual(body);
+  expect(body.retention).toEqual([
+    { day: 1, eligibleUsers: 0, returningUsers: 0, percentage: null },
+    { day: 7, eligibleUsers: 0, returningUsers: 0, percentage: null },
+    { day: 14, eligibleUsers: 0, returningUsers: 0, percentage: null },
+  ]);
 });
 
 test('overviewQuerySchema validates optional summaryOnly flag', () => {

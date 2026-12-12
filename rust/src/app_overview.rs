@@ -336,54 +336,66 @@ async fn dimensions(
     Ok(result)
 }
 
-async fn retention(
-    pool: &PgPool,
-    website_id: Uuid,
-    start: DateTime<Utc>,
-    end: DateTime<Utc>,
-    minimum: Option<DateTime<Utc>>,
-    timezone: &str,
-    test_mode: bool,
-) -> Result<Vec<Value>, sqlx::Error> {
-    let rows = sqlx::query(
-        r#"
+const RETENTION_SQL: &str = r#"
         WITH bounds AS (
           SELECT
             ($2::timestamptz AT TIME ZONE $4)::date AS start_day,
-            ($3::timestamptz AT TIME ZONE $4)::date AS end_day
+            ($3::timestamptz AT TIME ZONE $4)::date AS end_day,
+            ((($2::timestamptz AT TIME ZONE $4)::date)::timestamp AT TIME ZONE $4) AS start_day_ts
         ),
-        first_seen AS (
+        range_events AS (
           SELECT
             s.distinct_id,
-            min((e.created_at AT TIME ZONE $4)::date) AS cohort_day
-          FROM website_event e
+            e.created_at,
+            (e.created_at AT TIME ZONE $4)::date AS activity_day
+          FROM bounds
+          JOIN website_event e
+            ON e.website_id = $1
+           AND e.created_at >= GREATEST(
+             LEAST($2::timestamptz, bounds.start_day_ts),
+             COALESCE($6::timestamptz, LEAST($2::timestamptz, bounds.start_day_ts))
+           )
+           AND e.created_at <= $3
+           AND (($5 AND e.tag = 'test') OR (NOT $5 AND COALESCE(e.tag, '') != 'test'))
           JOIN session s
             ON s.website_id = e.website_id AND s.session_id = e.session_id
-          WHERE e.website_id = $1
-            AND ($6::timestamptz IS NULL OR e.created_at >= $6)
-            AND e.created_at <= $3
-            AND NULLIF(s.distinct_id, '') IS NOT NULL
-            AND (($5 AND e.tag = 'test') OR (NOT $5 AND COALESCE(e.tag, '') != 'test'))
-          GROUP BY s.distinct_id
+          WHERE NULLIF(s.distinct_id, '') IS NOT NULL
+        ),
+        candidate_cohorts AS (
+          SELECT
+            r.distinct_id,
+            min(r.activity_day) AS cohort_day
+          FROM range_events r
+          GROUP BY r.distinct_id
         ),
         cohort AS (
-          SELECT first_seen.distinct_id, first_seen.cohort_day
-          FROM first_seen
+          SELECT c.distinct_id, c.cohort_day
+          FROM candidate_cohorts c
           CROSS JOIN bounds
-          WHERE first_seen.cohort_day BETWEEN bounds.start_day AND bounds.end_day
+          WHERE c.cohort_day BETWEEN bounds.start_day AND bounds.end_day
+            AND NOT EXISTS (
+              SELECT 1
+              FROM session s_prev
+              JOIN website_event e_prev
+                ON e_prev.website_id = s_prev.website_id
+               AND e_prev.session_id = s_prev.session_id
+              WHERE s_prev.website_id = $1
+                AND s_prev.distinct_id = c.distinct_id
+                AND e_prev.created_at < bounds.start_day_ts
+                AND ($6::timestamptz IS NULL OR e_prev.created_at >= $6)
+                AND (e_prev.created_at AT TIME ZONE $4)::date < bounds.start_day
+                AND (($5 AND e_prev.tag = 'test') OR (NOT $5 AND COALESCE(e_prev.tag, '') != 'test'))
+            )
         ),
         activity AS (
           SELECT DISTINCT
-            s.distinct_id,
-            (e.created_at AT TIME ZONE $4)::date AS activity_day
-          FROM website_event e
-          JOIN session s
-            ON s.website_id = e.website_id AND s.session_id = e.session_id
+            r.distinct_id,
+            r.activity_day
+          FROM range_events r
           JOIN cohort c
-            ON c.distinct_id = s.distinct_id
-          WHERE e.website_id = $1
-            AND e.created_at BETWEEN $2 AND $3
-            AND (($5 AND e.tag = 'test') OR (NOT $5 AND COALESCE(e.tag, '') != 'test'))
+            ON c.distinct_id = r.distinct_id
+          WHERE r.created_at >= $2
+            AND r.created_at <= $3
         ),
         intervals(day) AS (VALUES (1), (7), (14))
         SELECT
@@ -402,16 +414,26 @@ async fn retention(
          AND activity.activity_day = cohort.cohort_day + intervals.day
         GROUP BY intervals.day
         ORDER BY intervals.day
-        "#,
-    )
-    .bind(website_id)
-    .bind(start)
-    .bind(end)
-    .bind(timezone)
-    .bind(test_mode)
-    .bind(minimum)
-    .fetch_all(pool)
-    .await?;
+        "#;
+
+async fn retention(
+    pool: &PgPool,
+    website_id: Uuid,
+    start: DateTime<Utc>,
+    end: DateTime<Utc>,
+    minimum: Option<DateTime<Utc>>,
+    timezone: &str,
+    test_mode: bool,
+) -> Result<Vec<Value>, sqlx::Error> {
+    let rows = sqlx::query(RETENTION_SQL)
+        .bind(website_id)
+        .bind(start)
+        .bind(end)
+        .bind(timezone)
+        .bind(test_mode)
+        .bind(minimum)
+        .fetch_all(pool)
+        .await?;
 
     Ok(rows
         .into_iter()
@@ -549,5 +571,20 @@ mod tests {
         for key in ["sdkVersion", "appVersion", "buildNumber", "systemVersion"] {
             assert_eq!(dims.get(key), Some(&json!([])));
         }
+    }
+
+    #[test]
+    fn retention_query_bounds_window_and_uses_anti_semi_join() {
+        assert!(RETENTION_SQL.contains("start_day_ts"));
+        assert!(RETENTION_SQL.contains("range_events AS"));
+        assert!(RETENTION_SQL.contains("candidate_cohorts AS"));
+        assert!(RETENTION_SQL.contains("AND NOT EXISTS ("));
+        assert!(RETENTION_SQL.contains("FROM session s_prev"));
+        assert!(RETENTION_SQL.contains("e_prev.created_at < bounds.start_day_ts"));
+        assert!(RETENTION_SQL.contains("($6::timestamptz IS NULL OR e_prev.created_at >= $6)"));
+        assert!(RETENTION_SQL.contains("(e_prev.created_at AT TIME ZONE $4)::date < bounds.start_day"));
+        assert!(RETENTION_SQL.contains("($5 AND e_prev.tag = 'test')"));
+        assert!(RETENTION_SQL.contains("FROM range_events r"));
+        assert!(!RETENTION_SQL.contains("first_seen AS"));
     }
 }
