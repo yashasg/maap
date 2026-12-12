@@ -307,7 +307,9 @@ for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: 900 });
       await page.emulateMedia({ reducedMotion });
       const state = await fixture(page, 'app.ios');
-      await expect(page.getByRole('heading', { name: 'Daily Active Users' })).toBeVisible();
+      await expect(
+        page.getByRole('heading', { name: 'Daily Active App Identities' }),
+      ).toBeVisible();
       const header = await page.getByRole('main').locator('header').first().elementHandle();
       const timeOrigin = await page.evaluate(() => performance.timeOrigin);
       const documents = state.documents.length;
