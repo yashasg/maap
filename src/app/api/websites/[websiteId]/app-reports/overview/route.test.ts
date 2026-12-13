@@ -39,13 +39,14 @@ beforeEach(() => {
   } as any);
   rawQuery.mockImplementation(async (sql, _params, name) => {
     if (name === 'getAppOverviewSummary') {
-      return [{ events: 8n, totalUsers: 2n, usersLastHour: 1n }];
+      return [{ events: 8n, totalUsers: 2n, errors: 3n, usersLastHour: 1n }];
     }
     if (name === 'getAppOverviewSummaryAndDaily') {
       return [
         {
           events: 8n,
           totalUsers: 2n,
+          errors: 3n,
           usersLastHour: 1n,
           dailyUsers: [{ x: '2026-11-20', y: 2 }],
         },
@@ -85,6 +86,8 @@ test('uses an actual rolling hour and returns distinct SDK identity metrics', as
   );
 
   expect(response.status).toBe(200);
+  expect(String(summaryCall?.[0] ?? '')).toContain("event_name = 'TelemetryDeck.Error.occurred'");
+  expect(String(summaryCall?.[0] ?? '')).not.toContain('TelemetryDeck.Error.id');
   expect(summaryCall?.[1]).toMatchObject({
     lastHourStart: new Date('2026-11-20T11:30:00.000Z'),
     now: new Date('2026-11-20T12:00:00.000Z'),
@@ -115,7 +118,7 @@ test('uses an actual rolling hour and returns distinct SDK identity metrics', as
     users: 2,
     usersLastHour: 1,
     events: 8,
-    errors: null,
+    errors: 3,
     mostUsedSdk: 'TelemetryDeckSwift',
   });
   expect(body.dailyUsers).toEqual([{ x: '2026-11-20', y: 2 }]);
@@ -140,8 +143,11 @@ test('summaryOnly=true skips daily users, retention, and non-sdkName dimensions 
     ([, , name]) => name === 'getAppOverviewDimensions',
   );
 
+  const summaryCall = rawQuery.mock.calls.find(([, , name]) => name === 'getAppOverviewSummary');
   expect(response.status).toBe(200);
   expect(queryNames).toEqual(['getAppOverviewSummary', 'getAppOverviewDimensions']);
+  expect(String(summaryCall?.[0] ?? '')).toContain("e.event_name = 'TelemetryDeck.Error.occurred'");
+  expect(String(summaryCall?.[0] ?? '')).not.toContain('TelemetryDeck.Error.id');
   expect(dimensionsCall?.[0]).toContain("d.data_key = 'TelemetryDeck.SDK.name'");
   expect(dimensionsCall?.[0]).not.toContain('TelemetryDeck.SDK.version');
   expect(appOverviewResponseSchema.parse(body)).toEqual(body);
@@ -149,7 +155,7 @@ test('summaryOnly=true skips daily users, retention, and non-sdkName dimensions 
     users: 2,
     usersLastHour: 1,
     events: 8,
-    errors: null,
+    errors: 3,
     mostUsedSdk: 'TelemetryDeckSwift',
   });
   expect(body.dailyUsers).toEqual([]);
@@ -192,7 +198,7 @@ test('retention applies test-mode predicate to anti-semi-join and omits minimumD
   } as any);
   rawQuery.mockImplementation(async (_sql, _params, name) => {
     if (name === 'getAppOverviewSummaryAndDaily') {
-      return [{ events: 0n, totalUsers: 0n, usersLastHour: 0n, dailyUsers: [] }];
+      return [{ events: 0n, totalUsers: 0n, errors: 0n, usersLastHour: 0n, dailyUsers: [] }];
     }
     if (name === 'getAppOverviewDimensions') {
       return [];

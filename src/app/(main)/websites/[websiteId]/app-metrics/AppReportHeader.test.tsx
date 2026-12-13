@@ -23,13 +23,13 @@ vi.mock('@/components/hooks/queries/useAnalyticsQuery', () => ({
 
 beforeEach(() => {
   refetch.mockClear();
-  summaryState.data = { summary: { users: 12, mostUsedSdk: 'Swift', errors: null } };
+  summaryState.data = { summary: { users: 12, mostUsedSdk: 'Swift', errors: 4 } };
   summaryState.error = null;
   summaryState.isFetching = false;
   document.title = '';
 });
 
-test('renders Overview label, browser title, masthead scope line, App identities definition, and Errors link', () => {
+test('renders Overview label, browser title, masthead scope line, App identities definition, and reported error count', () => {
   render(<AppReportHeader websiteId="app-1" name="Field Notes" />, {
     route: '/websites/app-1?date=30day',
   });
@@ -41,26 +41,34 @@ test('renders Overview label, browser title, masthead scope line, App identities
   expect(within(header).getByTestId('masthead-scope')).toHaveTextContent('Release data');
   expect(within(header).getByText('App identities')).toBeVisible();
   expect(within(header).getByText('Distinct clientUser IDs reported by the SDK')).toBeVisible();
-  expect(within(header).getByText('Tracked on Errors report')).toBeVisible();
-  expect(within(header).getByRole('link', { name: 'View Errors' })).toHaveAttribute(
-    'href',
-    '/websites/app-1/app-reports/errors?date=30day',
-  );
+  const errorsTerm = within(header).getByText('Errors');
+  expect(errorsTerm.closest('div')).toHaveTextContent('Errors4');
+  expect(within(header).queryByRole('link')).not.toBeInTheDocument();
 });
 
-test('links to Setup when no SDK data has been received yet', () => {
-  summaryState.data = { summary: { users: 0, mostUsedSdk: null, errors: null } };
+test('renders zero error count without hyperlinking to Setup or Errors', () => {
+  summaryState.data = { summary: { users: 0, mostUsedSdk: null, errors: 0 } };
 
   render(<AppReportHeader websiteId="app-1" name="Field Notes" />, {
     route: '/websites/app-1',
   });
 
   const header = screen.getByRole('banner');
-  expect(within(header).getByText('No SDK data yet')).toBeVisible();
-  expect(within(header).getByRole('link', { name: 'Open Setup' })).toHaveAttribute(
-    'href',
-    '/websites/app-1/app-reports/setup',
-  );
+  const errorsTerm = within(header).getByText('Errors');
+  expect(errorsTerm.closest('div')).toHaveTextContent('Errors0');
+  expect(within(header).queryByRole('link')).not.toBeInTheDocument();
+});
+
+test('renders Not available without a link when errors count is null', () => {
+  summaryState.data = { summary: { users: 12, mostUsedSdk: 'Swift', errors: null } };
+
+  render(<AppReportHeader websiteId="app-1" name="Field Notes" />, {
+    route: '/websites/app-1',
+  });
+
+  const header = screen.getByRole('banner');
+  expect(within(header).getByText('Not available')).toBeVisible();
+  expect(within(header).queryByRole('link')).not.toBeInTheDocument();
 });
 
 test('renders persistent Test data only banner with Exit Test Mode action when Test Mode is active', async () => {

@@ -1,7 +1,6 @@
 'use client';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
-import Link from '@/components/common/Link';
 import {
   useDateParameters,
   useFilterParameters,
@@ -194,7 +193,6 @@ function WebsiteSummary({ websiteId }: { websiteId: string }) {
 function AppSummary({ websiteId, summaryOnly }: { websiteId: string; summaryOnly: boolean }) {
   const t = useTranslations('appReportsNav');
   const queryClient = useQueryClient();
-  const { renderUrl } = useNavigation();
   const { startAt, endAt, timezone, unit } = useDateParameters();
   const filters = useFilterParameters({ includePagination: false });
   const { modified } = useModified('websites:app-reports');
@@ -227,14 +225,6 @@ function AppSummary({ websiteId, summaryOnly }: { websiteId: string; summaryOnly
     },
   );
   const summary = data?.summary;
-  const errorsHref = renderUrl(`/websites/${websiteId}/app-reports/errors`, {
-    page: undefined,
-    search: undefined,
-  });
-  const setupHref = renderUrl(`/websites/${websiteId}/app-reports/setup`, {
-    page: undefined,
-    search: undefined,
-  });
 
   if (error) {
     return (
@@ -277,35 +267,11 @@ function AppSummary({ websiteId, summaryOnly }: { websiteId: string; summaryOnly
       <div>
         <dt>{t('errors')}</dt>
         <dd>
-          {!summary ? (
-            '—'
-          ) : summary.errors != null ? (
-            formatLongNumber(summary.errors)
-          ) : summary.users === 0 ? (
-            <span
-              style={{ display: 'inline-flex', flexWrap: 'wrap', gap: '0.375rem', fontWeight: 500 }}
-            >
-              <span>{t('errors-no-sdk-data')}</span>
-              <Link
-                href={setupHref}
-                style={{ textDecoration: 'underline', textUnderlineOffset: '2px' }}
-              >
-                {t('open-setup')}
-              </Link>
-            </span>
-          ) : (
-            <span
-              style={{ display: 'inline-flex', flexWrap: 'wrap', gap: '0.375rem', fontWeight: 500 }}
-            >
-              <span>{t('errors-tracked-separately')}</span>
-              <Link
-                href={errorsHref}
-                style={{ textDecoration: 'underline', textUnderlineOffset: '2px' }}
-              >
-                {t('view-errors')}
-              </Link>
-            </span>
-          )}
+          {!summary
+            ? '—'
+            : summary.errors != null
+              ? formatLongNumber(summary.errors)
+              : t('not-available')}
         </dd>
       </div>
     </dl>
