@@ -76,17 +76,7 @@ fn last_hour_cutoff(now: DateTime<Utc>) -> DateTime<Utc> {
     now - Duration::hours(1)
 }
 
-async fn summary(
-    pool: &PgPool,
-    website_id: Uuid,
-    start: DateTime<Utc>,
-    end: DateTime<Utc>,
-    now: DateTime<Utc>,
-    minimum: Option<DateTime<Utc>>,
-    test_mode: bool,
-) -> Result<Value, sqlx::Error> {
-    let row = sqlx::query(
-        r#"
+const SUMMARY_SQL: &str = r#"
         WITH last_hour AS (
           SELECT count(DISTINCT NULLIF(s.distinct_id, ''))::bigint AS users
           FROM website_event e
@@ -100,6 +90,7 @@ async fn summary(
         SELECT
           count(*)::bigint AS events,
           count(DISTINCT NULLIF(s.distinct_id, ''))::bigint AS total_users,
+          count(*) FILTER (WHERE e.event_name = 'TelemetryDeck.Error.occurred')::bigint AS errors,
           (SELECT users FROM last_hour)::bigint AS users_last_hour
         FROM website_event e
         JOIN session s
@@ -107,41 +98,14 @@ async fn summary(
         WHERE e.website_id = $1
           AND e.created_at BETWEEN $2 AND $3
           AND (($6 AND e.tag = 'test') OR (NOT $6 AND COALESCE(e.tag, '') != 'test'))
-        "#,
-    )
-    .bind(website_id)
-    .bind(start)
-    .bind(end)
-    .bind(clamp_to_activity_floor(last_hour_cutoff(now), minimum))
-    .bind(now)
-    .bind(test_mode)
-    .fetch_one(pool)
-    .await?;
+        "#;
 
-    Ok(json!({
-        "users": row.get::<i64, _>("total_users"),
-        "usersLastHour": row.get::<i64, _>("users_last_hour"),
-        "events": row.get::<i64, _>("events"),
-        "errors": Value::Null,
-    }))
-}
-
-async fn summary_and_daily(
-    pool: &PgPool,
-    website_id: Uuid,
-    start: DateTime<Utc>,
-    end: DateTime<Utc>,
-    now: DateTime<Utc>,
-    minimum: Option<DateTime<Utc>>,
-    timezone: &str,
-    test_mode: bool,
-) -> Result<(Value, Value), sqlx::Error> {
-    let row = sqlx::query(
-        r#"
+const SUMMARY_AND_DAILY_SQL: &str = r#"
         WITH scoped AS (
           SELECT
             (e.created_at AT TIME ZONE $4)::date AS day,
-            NULLIF(s.distinct_id, '') AS distinct_id
+            NULLIF(s.distinct_id, '') AS distinct_id,
+            e.event_name
           FROM website_event e
           JOIN session s
             ON s.website_id = e.website_id AND s.session_id = e.session_id
@@ -176,6 +140,7 @@ async fn summary_and_daily(
         SELECT
           (SELECT count(*)::bigint FROM scoped) AS events,
           (SELECT count(DISTINCT distinct_id)::bigint FROM scoped) AS total_users,
+          (SELECT count(*) FILTER (WHERE event_name = 'TelemetryDeck.Error.occurred')::bigint FROM scoped) AS errors,
           (SELECT users FROM last_hour)::bigint AS users_last_hour,
           COALESCE(
             (
@@ -188,17 +153,55 @@ async fn summary_and_daily(
             ),
             '[]'::json
           )::text AS daily_users
-        "#,
-    )
-    .bind(website_id)
-    .bind(start)
-    .bind(end)
-    .bind(timezone)
-    .bind(clamp_to_activity_floor(last_hour_cutoff(now), minimum))
-    .bind(now)
-    .bind(test_mode)
-    .fetch_one(pool)
-    .await?;
+        "#;
+
+async fn summary(
+    pool: &PgPool,
+    website_id: Uuid,
+    start: DateTime<Utc>,
+    end: DateTime<Utc>,
+    now: DateTime<Utc>,
+    minimum: Option<DateTime<Utc>>,
+    test_mode: bool,
+) -> Result<Value, sqlx::Error> {
+    let row = sqlx::query(SUMMARY_SQL)
+        .bind(website_id)
+        .bind(start)
+        .bind(end)
+        .bind(clamp_to_activity_floor(last_hour_cutoff(now), minimum))
+        .bind(now)
+        .bind(test_mode)
+        .fetch_one(pool)
+        .await?;
+
+    Ok(json!({
+        "users": row.get::<i64, _>("total_users"),
+        "usersLastHour": row.get::<i64, _>("users_last_hour"),
+        "events": row.get::<i64, _>("events"),
+        "errors": row.get::<i64, _>("errors"),
+    }))
+}
+
+async fn summary_and_daily(
+    pool: &PgPool,
+    website_id: Uuid,
+    start: DateTime<Utc>,
+    end: DateTime<Utc>,
+    now: DateTime<Utc>,
+    minimum: Option<DateTime<Utc>>,
+    timezone: &str,
+    test_mode: bool,
+) -> Result<(Value, Value), sqlx::Error> {
+    let row = sqlx::query(SUMMARY_AND_DAILY_SQL)
+        .bind(website_id)
+        .bind(start)
+        .bind(end)
+        .bind(timezone)
+        .bind(clamp_to_activity_floor(last_hour_cutoff(now), minimum))
+        .bind(now)
+        .bind(test_mode)
+        .fetch_one(pool)
+        .await?;
 
     let daily_users_json: String = row.get("daily_users");
     let daily_users = serde_json::from_str::<Value>(&daily_users_json)
@@ -209,7 +212,7 @@ async fn summary_and_daily(
             "users": row.get::<i64, _>("total_users"),
             "usersLastHour": row.get::<i64, _>("users_last_hour"),
             "events": row.get::<i64, _>("events"),
-            "errors": Value::Null,
+            "errors": row.get::<i64, _>("errors"),
         }),
         daily_users,
     ))
@@ -632,6 +635,15 @@ mod tests {
         assert_eq!(most_used_sdk(&dims), json!("TelemetryDeckSwift"));
         for key in ["sdkVersion", "appVersion", "buildNumber", "systemVersion"] {
             assert_eq!(dims.get(key), Some(&json!([])));
+        }
+    }
+
+    #[test]
+    fn summary_queries_count_reported_error_events_without_requiring_error_id() {
+        for sql in [SUMMARY_SQL, SUMMARY_AND_DAILY_SQL] {
+            assert!(sql.contains("TelemetryDeck.Error.occurred"));
+            assert!(sql.contains("AS errors"));
+            assert!(!sql.contains("TelemetryDeck.Error.id"));
         }
     }
 

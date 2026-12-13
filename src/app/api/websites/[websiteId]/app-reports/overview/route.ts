@@ -16,6 +16,7 @@ type DailyRow = { x: string; y: bigint | number };
 type SummaryRow = {
   events: bigint | number;
   totalUsers: bigint | number;
+  errors: bigint | number;
   usersLastHour: bigint | number;
   dailyUsers?: DailyRow[] | string;
 };
@@ -171,6 +172,7 @@ export async function GET(
               select
                 count(*) as events,
                 count(distinct nullif(s.distinct_id, '')) as "totalUsers",
+                count(*) filter (where e.event_name = 'TelemetryDeck.Error.occurred') as errors,
                 (select users from last_hour) as "usersLastHour"
               from website_event e
               join session s
@@ -196,7 +198,8 @@ export async function GET(
             with scoped as (
               select
                 (e.created_at at time zone {{timezone}})::date as day,
-                nullif(s.distinct_id, '') as distinct_id
+                nullif(s.distinct_id, '') as distinct_id,
+                e.event_name
               from website_event e
               join session s
                 on s.website_id = e.website_id and s.session_id = e.session_id
@@ -231,6 +234,7 @@ export async function GET(
             select
               (select count(*) from scoped) as events,
               (select count(distinct distinct_id) from scoped) as "totalUsers",
+              (select count(*) filter (where event_name = 'TelemetryDeck.Error.occurred') from scoped) as errors,
               (select users from last_hour) as "usersLastHour",
               coalesce(
                 (
@@ -346,7 +350,7 @@ export async function GET(
           ) as Promise<RetentionRow[]>,
         ]);
 
-    const summary = summaryRows[0] ?? { events: 0, totalUsers: 0, usersLastHour: 0 };
+    const summary = summaryRows[0] ?? { events: 0, totalUsers: 0, errors: 0, usersLastHour: 0 };
     const rawDaily = summaryOnly ? [] : (summary.dailyUsers ?? []);
     const dailyRows: DailyRow[] = typeof rawDaily === 'string' ? JSON.parse(rawDaily) : rawDaily;
     const dimensions = Object.fromEntries(
@@ -369,7 +373,7 @@ export async function GET(
         users: number(summary.totalUsers),
         usersLastHour: number(summary.usersLastHour),
         events: number(summary.events),
-        errors: null,
+        errors: number(summary.errors),
         mostUsedSdk: dimensions.sdkName?.[0]?.value ?? null,
       },
       dailyUsers: dailyRows.map(row => ({ x: row.x, y: number(row.y) })),

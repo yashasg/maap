@@ -11,7 +11,7 @@ import { isAppReport } from './sections';
 
 const mockUseAnalyticsQuery = vi.hoisted(() =>
   vi.fn<(...args: unknown[]) => unknown>(() => ({
-    data: { summary: { users: 12, mostUsedSdk: 'Swift', errors: null } },
+    data: { summary: { users: 12, mostUsedSdk: 'Swift', errors: 5 } },
   })),
 );
 
@@ -133,8 +133,8 @@ test('the app identity and real summary precede the report navigation', () => {
   const header = screen.getByRole('banner');
   expect(within(header).getByRole('heading', { name: 'Field Notes' })).toBeVisible();
   expect(within(header).getByText('Swift')).toBeVisible();
-  expect(within(header).getByText('Tracked on Errors report')).toBeVisible();
-  expect(within(header).getByRole('link', { name: 'View Errors' })).toBeVisible();
+  expect(within(header).getByText('5')).toBeVisible();
+  expect(within(header).queryByRole('link')).not.toBeInTheDocument();
   expect(header.nextElementSibling).toBe(screen.getByRole('navigation', { name: 'App reports' }));
 });
 
@@ -312,7 +312,7 @@ test('AppReportHeader with summaryOnly reuses a fresh cached full overview entry
     });
   } finally {
     mockUseAnalyticsQuery.mockImplementation(() => ({
-      data: { summary: { users: 12, mostUsedSdk: 'Swift', errors: null } },
+      data: { summary: { users: 12, mostUsedSdk: 'Swift', errors: 5 } },
     }));
   }
 });
