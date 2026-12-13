@@ -19,7 +19,7 @@ export function ChartTooltip({
         style={{
           backgroundColor: 'var(--zen-surface-inverted, rgba(0, 0, 0, 0.85))',
           borderRadius: 'var(--zen-radius-md, 6px)',
-          color: 'var(--zen-fg-inverted, #ffffff)',
+          color: 'var(--zen-surface, #ffffff)',
           gap: '0.625rem',
           padding: '0.75rem 0.875rem',
         }}
