@@ -132,7 +132,7 @@ export function WorldMap({ websiteId, data, ...props }: WorldMapProps) {
           <Box
             style={{
               backgroundColor: 'var(--zen-surface-inverted, rgba(0, 0, 0, 0.85))',
-              color: 'var(--zen-fg-inverted, #ffffff)',
+              color: 'var(--zen-surface, #ffffff)',
             }}
             padding
             borderRadius="md"
