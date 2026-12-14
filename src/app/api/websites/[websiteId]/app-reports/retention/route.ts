@@ -2,6 +2,7 @@ import prisma from '@/lib/prisma';
 import { getQueryFilters, parseRequest } from '@/lib/request';
 import { json, serverError, unauthorized } from '@/lib/response';
 import { canViewWebsiteSection } from '@/permissions';
+import { getReportEventFilter } from '@/queries/sql/getReportEventFilter';
 import { analyticsQuerySchema } from '../../analytics-schema';
 
 type ReportRow = {
@@ -86,6 +87,7 @@ export async function GET(
 
   try {
     const filters = await getQueryFilters(query, websiteId);
+    const properties = getReportEventFilter(filters);
     const { startDate, endDate, minimumDate, timezone = 'UTC' } = filters;
     const isTest = filters.tag === 'test' || filters.tag === 'eq.test';
     const eventMode = modePredicate(isTest);
@@ -93,6 +95,7 @@ export async function GET(
     const maxStart = (duration: number) =>
       new Date(Math.max(startDate.getTime(), endDate.getTime() - duration));
     const queryParams = {
+      ...properties.params,
       websiteId,
       startDate,
       endDate,
@@ -145,6 +148,7 @@ export async function GET(
           ${historyFloorPredicate}
           and e.created_at <= {{endDate}}
           and ${eventMode}
+          ${properties.sql}
       ),
       first_seen_users as materialized (
         select distinct on (user_id)
@@ -185,6 +189,7 @@ export async function GET(
           where e.website_id = {{websiteId::uuid}}
             and e.created_at between {{startDate}} and {{endDate}}
             and ${eventMode}
+            ${properties.sql}
         `,
         `
           select 'scope'::text, 'identifiedSignals'::text, ''::text, count(*)::bigint

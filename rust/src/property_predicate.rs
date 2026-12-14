@@ -1,5 +1,9 @@
 use chrono::{DateTime, Utc};
-use sqlx::{Postgres, QueryBuilder};
+use sqlx::{
+    postgres::{PgArguments, PgRow},
+    query::Query,
+    Execute, PgPool, Postgres, QueryBuilder,
+};
 use std::collections::HashMap;
 
 #[derive(Clone, Debug, Default)]
@@ -47,6 +51,68 @@ enum Operator {
 }
 
 impl PropertyPredicates {
+    pub(crate) fn event_only(params: &HashMap<String, String>) -> Self {
+        Self {
+            event: params
+                .iter()
+                .filter(|(key, _)| numbered_suffix(key, "epf").is_some())
+                .filter_map(|(_, value)| parse_predicate(value))
+                .collect(),
+            timezone: params.get("timezone").cloned(),
+            ..Self::default()
+        }
+    }
+
+    pub(crate) fn has_event_filters(&self) -> bool {
+        !self.event.is_empty()
+    }
+
+    // Reports can scan several windows, including history before the selected range.
+    pub(crate) fn push_for_event(
+        &self,
+        query: &mut QueryBuilder<'_, Postgres>,
+        alias: &'static str,
+    ) {
+        if self.event.is_empty() {
+            return;
+        }
+        query.push(
+            " AND EXISTS (SELECT 1 FROM event_data property_data WHERE property_data.website_id = ",
+        );
+        push_event_column(query, alias, "website_id");
+        query.push(" AND property_data.website_event_id = ");
+        push_event_column(query, alias, "event_id");
+        query.push(" HAVING ");
+        push_having(query, &self.event, self.timezone.as_deref());
+        query.push(")");
+    }
+
+    // Scope every scan (including prior activity and rolling windows) without materializing
+    // an app's entire history or changing the report's existing bound parameters.
+    pub(crate) async fn fetch_report(
+        &self,
+        pool: &PgPool,
+        mut report: Query<'_, Postgres, PgArguments>,
+    ) -> Result<Vec<PgRow>, sqlx::Error> {
+        if self.event.is_empty() {
+            return report.fetch_all(pool).await;
+        }
+        let args = report
+            .take_arguments()
+            .map_err(sqlx::Error::Encode)?
+            .unwrap_or_default();
+        let mut query = QueryBuilder::<Postgres>::with_arguments(
+            "WITH website_event AS NOT MATERIALIZED (SELECT * FROM website_event e WHERE TRUE",
+            args,
+        );
+        self.push_for_event(&mut query, "e");
+        query
+            .push(") SELECT * FROM (")
+            .push(report.sql())
+            .push(") report");
+        query.build().fetch_all(pool).await
+    }
+
     pub(crate) fn take(
         params: &mut HashMap<String, String>,
     ) -> Result<Self, axum::response::Response> {

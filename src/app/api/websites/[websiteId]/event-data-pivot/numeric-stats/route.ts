@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { parseEventPropertyFilters } from '@/lib/params';
 import { getQueryFilters, parseRequest } from '@/lib/request';
 import { json, unauthorized } from '@/lib/response';
-import { filterParams, withPeriodDateRange } from '@/lib/schema';
+import { filterParams, timezoneParam, withPeriodDateRange } from '@/lib/schema';
 import { canViewWebsiteSection } from '@/permissions';
 import { getEventDataNumericStats } from '@/queries/sql/events/getEventDataNumericStats';
 
@@ -13,6 +13,7 @@ export async function GET(
   const schema = withPeriodDateRange({
     startAt: z.coerce.number().int(),
     endAt: z.coerce.number().int(),
+    timezone: timezoneParam.optional(),
     eventName: z.string(),
     propertyName: z.string(),
     ...filterParams,

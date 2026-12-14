@@ -310,7 +310,10 @@ async fn acquisition(
     };
 
     let started = Instant::now();
-    let rows = match acquisition_query(&scope).build().fetch_all(&pool).await {
+    let rows = match crate::property_predicate::PropertyPredicates::event_only(&params)
+        .fetch_report(&pool, acquisition_query(&scope).build())
+        .await
+    {
         Ok(rows) => rows
             .into_iter()
             .map(ReportRow::from_row)

@@ -11,7 +11,8 @@ const getWebsiteActiveOperation = defineOperation({
   operation: {
     operationId: 'getWebsiteActive',
     summary: 'Get current active visitors',
-    description: 'Returns the number of visitors active on the website in the last few minutes.',
+    description:
+      'Counts visitors with a matching event in the last five minutes. Numbered event property filters (for example, `epf0=1.eq.platform.iOS`) apply together on each event.',
     tags: ['Websites'],
     requestParams: {
       path: websiteIdPathSchema,

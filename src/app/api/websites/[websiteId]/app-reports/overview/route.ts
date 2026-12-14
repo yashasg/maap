@@ -2,6 +2,7 @@ import prisma from '@/lib/prisma';
 import { getQueryFilters, parseRequest } from '@/lib/request';
 import { json, serverError, unauthorized } from '@/lib/response';
 import { canViewWebsite } from '@/permissions';
+import { getReportEventFilter } from '@/queries/sql/getReportEventFilter';
 import { overviewQuerySchema } from './contract';
 
 const PROPERTY_DIMENSIONS = [
@@ -149,8 +150,10 @@ export async function GET(
     const rollingHourStart = new Date(now.getTime() - 60 * 60 * 1000);
     const lastHourStart =
       minimumDate && minimumDate > rollingHourStart ? minimumDate : rollingHourStart;
-    const eventMode = modePredicate(isTest);
-    const prevEventMode = modePredicate(isTest, 'e_prev');
+    const properties = getReportEventFilter(filters);
+    const eventMode = `${modePredicate(isTest)} ${properties.sql}`;
+    const prevEventMode = `${modePredicate(isTest, 'e_prev')} ${getReportEventFilter(filters, 'e_prev').sql}`;
+    const queryParams = { ...properties.params, websiteId, startDate, endDate, timezone };
     const historyFloorPredicate = minimumDate ? 'and e.created_at >= {{minimumDate}}' : '';
     const prevHistoryFloorPredicate = minimumDate ? 'and e_prev.created_at >= {{minimumDate}}' : '';
 
@@ -181,12 +184,12 @@ export async function GET(
                 and e.created_at between {{startDate}} and {{endDate}}
                 and ${eventMode}
               `,
-              { websiteId, startDate, endDate, lastHourStart, now },
+              { ...queryParams, lastHourStart, now },
               'getAppOverviewSummary',
             ) as Promise<SummaryRow[]>,
             prisma.rawQuery(
               dimensionsSql(eventMode, true),
-              { websiteId, startDate, endDate },
+              queryParams,
               'getAppOverviewDimensions',
             ) as Promise<DimensionRow[]>,
           ])),
@@ -248,12 +251,12 @@ export async function GET(
                 '[]'::json
               ) as "dailyUsers"
             `,
-            { websiteId, startDate, endDate, lastHourStart, now, timezone },
+            { ...queryParams, lastHourStart, now },
             'getAppOverviewSummaryAndDaily',
           ) as Promise<SummaryRow[]>,
           prisma.rawQuery(
             dimensionsSql(eventMode, false),
-            { websiteId, startDate, endDate },
+            queryParams,
             'getAppOverviewDimensions',
           ) as Promise<DimensionRow[]>,
           prisma.rawQuery(
@@ -345,7 +348,7 @@ export async function GET(
             from counts
             order by day
             `,
-            { websiteId, startDate, endDate, minimumDate, timezone },
+            { ...queryParams, minimumDate },
             'getAppOverviewRetention',
           ) as Promise<RetentionRow[]>,
         ]);

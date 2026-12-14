@@ -2,12 +2,12 @@ import { subMinutes } from 'date-fns';
 import clickhouse from '@/lib/clickhouse';
 import { CLICKHOUSE, PRISMA, runQuery } from '@/lib/db';
 import prisma from '@/lib/prisma';
-import type { ActiveVisitors } from '@/lib/types';
+import type { ActiveVisitors, QueryFilters } from '@/lib/types';
 
 const FUNCTION_NAME = 'getActiveVisitors';
 
 export async function getActiveVisitors(
-  ...args: [websiteId: string, filters?: { tag?: string }]
+  ...args: [websiteId: string, filters?: QueryFilters]
 ): Promise<ActiveVisitors | null> {
   return runQuery({
     [PRISMA]: () => relationalQuery(...args),
@@ -15,10 +15,21 @@ export async function getActiveVisitors(
   });
 }
 
-async function relationalQuery(websiteId: string, filters?: { tag?: string }) {
-  const { rawQuery } = prisma;
-  const startDate = subMinutes(new Date(), 5);
-  const isTest = filters?.tag === 'test' || filters?.tag === 'eq.test';
+function activeFilters(websiteId: string, filters: QueryFilters = {}) {
+  const endDate = new Date();
+  return {
+    websiteId,
+    startDate: subMinutes(endDate, 5),
+    endDate,
+    tag: filters.tag === 'test' || filters.tag === 'eq.test' ? 'test' : 'neq.test',
+    eventPropertyFilters: filters.eventPropertyFilters,
+    timezone: filters.timezone,
+  };
+}
+
+async function relationalQuery(websiteId: string, filters?: QueryFilters) {
+  const { rawQuery, parseFilters } = prisma;
+  const { queryParams, filterQuery } = parseFilters(activeFilters(websiteId, filters));
 
   const result = await rawQuery(
     `
@@ -26,9 +37,9 @@ async function relationalQuery(websiteId: string, filters?: { tag?: string }) {
     from website_event
     where website_id = {{websiteId::uuid}}
     and created_at >= {{startDate}}
-    and ${isTest ? "tag = 'test'" : "coalesce(tag, '') != 'test'"}
+    ${filterQuery}
     `,
-    { websiteId, startDate },
+    queryParams,
     FUNCTION_NAME,
   );
 
@@ -37,11 +48,10 @@ async function relationalQuery(websiteId: string, filters?: { tag?: string }) {
 
 async function clickhouseQuery(
   websiteId: string,
-  filters?: { tag?: string },
+  filters?: QueryFilters,
 ): Promise<ActiveVisitors | null> {
-  const { rawQuery } = clickhouse;
-  const startDate = subMinutes(new Date(), 5);
-  const isTest = filters?.tag === 'test' || filters?.tag === 'eq.test';
+  const { rawQuery, parseFilters } = clickhouse;
+  const { queryParams, filterQuery } = parseFilters(activeFilters(websiteId, filters));
 
   const result = await rawQuery(
     `
@@ -50,9 +60,9 @@ async function clickhouseQuery(
     from website_event
     where website_id = {websiteId:UUID}
       and created_at >= {startDate:DateTime64}
-      and ${isTest ? "tag = 'test'" : "tag != 'test'"}
+      ${filterQuery}
     `,
-    { websiteId, startDate },
+    queryParams,
     FUNCTION_NAME,
   );
 

@@ -3,6 +3,7 @@ import prisma from '@/lib/prisma';
 import { getQueryFilters, parseRequest } from '@/lib/request';
 import { json, serverError, unauthorized } from '@/lib/response';
 import { canViewWebsiteSection } from '@/permissions';
+import { getReportEventFilter } from '@/queries/sql/getReportEventFilter';
 import { analyticsQuerySchema } from '../../analytics-schema';
 
 const querySchema = analyticsQuerySchema.extend({
@@ -124,6 +125,7 @@ export async function GET(
 
   try {
     const filters = await getQueryFilters(query, websiteId);
+    const properties = getReportEventFilter(filters);
     const { startDate, endDate, minimumDate, timezone = 'UTC' } = filters;
     const testMode =
       query.testMode === 'true' || filters.tag === 'test' || filters.tag === 'eq.test';
@@ -202,6 +204,7 @@ export async function GET(
         where e.website_id = {{websiteId::uuid}}
           ${historyFloorPredicate}
           and ${releasePredicate}
+          ${properties.sql}
       ),
       first_seen_users as materialized (
         select distinct on (user_id)
@@ -227,6 +230,7 @@ export async function GET(
         where e.website_id = {{websiteId::uuid}}
           and e.created_at between {{startDate}} and {{endDate}}
           and ${releasePredicate}
+          ${properties.sql}
 
         union all
         select
@@ -321,6 +325,7 @@ export async function GET(
       order by section, metric, bucket
       `,
       {
+        ...properties.params,
         websiteId,
         startDate,
         endDate,

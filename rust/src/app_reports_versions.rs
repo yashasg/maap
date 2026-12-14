@@ -162,6 +162,8 @@ async fn version_breakdown(
         .push(" AND ")
         .push_bind(end);
     filters.push(&mut query);
+    crate::property_predicate::PropertyPredicates::event_only(&params)
+        .push_for_event(&mut query, "e");
     query.push(
         "), dimension_events AS (SELECT dimension.value AS version \
                 FROM filtered_events e ",

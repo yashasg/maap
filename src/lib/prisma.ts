@@ -476,6 +476,7 @@ function getPropertyFilterQuery(
 function getEventPropertyFilterQuery(
   filters: PropertyFilter[] = [],
   timezone?: string,
+  eventAlias?: 'e' | 'e_prev' | 'we',
 ): {
   sql: string;
   params: Record<string, any>;
@@ -583,6 +584,19 @@ function getEventPropertyFilterQuery(
 
   if (!clauses.length) {
     return { sql: '', params: {} };
+  }
+
+  // App reports have multiple time windows. Correlate to the scoped event instead.
+  if (eventAlias) {
+    return {
+      sql: `and exists (
+        select 1 from event_data
+        where website_id = ${eventAlias}.website_id and website_event_id = ${eventAlias}.event_id
+          and data_key in (${keyRefs.join(', ')})
+        having ${clauses.join('\n        and ')}
+      )`,
+      params: { ...params, timezone },
+    };
   }
 
   return {
@@ -942,6 +956,7 @@ export default {
   getDateStringSQL,
   getDateWeeklySQL,
   getFilterQuery,
+  getEventPropertyFilterQuery,
   getPropertyFilterQuery,
   getSearchParameters,
   getTimestampDiffSQL,

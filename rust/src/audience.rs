@@ -8,7 +8,7 @@ use uuid::Uuid;
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Audience {
     cohort: Option<Cohort>,
-    properties: PropertyPredicates,
+    pub(crate) properties: PropertyPredicates,
 }
 
 impl Audience {

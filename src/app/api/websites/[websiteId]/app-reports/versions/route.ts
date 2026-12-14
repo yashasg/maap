@@ -4,6 +4,7 @@ import { getQueryFilters, parseRequest } from '@/lib/request';
 import { badRequest, json, serverError, unauthorized } from '@/lib/response';
 import { withDateRange } from '@/lib/schema';
 import { canViewWebsiteSection } from '@/permissions';
+import { getReportEventFilter } from '@/queries/sql/getReportEventFilter';
 
 const DIMENSIONS = {
   appVersion: ['TelemetryDeck.AppInfo.version', 'appVersion'],
@@ -58,6 +59,7 @@ export async function GET(
 
   try {
     const filters = await getQueryFilters(query, websiteId);
+    const properties = getReportEventFilter(filters);
     const { startDate, endDate } = filters;
     if (!validRange(startDate, endDate)) {
       return badRequest({ message: 'The start date must not be after the end date' });
@@ -74,6 +76,7 @@ export async function GET(
         where e.website_id = {{websiteId::uuid}}
           and e.created_at between {{startDate}} and {{endDate}}
           and ${modePredicate(isTest)}
+          ${properties.sql}
       ),
       dimension_events as (
         select (
@@ -92,7 +95,7 @@ export async function GET(
       group by value
       order by events desc, value asc nulls last
       `,
-      { websiteId, startDate, endDate, primaryKey, fallbackKey },
+      { websiteId, startDate, endDate, primaryKey, fallbackKey, ...properties.params },
       'getAppVersions',
     )) as VersionRow[];
 

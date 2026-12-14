@@ -578,6 +578,18 @@ test.describe('Event data', () => {
     expect(Number(response.body.count)).toBeGreaterThan(0);
     expect(Number(response.body.total)).toBeCloseTo(PURCHASE_TOTAL, 5);
 
+    const premium = { ...params, pf_premium: '3.eq.true', epf0: '1.eq.currency.USD' };
+    for (const [epf1, total] of [
+      ['2.lt.revenue.50', 148.5],
+      ['2.gt.revenue.50', 0],
+    ] as const) {
+      const sliced = await admin.get(`${base}/event-data-pivot/numeric-stats`, {
+        params: { ...premium, epf1 },
+      });
+      expect(sliced.status, sliced.text).toBe(200);
+      expect(Number(sliced.body.total)).toBe(total);
+    }
+
     const segment = await admin.post(`${base}/segments`, {
       type: 'segment',
       name: 'Purchase revenue for one visitor',

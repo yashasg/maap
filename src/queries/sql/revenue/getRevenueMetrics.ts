@@ -1,7 +1,6 @@
 import clickhouse from '@/lib/clickhouse';
 import {
   EMAIL_DOMAINS,
-  EVENT_TYPE,
   LLM_DOMAINS,
   PAID_AD_PARAMS,
   SEARCH_DOMAINS,
@@ -14,6 +13,7 @@ import prisma from '@/lib/prisma';
 import type { QueryFilters } from '@/lib/types';
 import type { RevenuParameters } from './getRevenueChart';
 import { isImportedRevenue } from './importedRevenue';
+import { clickhouseRevenueScope, revenueScope } from './revenueScope';
 
 export interface RevenueMetricsResult {
   country: { name: string; value: number }[];
@@ -44,45 +44,13 @@ async function relationalQuery(
   filters: QueryFilters,
   type: RevenueMetricType,
 ): Promise<RevenueMetricsResult[RevenueMetricType]> {
-  const { startDate, endDate, currency } = parameters;
-  const { rawQuery, parseFilters } = prisma;
-  const { queryParams, filterQuery, cohortQuery, joinSessionQuery, dateQuery } = parseFilters({
-    ...filters,
-    websiteId,
-    startDate,
-    endDate,
-    currency,
-  });
-  const filteredSessionsQuery = `
-    filtered_sessions as (
-      select distinct website_event.website_id, website_event.session_id
-      from website_event
-      ${cohortQuery}
-      ${joinSessionQuery}
-      where website_event.website_id = {{websiteId::uuid}}
-        and website_event.event_type != ${EVENT_TYPE.performance}
-      ${dateQuery}
-      ${filterQuery}
-    )
-  `;
-  const filteredRevenueQuery = `
-    filtered_revenue as (
-      select revenue.website_id, revenue.session_id, revenue.created_at, revenue.revenue
-      from revenue
-      join filtered_sessions
-        on filtered_sessions.website_id = revenue.website_id
-       and filtered_sessions.session_id = revenue.session_id
-      where revenue.website_id = {{websiteId::uuid}}
-        and revenue.created_at between {{startDate}} and {{endDate}}
-        and upper(revenue.currency) = {{currency}}
-    )
-  `;
+  const { rawQuery } = prisma;
+  const { sql: filteredRevenueQuery, queryParams } = revenueScope(websiteId, parameters, filters);
 
   if (type === 'country') {
     return rawQuery(
       `
       with
-      ${filteredSessionsQuery},
       ${filteredRevenueQuery}
       select
         session.country as "name",
@@ -102,7 +70,6 @@ async function relationalQuery(
     return rawQuery(
       `
       with
-      ${filteredSessionsQuery},
       ${filteredRevenueQuery}
       select
         session.country,
@@ -123,20 +90,11 @@ async function relationalQuery(
     return rawQuery(
       `
       with
-      ${filteredSessionsQuery},
+      ${filteredRevenueQuery},
       events as (
-        select
-          revenue.website_id,
-          revenue.session_id,
-          sum(revenue.revenue) as "value"
-        from revenue
-        join filtered_sessions
-          on filtered_sessions.website_id = revenue.website_id
-         and filtered_sessions.session_id = revenue.session_id
-        where revenue.website_id = {{websiteId::uuid}}
-          and revenue.created_at between {{startDate}} and {{endDate}}
-          and upper(revenue.currency) = {{currency}}
-        group by revenue.website_id, revenue.session_id),
+        select website_id, session_id, sum(revenue) as "value"
+        from filtered_revenue
+        group by website_id, session_id),
 
       revenue_data as (
         select
@@ -175,20 +133,11 @@ async function relationalQuery(
   return rawQuery(
     `
     with
-    ${filteredSessionsQuery},
+    ${filteredRevenueQuery},
     events as (
-      select
-        revenue.website_id,
-        revenue.session_id,
-        sum(revenue.revenue) as "value"
-      from revenue
-      join filtered_sessions
-        on filtered_sessions.website_id = revenue.website_id
-       and filtered_sessions.session_id = revenue.session_id
-      where revenue.website_id = {{websiteId::uuid}}
-        and revenue.created_at between {{startDate}} and {{endDate}}
-        and upper(revenue.currency) = {{currency}}
-      group by revenue.website_id, revenue.session_id),
+      select website_id, session_id, sum(revenue) as "value"
+      from filtered_revenue
+      group by website_id, session_id),
 
     revenue_data as (
       select
@@ -261,38 +210,12 @@ async function clickhouseQuery(
   filters: QueryFilters,
   type: RevenueMetricType,
 ): Promise<RevenueMetricsResult[RevenueMetricType]> {
-  const { startDate, endDate, currency } = parameters;
-  const { rawQuery, parseFilters } = clickhouse;
-  const { filterQuery, cohortQuery, dateQuery, queryParams } = parseFilters({
-    ...filters,
+  const { rawQuery } = clickhouse;
+  const { sql: filteredRevenueQuery, queryParams } = clickhouseRevenueScope(
     websiteId,
-    startDate,
-    endDate,
-    currency,
-  });
-
-  // Imported revenue is always kept, whether or not its session matches the filters.
-  const filteredRevenueQuery = `
-    filtered_sessions as (
-      select session_id
-      from website_event
-      ${cohortQuery}
-      where website_id = {websiteId:UUID}
-        and event_type != ${EVENT_TYPE.performance}
-      ${dateQuery}
-      ${filterQuery}
-      group by session_id
-    ),
-    filtered_revenue as (
-      select session_id, revenue
-      from website_revenue
-      where website_id = {websiteId:UUID}
-        and created_at between {startDate:DateTime64} and {endDate:DateTime64}
-        and upper(currency) = {currency:String}
-        and (${isImportedRevenue('event_name')}
-          or session_id in (select session_id from filtered_sessions))
-    )
-  `;
+    parameters,
+    filters,
+  );
 
   if (type === 'country' || type === 'region') {
     // Left join: revenue whose session has no event row still counts, under an empty location.

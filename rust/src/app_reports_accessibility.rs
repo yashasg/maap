@@ -246,6 +246,8 @@ async fn accessibility_breakdowns(
         .push_bind(end)
         .push(" AND e.event_type IN (1, 2)");
     filters.push(&mut query);
+    crate::property_predicate::PropertyPredicates::event_only(&params)
+        .push_for_event(&mut query, "e");
     query.push("), metrics(metric_index, property_name) AS (VALUES ");
     for (index, metric) in METRICS.iter().enumerate() {
         if index > 0 {

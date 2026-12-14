@@ -296,6 +296,8 @@ test.describe('Analytics', () => {
     expect(response.status).toBe(200);
     expect(response.body).toEqual({ visitors: expect.any(Number) });
     expect(response.body.visitors).toBeGreaterThanOrEqual(0);
+    const missing = await admin.get(path, { params: { epf0: '1.eq.missing.platform' } });
+    expect(missing.body).toEqual({ visitors: 0 });
     expect(shared.status).toBe(200);
     expect(denied.status).toBe(401);
   });
@@ -403,6 +405,63 @@ test.describe('Analytics', () => {
     expect(missingTimezone.status).toBe(400);
     expect(shared.status).toBe(200);
     expect(denied.status).toBe(401);
+  });
+
+  test('dashboard properties intersect on one event before ranking and aggregation', async ({
+    admin,
+    seed,
+  }) => {
+    const base = `/api/websites/${seed.website.id}`;
+    const params = dateRange(seed, {
+      timezone: TIMEZONE,
+      epf0: '1.eq.plan.pro',
+      epf1: '2.eq.seats.2',
+    });
+    const series = await admin.get(`${base}/events/series`, { params: { ...params, limit: 1 } });
+    expect(series.body).toEqual([expect.objectContaining({ x: 'signup', y: 1 })]);
+    const values = await admin.get(`${base}/event-data/values`, {
+      params: { ...params, propertyName: 'plan' },
+    });
+    expect(values.body).toEqual([{ value: 'pro', total: 1 }]);
+    const day = 86_400_000;
+    const today = Math.floor(seed.range.endAt / day) * day;
+    const window = { ...params, startAt: today - day, endAt: today - 1 };
+    const previous = await admin.get(`${base}/events/stats`, { params: window });
+    expect(previous.body.data).toMatchObject({ events: 0, comparison: { events: 1 } });
+    const yearly = await admin.get(`${base}/events/stats`, {
+      params: { ...window, compare: 'yoy' },
+    });
+    expect(yearly.body.data.comparison.events).toBe(0);
+    for (const epf2 of ['1.eq.plan.free', '1.eq.currency.USD']) {
+      const stats = await admin.get(`${base}/events/stats`, { params: { ...params, epf2 } });
+      expect(stats.body.data.events).toBe(0);
+    }
+  });
+
+  test('app dashboard panels count only the matching purchase signals', async ({ admin, seed }) => {
+    test.skip(seed.db === 'clickhouse', 'App reports query PostgreSQL event storage only');
+    const base = `/api/websites/${seed.website.id}/app-reports`;
+    const params = dateRange(seed, {
+      timezone: TIMEZONE,
+      epf0: '1.eq.currency.USD',
+      epf1: '2.lt.revenue.50',
+    });
+    const report = async (name: string, extra = {}) => {
+      const result = await admin.get(`${base}/${name}`, { params: { ...params, ...extra } });
+      expect(result.status, `${name}: ${result.text}`).toBe(200);
+      return result.body;
+    };
+    expect((await report('overview')).summary.events).toBe(3);
+    expect(
+      (await report('overview', { summaryOnly: 'true', testMode: 'true' })).summary.events,
+    ).toBe(0);
+    expect((await report('versions', { dimension: 'appVersion' })).totalEvents).toBe(3);
+    expect((await report('event-types')).data).toEqual([{ name: 'purchase', events: 3, users: 1 }]);
+    for (const name of ['accessibility', 'devices']) {
+      expect((await report(name)).reports[0].totalSignals).toBe(3);
+    }
+    expect((await report('acquisition')).range.totalSignals).toBe(3);
+    expect((await report('retention')).scope.totalSignals).toBe(3);
   });
 
   test('GET /api/websites/{websiteId}/events/stats returns event totals', async ({

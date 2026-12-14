@@ -320,20 +320,20 @@ async fn active(
         Ok(pool) => pool,
         Err(response) => return response,
     };
-    match sqlx::query(
-        r#"
-        SELECT count(DISTINCT session_id)::bigint AS visitors
-        FROM website_event
-        WHERE website_id = $1
-          AND created_at >= NOW() - INTERVAL '5 minutes'
-          AND (($2 AND tag = 'test') OR (NOT $2 AND COALESCE(tag, '') != 'test'))
-        "#,
-    )
-    .bind(website_id)
-    .bind(is_test_mode(&params))
-    .fetch_one(&pool)
-    .await
-    {
+    let mut query = QueryBuilder::<Postgres>::new(
+        "SELECT count(DISTINCT session_id)::bigint AS visitors FROM website_event e WHERE e.website_id = ",
+    );
+    query
+        .push_bind(website_id)
+        .push(" AND e.created_at >= NOW() - INTERVAL '5 minutes'")
+        .push(if is_test_mode(&params) {
+            " AND e.tag = 'test'"
+        } else {
+            " AND COALESCE(e.tag, '') != 'test'"
+        });
+    crate::property_predicate::PropertyPredicates::event_only(&params)
+        .push_for_event(&mut query, "e");
+    match query.build().fetch_one(&pool).await {
         Ok(row) => json_response(json!({ "visitors": row.get::<i64, _>("visitors") })),
         Err(error) => error_response(StatusCode::INTERNAL_SERVER_ERROR, error.to_string()),
     }
@@ -1125,11 +1125,12 @@ async fn event_stats(
         Ok(bounds) => bounds,
         Err(response) => return response,
     };
-    let (compare_start, compare_end) = match analytics_compare_range(start, end, "prev", Utc::now())
-    {
-        Ok(range) => range,
-        Err(response) => return response,
-    };
+    let compare = params.get("compare").map(String::as_str).unwrap_or("prev");
+    let (compare_start, compare_end) =
+        match analytics_compare_range(start, end, compare, Utc::now()) {
+            Ok(range) => range,
+            Err(response) => return response,
+        };
     match (
         event_stat_values(&pool, website_id, start, end, &filters, &audience).await,
         event_stat_values(

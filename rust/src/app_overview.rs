@@ -3,7 +3,9 @@ use super::{
     error_response, json_response,
     lifecycle::{clamp_to_activity_floor, website_activity_floor},
     metrics::analytics_timezone,
-    parse_ms_param, AppState, SERVER_TIMING_HEADER,
+    parse_ms_param,
+    property_predicate::PropertyPredicates,
+    AppState, SERVER_TIMING_HEADER,
 };
 use axum::{
     extract::{Path, Query, State},
@@ -163,16 +165,20 @@ async fn summary(
     now: DateTime<Utc>,
     minimum: Option<DateTime<Utc>>,
     test_mode: bool,
+    properties: &PropertyPredicates,
 ) -> Result<Value, sqlx::Error> {
-    let row = sqlx::query(SUMMARY_SQL)
+    let report = sqlx::query(SUMMARY_SQL)
         .bind(website_id)
         .bind(start)
         .bind(end)
         .bind(clamp_to_activity_floor(last_hour_cutoff(now), minimum))
         .bind(now)
-        .bind(test_mode)
-        .fetch_one(pool)
-        .await?;
+        .bind(test_mode);
+    let row = properties
+        .fetch_report(pool, report)
+        .await?
+        .pop()
+        .ok_or(sqlx::Error::RowNotFound)?;
 
     Ok(json!({
         "users": row.get::<i64, _>("total_users"),
@@ -191,17 +197,21 @@ async fn summary_and_daily(
     minimum: Option<DateTime<Utc>>,
     timezone: &str,
     test_mode: bool,
+    properties: &PropertyPredicates,
 ) -> Result<(Value, Value), sqlx::Error> {
-    let row = sqlx::query(SUMMARY_AND_DAILY_SQL)
+    let report = sqlx::query(SUMMARY_AND_DAILY_SQL)
         .bind(website_id)
         .bind(start)
         .bind(end)
         .bind(timezone)
         .bind(clamp_to_activity_floor(last_hour_cutoff(now), minimum))
         .bind(now)
-        .bind(test_mode)
-        .fetch_one(pool)
-        .await?;
+        .bind(test_mode);
+    let row = properties
+        .fetch_report(pool, report)
+        .await?
+        .pop()
+        .ok_or(sqlx::Error::RowNotFound)?;
 
     let daily_users_json: String = row.get("daily_users");
     let daily_users = serde_json::from_str::<Value>(&daily_users_json)
@@ -225,6 +235,7 @@ async fn dimensions(
     end: DateTime<Utc>,
     test_mode: bool,
     summary_only: bool,
+    properties: &PropertyPredicates,
 ) -> Result<Map<String, Value>, sqlx::Error> {
     let sql = if summary_only {
         r#"
@@ -318,13 +329,12 @@ async fn dimensions(
         "#
     };
 
-    let rows = sqlx::query(sql)
+    let report = sqlx::query(sql)
         .bind(website_id)
         .bind(start)
         .bind(end)
-        .bind(test_mode)
-        .fetch_all(pool)
-        .await?;
+        .bind(test_mode);
+    let rows = properties.fetch_report(pool, report).await?;
 
     let mut result = empty_dimensions();
     for row in rows {
@@ -427,16 +437,16 @@ async fn retention(
     minimum: Option<DateTime<Utc>>,
     timezone: &str,
     test_mode: bool,
+    properties: &PropertyPredicates,
 ) -> Result<Vec<Value>, sqlx::Error> {
-    let rows = sqlx::query(RETENTION_SQL)
+    let report = sqlx::query(RETENTION_SQL)
         .bind(website_id)
         .bind(start)
         .bind(end)
         .bind(timezone)
         .bind(test_mode)
-        .bind(minimum)
-        .fetch_all(pool)
-        .await?;
+        .bind(minimum);
+    let rows = properties.fetch_report(pool, report).await?;
 
     Ok(rows
         .into_iter()
@@ -491,6 +501,7 @@ pub async fn get_app_overview(
     };
     let auth_dur = auth_started.elapsed();
     let test_mode = is_test_mode(&params);
+    let properties = PropertyPredicates::event_only(&params);
     let summary_only = is_summary_only(&params);
     let now = Utc::now();
 
@@ -498,12 +509,23 @@ pub async fn get_app_overview(
         match tokio::try_join!(
             async {
                 let started = Instant::now();
-                let res = summary(&pool, website_id, start, end, now, minimum, test_mode).await?;
+                let res = summary(
+                    &pool,
+                    website_id,
+                    start,
+                    end,
+                    now,
+                    minimum,
+                    test_mode,
+                    &properties,
+                )
+                .await?;
                 Ok::<_, sqlx::Error>((res, started.elapsed()))
             },
             async {
                 let started = Instant::now();
-                let res = dimensions(&pool, website_id, start, end, test_mode, true).await?;
+                let res =
+                    dimensions(&pool, website_id, start, end, test_mode, true, &properties).await?;
                 Ok::<_, sqlx::Error>((res, started.elapsed()))
             },
         ) {
@@ -527,20 +549,38 @@ pub async fn get_app_overview(
             async {
                 let started = Instant::now();
                 let res = summary_and_daily(
-                    &pool, website_id, start, end, now, minimum, &timezone, test_mode,
+                    &pool,
+                    website_id,
+                    start,
+                    end,
+                    now,
+                    minimum,
+                    &timezone,
+                    test_mode,
+                    &properties,
                 )
                 .await?;
                 Ok::<_, sqlx::Error>((res, started.elapsed()))
             },
             async {
                 let started = Instant::now();
-                let res = dimensions(&pool, website_id, start, end, test_mode, false).await?;
+                let res = dimensions(&pool, website_id, start, end, test_mode, false, &properties)
+                    .await?;
                 Ok::<_, sqlx::Error>((res, started.elapsed()))
             },
             async {
                 let started = Instant::now();
-                let res =
-                    retention(&pool, website_id, start, end, minimum, &timezone, test_mode).await?;
+                let res = retention(
+                    &pool,
+                    website_id,
+                    start,
+                    end,
+                    minimum,
+                    &timezone,
+                    test_mode,
+                    &properties,
+                )
+                .await?;
                 Ok::<_, sqlx::Error>((res, started.elapsed()))
             },
         ) {
@@ -617,7 +657,8 @@ mod tests {
 
     #[test]
     fn summary_only_parses_case_insensitively_and_preserves_dimension_keys() {
-        let with_param = |value: &str| HashMap::from([("summaryOnly".to_string(), value.to_string())]);
+        let with_param =
+            |value: &str| HashMap::from([("summaryOnly".to_string(), value.to_string())]);
         assert!(is_summary_only(&with_param("true")));
         assert!(is_summary_only(&with_param("TRUE")));
         assert!(is_summary_only(&with_param("True")));
@@ -656,7 +697,9 @@ mod tests {
         assert!(RETENTION_SQL.contains("FROM session s_prev"));
         assert!(RETENTION_SQL.contains("e_prev.created_at < bounds.start_day_ts"));
         assert!(RETENTION_SQL.contains("($6::timestamptz IS NULL OR e_prev.created_at >= $6)"));
-        assert!(RETENTION_SQL.contains("(e_prev.created_at AT TIME ZONE $4)::date < bounds.start_day"));
+        assert!(
+            RETENTION_SQL.contains("(e_prev.created_at AT TIME ZONE $4)::date < bounds.start_day")
+        );
         assert!(RETENTION_SQL.contains("($5 AND e_prev.tag = 'test')"));
         assert!(RETENTION_SQL.contains("FROM range_events r"));
         assert!(!RETENTION_SQL.contains("first_seen AS"));
