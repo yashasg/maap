@@ -28,6 +28,11 @@ export function useAnalyticsQuery<T>(
     ...(startDate != null && { startDate: toUtc(startDate) }),
     ...(endDate != null && { endDate: toUtc(endDate) }),
   });
+  // Lifecycle and event-type reports read testMode; versions rejects sending both.
+  if (path.startsWith('app-reports/') && (query.tag === 'test' || query.tag === 'eq.test')) {
+    query.testMode = 'true';
+    delete query.tag;
+  }
   return useQuery<T>({
     queryKey: [`websites:${path}`, { websiteId: params.websiteId, ...query, modified }],
     queryFn: () => get(`/websites/${params.websiteId}/${path}`, query),

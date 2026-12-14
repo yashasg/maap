@@ -83,7 +83,7 @@ export function NumericPropertyStats({
       <EmptyPlaceholder
         minHeight="220px"
         title={`No numeric samples recorded for ${propertyName}`}
-        description={`Events named ${eventName} matched the scope, but this property had no numeric values.`}
+        description={`No ${eventName} events with a numeric value for this property matched the selected scope.`}
       />
     );
   }

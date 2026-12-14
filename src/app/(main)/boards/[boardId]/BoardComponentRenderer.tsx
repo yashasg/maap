@@ -1,5 +1,6 @@
 import { Column, Text } from '@umami/react-zen';
 import { memo } from 'react';
+import { useFilterParameters } from '@/components/hooks/useFilterParameters';
 import type { BoardComponentConfig } from '@/lib/types';
 import { getComponentDefinition } from '../boardComponentRegistry';
 
@@ -15,6 +16,7 @@ function BoardComponentRendererComponent({
   isPreview?: boolean;
 }) {
   const definition = getComponentDefinition(config.type);
+  const filters = useFilterParameters({ includePagination: false });
 
   if (!definition) {
     return (
@@ -35,8 +37,10 @@ function BoardComponentRendererComponent({
     );
   }
 
+  // Reset query placeholders and chart state before showing a different audience.
   return (
     <Component
+      key={JSON.stringify(filters)}
       {...(websiteId ? { websiteId } : {})}
       {...(isPreview ? { isPreview } : {})}
       {...config.props}

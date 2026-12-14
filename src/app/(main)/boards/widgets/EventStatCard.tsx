@@ -1,7 +1,6 @@
 'use client';
 
 import { Button, Loading } from '@umami/react-zen';
-import { useMemo } from 'react';
 import { EmptyPlaceholder } from '@/components/common/EmptyPlaceholder';
 import { useApi } from '@/components/hooks/useApi';
 import { useDateParameters } from '@/components/hooks/useDateParameters';
@@ -178,24 +177,16 @@ function useEventCount(
   const { get, useQuery } = useApi();
   const { startAt, endAt, timezone } = useDateParameters();
   const boardFilters = useFilterParameters({ includePagination: false });
-  const eventPropertyFilters = useMemo(() => toUniversalEventPropertyParams(filters), [filters]);
-  const event = eventName?.trim() ? `eq.${eventName.trim()}` : undefined;
+  const params = {
+    startAt,
+    endAt,
+    timezone,
+    ...toUniversalEventPropertyParams(filters, boardFilters, eventName?.trim()),
+  };
 
   return useQuery<EventStatsResponse, Error, EventStatsResponse['data']>({
-    queryKey: [
-      'board:event-stat',
-      role,
-      { websiteId, event, startAt, endAt, timezone, ...boardFilters, ...eventPropertyFilters },
-    ],
-    queryFn: () =>
-      get(`/websites/${websiteId}/events/stats`, {
-        startAt,
-        endAt,
-        timezone,
-        event,
-        ...boardFilters,
-        ...eventPropertyFilters,
-      }),
+    queryKey: ['board:event-stat', role, { websiteId, ...params }],
+    queryFn: () => get(`/websites/${websiteId}/events/stats`, params),
     select: response => response.data,
     enabled: enabled && !!websiteId,
     staleTime: 30_000,

@@ -193,6 +193,14 @@ test('buckets breakdown rows and serializes readable event filters', () => {
     epf1: '1.neq.mode.preview',
     epf2: '3.eq.enabled.true',
   });
+  const scope = { epf0: '1.eq.mode.preview', epf2: '1.eq.app%2Eplatform.iOS', event: 'c.pay' };
+  expect(toUniversalEventPropertyParams(filters, scope, 'payment')).toEqual({
+    ...scope,
+    event1: 'eq.payment',
+    epf1: '2.eq.duration.42',
+    epf3: '1.neq.mode.preview',
+    epf4: '3.eq.enabled.true',
+  });
   expect(formatFilterSummary(filters)).toBe('duration = 42 · mode != preview · enabled = true');
 });
 

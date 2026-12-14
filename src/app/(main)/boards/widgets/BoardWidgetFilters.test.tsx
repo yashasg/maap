@@ -1,0 +1,124 @@
+import { beforeEach, expect, test, vi } from 'vitest';
+import { render, screen } from '@/test/render';
+import { BoardComponentRenderer } from '../[boardId]/BoardComponentRenderer';
+
+const get = vi.fn();
+const properties = { epf0: '1.eq.platform.iOS', epf2: '1.eq.user%2Eplan.pro' };
+const scope = { ...properties, tag: 'test' };
+let filters: Record<string, string>;
+
+vi.mock('@/components/hooks/useApi', async () => {
+  const { useQuery } = await import('@tanstack/react-query');
+  return { useApi: () => ({ get, useQuery }) };
+});
+vi.mock('@/components/hooks/useFilterParameters', () => ({
+  useFilterParameters: () => filters,
+}));
+vi.mock('@/components/hooks/useDateParameters', () => ({
+  useDateParameters: () => ({ startAt: 100, endAt: 200, timezone: 'UTC', unit: 'day' }),
+}));
+
+beforeEach(() => {
+  filters = scope;
+  get.mockReset().mockReturnValue(new Promise(() => {}));
+});
+
+test('combines sparse dashboard filters with each side of a ratio, series and breakdowns', () => {
+  const local = [{ property: 'platform', operator: 'eq', value: 'web' }];
+  const dimension = { eventName: 'finish', propertyName: 'duration' };
+  const props = { ...dimension, filters: local };
+  const { queryClient } = render(
+    <>
+      <BoardComponentRenderer
+        websiteId="w"
+        config={{
+          type: 'EventStatCard',
+          props: {
+            ...props,
+            mode: 'ratio',
+            denominatorEventName: 'start',
+            denominatorFilters: [{ property: 'trial', operator: 'eq', value: 'true', dataType: 3 }],
+          },
+        }}
+      />
+      <BoardComponentRenderer
+        websiteId="w"
+        config={{
+          type: 'EventsChart',
+          props: { eventNames: ['finish', 'start'], groupByProperty: 'duration', filters: local },
+        }}
+      />
+      <BoardComponentRenderer websiteId="w" config={{ type: 'EventPropertyBreakdown', props }} />
+      <BoardComponentRenderer websiteId="w" config={{ type: 'NumericPropertyStats', props }} />
+      <BoardComponentRenderer websiteId="w" config={{ type: 'RealtimeActiveUsers' }} />
+      <BoardComponentRenderer websiteId="w" config={{ type: 'AppReportPanel' }} />
+    </>,
+  );
+  const dates = { startAt: 100, endAt: 200, timezone: 'UTC' };
+  const combined = { ...dates, ...scope, epf1: '1.eq.platform.web' };
+  const requests = [
+    ['/websites/w/events/stats', { ...combined, event: 'eq.finish' }],
+    [
+      '/websites/w/events/stats',
+      { ...dates, ...scope, epf1: '3.eq.trial.true', event: 'eq.start' },
+    ],
+    [
+      '/websites/w/events/series',
+      { ...combined, event: 'eq.finish,start', unit: 'day', groupByProperty: 'duration' },
+    ],
+    ['/websites/w/event-data/values', { ...combined, ...dimension }],
+    [
+      '/websites/w/event-data-pivot/numeric-stats',
+      { ...dates, ...scope, ...dimension, pf_platform: '1.eq.web' },
+    ],
+    ['/websites/w/active', scope],
+    [
+      '/websites/w/app-reports/versions',
+      { ...dates, ...properties, unit: 'day', dimension: 'appVersion', testMode: 'true' },
+    ],
+  ];
+  expect(get).toHaveBeenCalledTimes(requests.length);
+  const keys = queryClient
+    .getQueryCache()
+    .getAll()
+    .map(query => query.queryKey.at(-1));
+  for (const [path, params] of requests) {
+    expect(get).toHaveBeenCalledWith(path, params);
+    expect(keys).toContainEqual(expect.objectContaining(params));
+  }
+});
+
+test('hides the previous audience while a filtered metrics table loads', async () => {
+  filters = {};
+  get.mockResolvedValueOnce([{ x: 'Unfiltered row', y: 42 }]);
+  const table = () => (
+    <BoardComponentRenderer
+      websiteId="w"
+      config={{ type: 'MetricsTable', props: { type: 'event', filterLink: false } }}
+    />
+  );
+  const { rerender } = render(table());
+  expect(await screen.findByText('Unfiltered row')).toBeVisible();
+  filters = scope;
+  rerender(table());
+  expect(get).toHaveBeenLastCalledWith('/websites/w/metrics', expect.objectContaining(scope));
+  expect(screen.queryByText('Unfiltered row')).not.toBeInTheDocument();
+});
+
+test('retries a failed filtered breakdown without falling back to unfiltered data', async () => {
+  get.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce([]);
+  const { user } = render(
+    <BoardComponentRenderer
+      websiteId="w"
+      config={{
+        type: 'EventPropertyBreakdown',
+        props: { eventName: 'finish', propertyName: 'duration' },
+      }}
+    />,
+  );
+  await user.click(await screen.findByRole('button', { name: 'Try again' }));
+  expect(await screen.findByText('No matching events for finish')).toBeVisible();
+  expect(get).toHaveBeenCalledTimes(2);
+  expect(get.mock.calls[0][1]).toMatchObject(scope);
+  expect(get.mock.calls[1]).toEqual(get.mock.calls[0]);
+});

@@ -42,31 +42,17 @@ export function EventPropertyBreakdown({
   const { get, useQuery } = useApi();
   const { startAt, endAt, timezone } = useDateParameters();
   const boardFilters = useFilterParameters({ includePagination: false });
-  const eventPropertyFilters = useMemo(() => toUniversalEventPropertyParams(filters), [filters]);
+  const params = {
+    startAt,
+    endAt,
+    timezone,
+    eventName,
+    propertyName,
+    ...toUniversalEventPropertyParams(filters, boardFilters),
+  };
   const query = useQuery<Array<{ value: string | null; total: number }>>({
-    queryKey: [
-      'board:event-property-breakdown',
-      {
-        websiteId,
-        eventName,
-        propertyName,
-        startAt,
-        endAt,
-        timezone,
-        ...boardFilters,
-        ...eventPropertyFilters,
-      },
-    ],
-    queryFn: () =>
-      get(`/websites/${websiteId}/event-data/values`, {
-        startAt,
-        endAt,
-        timezone,
-        eventName,
-        propertyName,
-        ...boardFilters,
-        ...eventPropertyFilters,
-      }),
+    queryKey: ['board:event-property-breakdown', { websiteId, ...params }],
+    queryFn: () => get(`/websites/${websiteId}/event-data/values`, params),
     enabled: !!(websiteId && eventName && propertyName),
     staleTime: 30_000,
   });
