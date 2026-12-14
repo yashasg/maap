@@ -14,6 +14,35 @@ async function openSettings(page: Page, name: string) {
 }
 
 test.describe('Website tests', () => {
+  test('apps use the workspace width and long domains leave room for app names', async ({
+    page,
+  }) => {
+    const site = {
+      id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      name: 'Docs',
+      domain: 'docs.northwind.example.com',
+    };
+    await page.route('**/api/**', route => {
+      const path = new URL(route.request().url()).pathname;
+      if (path === '/api/auth/verify') {
+        return route.fulfill({ json: { id: 'reader', username: 'reader', role: 'user' } });
+      }
+      const data = path.endsWith('/websites') ? [site] : [];
+      return route.fulfill({ json: { data, count: data.length } });
+    });
+    await page.goto('/websites');
+    const apps = page.getByRole('region', { name: 'Apps' });
+    const name = apps.getByRole('link', { name: site.name, exact: true });
+    for (const width of [1440, 960, 320]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect(name).toBeVisible();
+      expect(await apps.evaluate(el => el.clientWidth)).toBe(
+        await page.locator('main header').evaluate(el => el.clientWidth),
+      );
+      expect(await name.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    }
+  });
+
   test('adds a website', async ({ page, request }) => {
     const auth = await loginPage(page, request);
 
