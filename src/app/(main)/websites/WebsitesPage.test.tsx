@@ -57,10 +57,6 @@ vi.mock('./WebsiteAddButton', () => ({
   WebsiteAddButton: () => <button type="button">Create new app or website</button>,
 }));
 
-vi.mock('./WorkspacePoll', () => ({
-  WorkspacePoll: () => <aside>Workspace survey</aside>,
-}));
-
 vi.mock('./useWorkspaceHome', () => ({
   useWorkspaceCardMetrics: () => ({
     data: {
@@ -105,7 +101,7 @@ test('renders grouped app cards with live metrics and preserved report controls'
   expect(screen.getByRole('heading', { name: 'Acme' })).toBeVisible();
   expect(screen.getByText('2 apps')).toBeVisible();
   expect(screen.getByText('TEST DATA')).toBeVisible();
-  expect(screen.getByText('Workspace survey')).toBeVisible();
+  expect(screen.queryByText('What brought you to Maap?')).not.toBeInTheDocument();
 
   const alpha = getWebsiteCard('Alpha');
   expect(within(alpha).getByText('12')).toBeVisible();

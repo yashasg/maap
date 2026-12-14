@@ -1,5 +1,6 @@
 import { renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { useApp } from '@/store/app';
 
 const nav: { pathname: string; query: Record<string, any> } = {
   pathname: '/websites/1',
@@ -7,6 +8,11 @@ const nav: { pathname: string; query: Record<string, any> } = {
 };
 
 let shareValue: any = null;
+let board: { board: { type: string }; editing: boolean } | null = null;
+
+vi.mock('./context/useBoard', () => ({
+  useBoard: () => board,
+}));
 
 vi.mock('./useNavigation', () => ({
   useNavigation: () => nav,
@@ -18,7 +24,7 @@ vi.mock('./context/useShare', () => ({
 
 import { useFilterParameters } from './useFilterParameters';
 
-function setup(props?: { includePagination?: boolean }) {
+function setup(props?: Parameters<typeof useFilterParameters>[0]) {
   return renderHook(() => useFilterParameters(props)).result.current;
 }
 
@@ -27,6 +33,7 @@ describe('useFilterParameters', () => {
     nav.pathname = '/websites/1';
     nav.query = {};
     shareValue = null;
+    board = null;
   });
 
   test('includes filter-column params and session property filters', () => {
@@ -38,7 +45,7 @@ describe('useFilterParameters', () => {
     expect(params).not.toHaveProperty('notAField');
   });
 
-  test('includes event property filters only on the events path', () => {
+  test('includes event property filters on the events path', () => {
     nav.pathname = '/websites/1/events';
     nav.query = { epf1: 'e' };
     const params = setup();
@@ -46,12 +53,74 @@ describe('useFilterParameters', () => {
     expect(params.epf1).toBe('e');
   });
 
-  test('excludes event property filters off the events path', () => {
+  test('excludes event property filters on the website overview', () => {
     nav.pathname = '/websites/1';
     nav.query = { epf1: 'e' };
     const params = setup();
 
     expect(params).not.toHaveProperty('epf1');
+  });
+
+  test('dashboard date conditions use the report timezone and only stats opt into comparison', () => {
+    nav.pathname = '/websites/1/app-reports/dashboards';
+    nav.query = { epf1: '4.af.renewedAt.2026-10-01', compare: 'yoy' };
+    const timezone = useApp.getState().timezone;
+    try {
+      useApp.setState({ timezone: 'Pacific/Honolulu' });
+      expect(setup({ includeComparison: true })).toMatchObject({
+        ...nav.query,
+        timezone: 'Pacific/Honolulu',
+      });
+      expect(setup()).not.toHaveProperty('compare');
+      expect(setup({ excludeEventProperty: 'renewedAt' })).not.toHaveProperty('timezone');
+    } finally {
+      useApp.setState({ timezone });
+    }
+  });
+
+  test('platform suggestions omit only that property while dashboard queries keep all filters', () => {
+    nav.pathname = '/teams/abc/websites/1/app-reports/dashboards/';
+    nav.query = {
+      epf0: '1.eq.platform.iOS',
+      epf2: '2.gt.cart%2Esize.4',
+      epf3: '1.neq.platform.web',
+      spf0: '1.eq.platform.other',
+      country: 'US',
+      testMode: 'true',
+    };
+    expect(setup()).toMatchObject({
+      epf0: nav.query.epf0,
+      epf2: nav.query.epf2,
+      epf3: nav.query.epf3,
+    });
+    const suggestions = setup({ excludeEventProperty: 'platform' });
+    expect(suggestions).toMatchObject({
+      epf0: nav.query.epf2,
+      spf0: nav.query.spf0,
+      country: 'US',
+      tag: 'test',
+    });
+    nav.query = { ...nav.query, epf0: nav.query.epf2, epf1: '1.eq.platform.web' };
+    delete nav.query.epf2;
+    delete nav.query.epf3;
+    expect(setup({ excludeEventProperty: 'platform' })).toEqual(suggestions);
+  });
+
+  test('only website board viewers can forward event filters, subject to share permissions', () => {
+    nav.pathname = '/boards/1';
+    nav.query = { epf0: '1.eq.platform.iOS' };
+    board = { board: { type: 'link' }, editing: false };
+    expect(setup()).not.toHaveProperty('epf0');
+    board.board.type = 'website';
+    expect(setup()).toMatchObject(nav.query);
+    board.editing = true;
+    expect(setup()).not.toHaveProperty('epf0');
+    board.editing = false;
+    nav.pathname = '/share/example';
+    shareValue = { parameters: { allowFilter: true } };
+    expect(setup()).toMatchObject(nav.query);
+    shareValue.parameters.allowFilter = false;
+    expect(setup()).not.toHaveProperty('epf0');
   });
 
   test('strips trailing index when matching filter columns', () => {

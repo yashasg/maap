@@ -49,6 +49,19 @@ impl ScalarFilterPredicate {
         push_filters_matching(builder, &self.0, include_event_type);
     }
 
+    pub(crate) fn push_step_tag(&self, builder: &mut QueryBuilder<'_, Postgres>) {
+        for filter in self.0.values.iter().filter(|f| f.name == "tag") {
+            builder.push(" AND ");
+            push_filter(
+                builder,
+                &Filter {
+                    column: "we.tag",
+                    ..filter.clone()
+                },
+            );
+        }
+    }
+
     pub(crate) fn push_bounce(
         &self,
         builder: &mut QueryBuilder<'_, Postgres>,
@@ -553,8 +566,13 @@ fn push_filtered_sessions(
     range: DateRange,
     filters: &Filters,
     audience: &Audience,
+    by_event: bool,
 ) {
-    builder.push("filtered_sessions AS (SELECT DISTINCT e.session_id FROM website_event e ");
+    builder.push("filtered_sessions AS (SELECT DISTINCT e.session_id");
+    if by_event {
+        builder.push(", e.event_id");
+    }
+    builder.push(" FROM website_event e ");
     if filters.needs_session {
         builder
             .push("JOIN session s ON s.session_id = e.session_id AND s.website_id = e.website_id ");
@@ -681,19 +699,16 @@ async fn revenue_chart(
     };
     let timezone = normalize_timezone(params.get("timezone").map(String::as_str).unwrap_or("UTC"));
     let mut builder = QueryBuilder::<Postgres>::new("WITH ");
-    push_filtered_sessions(&mut builder, website_id, range, &filters, &audience);
+    push_revenue_ctes(
+        &mut builder,
+        website_id,
+        range,
+        currency,
+        &filters,
+        &audience,
+    );
     builder
-        .push(
-            ", filtered_revenue AS (SELECT r.event_name, r.created_at, r.revenue FROM revenue r JOIN filtered_sessions f ON f.session_id = r.session_id WHERE r.website_id = ",
-        )
-        .push_bind(website_id)
-        .push(" AND r.created_at BETWEEN ")
-        .push_bind(range.start)
-        .push(" AND ")
-        .push_bind(range.end)
-        .push(" AND upper(r.currency) = upper(")
-        .push_bind(currency.to_string())
-        .push(")) SELECT event_name AS x, to_char(date_trunc('")
+        .push(" SELECT event_name AS x, to_char(date_trunc('")
         .push(unit)
         .push("', created_at AT TIME ZONE ")
         .push_bind(timezone)
@@ -719,9 +734,14 @@ fn push_revenue_ctes(
     filters: &Filters,
     audience: &Audience,
 ) {
-    push_filtered_sessions(builder, website_id, range, filters, audience);
+    let by_event = audience.properties.has_event_filters();
+    push_filtered_sessions(builder, website_id, range, filters, audience, by_event);
+    builder.push(", filtered_revenue AS (SELECT r.website_id, r.session_id, r.event_name, r.created_at, r.revenue FROM revenue r JOIN filtered_sessions f ON f.session_id = r.session_id");
+    if by_event {
+        builder.push(" AND f.event_id = r.event_id");
+    }
     builder
-        .push(", filtered_revenue AS (SELECT r.website_id, r.session_id, r.revenue FROM revenue r JOIN filtered_sessions f ON f.session_id = r.session_id WHERE r.website_id = ")
+        .push(" WHERE r.website_id = ")
         .push_bind(website_id)
         .push(" AND r.created_at BETWEEN ")
         .push_bind(range.start)
@@ -912,7 +932,7 @@ async fn revenue_sessions(
     };
     let limit = page_size.min(max_results.saturating_sub(offset).max(0));
     let mut builder = QueryBuilder::<Postgres>::new("WITH ");
-    push_filtered_sessions(&mut builder, website_id, range, &filters, &audience);
+    push_filtered_sessions(&mut builder, website_id, range, &filters, &audience, false);
     builder
         .push(", revenue_sessions AS (SELECT DISTINCT session_id FROM revenue WHERE website_id = ")
         .push_bind(website_id)
@@ -1024,17 +1044,8 @@ async fn revenue_total(
     audience: &Audience,
 ) -> Result<Value, sqlx::Error> {
     let mut builder = QueryBuilder::<Postgres>::new("WITH ");
-    push_filtered_sessions(&mut builder, website_id, range, filters, audience);
-    builder
-        .push(", filtered_revenue AS (SELECT r.session_id, r.revenue FROM revenue r JOIN filtered_sessions f ON f.session_id = r.session_id WHERE r.website_id = ")
-        .push_bind(website_id)
-        .push(" AND r.created_at BETWEEN ")
-        .push_bind(range.start)
-        .push(" AND ")
-        .push_bind(range.end)
-        .push(" AND upper(r.currency) = upper(")
-        .push_bind(currency)
-        .push(")) SELECT COALESCE(sum(revenue), 0)::float8 AS sum, count(*) FILTER (WHERE revenue > 0)::bigint AS count, count(DISTINCT session_id)::bigint AS unique_count, (SELECT count(*)::bigint FROM filtered_sessions) AS total_sessions FROM filtered_revenue");
+    push_revenue_ctes(&mut builder, website_id, range, currency, filters, audience);
+    builder.push(" SELECT COALESCE(sum(revenue), 0)::float8 AS sum, count(*) FILTER (WHERE revenue > 0)::bigint AS count, count(DISTINCT session_id)::bigint AS unique_count, (SELECT count(DISTINCT session_id)::bigint FROM filtered_sessions) AS total_sessions FROM filtered_revenue");
     let row = builder.build().fetch_one(pool).await?;
     let sum = row.get::<f64, _>("sum");
     let count = row.get::<i64, _>("count");

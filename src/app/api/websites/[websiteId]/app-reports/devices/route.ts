@@ -2,6 +2,7 @@ import prisma from '@/lib/prisma';
 import { getQueryFilters, parseRequest } from '@/lib/request';
 import { badRequest, json, serverError, unauthorized } from '@/lib/response';
 import { canViewWebsiteSection } from '@/permissions';
+import { getReportEventFilter } from '@/queries/sql/getReportEventFilter';
 import { analyticsQuerySchema } from '../../analytics-schema';
 
 const DIMENSIONS = [
@@ -70,6 +71,7 @@ export async function GET(
 
   try {
     const filters = await getQueryFilters(query, websiteId);
+    const properties = getReportEventFilter(filters);
     const { startDate, endDate } = filters;
     if (startDate > endDate) {
       return badRequest({ message: 'The start date must not be after the end date' });
@@ -85,6 +87,7 @@ export async function GET(
           and e.created_at between {{startDate}} and {{endDate}}
           and e.event_type in (1, 2)
           and ${modePredicate}
+          ${properties.sql}
       ),
       metrics(metric_index, primary_key, fallback_key) as (
         values
@@ -117,7 +120,7 @@ export async function GET(
       group by metrics.metric_index, value.raw_value
       order by metrics.metric_index
       `,
-      { websiteId, startDate, endDate },
+      { websiteId, startDate, endDate, ...properties.params },
       'getAppDeviceBreakdowns',
     )) as BreakdownRow[];
 

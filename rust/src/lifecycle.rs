@@ -58,7 +58,11 @@ pub(crate) async fn resolve_scope(
     let timezone = analytics_timezone(pool, params, true).await?;
     let test_mode = params
         .get("testMode")
-        .is_some_and(|value| value.eq_ignore_ascii_case("true"));
+        .is_some_and(|value| value.eq_ignore_ascii_case("true"))
+        || matches!(
+            params.get("tag").map(String::as_str),
+            Some("test" | "eq.test")
+        );
     let minimum = website_activity_floor(pool, website_id).await?;
     let start = clamp_to_activity_floor(start, minimum);
 

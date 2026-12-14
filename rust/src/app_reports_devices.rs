@@ -239,6 +239,8 @@ async fn devices_report(
         .push_bind(end)
         .push(" AND e.event_type IN (1, 2)");
     filters.push(&mut query);
+    crate::property_predicate::PropertyPredicates::event_only(&params)
+        .push_for_event(&mut query, "e");
     query.push("), metrics(metric_index, primary_key, fallback_key) AS (VALUES ");
     push_metric_values(&mut query);
     query.push(

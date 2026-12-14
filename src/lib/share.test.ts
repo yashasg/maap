@@ -35,6 +35,8 @@ describe('excludeShareFilterParam', () => {
 
   test('strips trailing digits before matching filter columns', () => {
     expect(excludeShareFilterParam('path2')).toBe(true);
+    expect(excludeShareFilterParam('epf0')).toBe(true);
+    expect(excludeShareFilterParam('spf12')).toBe(true);
   });
 
   test('returns true for reserved query params', () => {

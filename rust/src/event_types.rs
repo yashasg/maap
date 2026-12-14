@@ -55,7 +55,11 @@ fn query_scope(
     let start = date_param(params, "startAt");
     let end = date_param(params, "endAt");
     let test_mode = match params.get("testMode").map(String::as_str) {
-        None | Some("false") => false,
+        None => matches!(
+            params.get("tag").map(String::as_str),
+            Some("test" | "eq.test")
+        ),
+        Some("false") => false,
         Some("true") => true,
         Some(_) => {
             return Err(error_response(
@@ -106,12 +110,13 @@ async fn event_types(
     };
     let start = clamp_to_activity_floor(requested_start, minimum);
 
-    match sqlx::query(EVENT_TYPES_SQL)
+    let report = sqlx::query(EVENT_TYPES_SQL)
         .bind(website_id)
         .bind(start)
         .bind(end)
-        .bind(test_mode)
-        .fetch_all(&pool)
+        .bind(test_mode);
+    match crate::property_predicate::PropertyPredicates::event_only(&params)
+        .fetch_report(&pool, report)
         .await
     {
         Ok(rows) => json_response(json!({

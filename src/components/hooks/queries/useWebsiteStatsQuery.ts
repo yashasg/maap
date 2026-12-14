@@ -24,7 +24,7 @@ export function useWebsiteStatsQuery(
 ) {
   const { get, useQuery } = useApi();
   const { startAt, endAt } = useDateParameters();
-  const filters = useFilterParameters();
+  const filters = useFilterParameters({ includeComparison: true });
 
   return useQuery<WebsiteStatsData>({
     queryKey: ['websites:stats', { websiteId, compare, startAt, endAt, ...filters }],

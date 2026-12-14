@@ -17,17 +17,20 @@ export function useAnalyticsQuery<T>(
   const filters = useFilterParameters({ includePagination: false });
   const { modified } = useModified(`websites:${path.split('/')[0]}`);
   const { startDate, endDate, ...rest } = params;
-  const query = serializeAnalyticsQuery({
-    startAt,
-    endAt,
-    timezone,
-    unit,
-    ...filters,
-    ...Object.fromEntries(Object.entries(rest).filter(([, value]) => value !== undefined)),
-    // Dates arrive as profile-timezone wall-clock times, as useDateRange({ timezone }) returns them.
-    ...(startDate != null && { startDate: toUtc(startDate) }),
-    ...(endDate != null && { endDate: toUtc(endDate) }),
-  });
+  const query = serializeAnalyticsQuery(
+    {
+      startAt,
+      endAt,
+      timezone,
+      unit,
+      ...filters,
+      ...Object.fromEntries(Object.entries(rest).filter(([, value]) => value !== undefined)),
+      // Dates arrive as profile-timezone wall-clock times, as useDateRange({ timezone }) returns them.
+      ...(startDate != null && { startDate: toUtc(startDate) }),
+      ...(endDate != null && { endDate: toUtc(endDate) }),
+    },
+    path,
+  );
   return useQuery<T>({
     queryKey: [`websites:${path}`, { websiteId: params.websiteId, ...query, modified }],
     queryFn: () => get(`/websites/${params.websiteId}/${path}`, query),

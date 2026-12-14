@@ -15,27 +15,25 @@ export function usePropertyNumericStatsQuery(
 ) {
   const { get, useQuery } = useApi();
   const { startAt, endAt, timezone } = useDateParameters();
-  const params = useFilterParameters({ includePagination: false });
+  const filters = useFilterParameters({ includePagination: false });
+  const params = {
+    ...(source === 'event' ? { eventName } : {}),
+    propertyName,
+    startAt,
+    endAt,
+    timezone,
+    ...serializePropertyFilters(propertyFilters),
+    ...filters,
+  };
 
   return useQuery<EventDataNumericStats>({
-    queryKey: [
-      `websites:${source}-data:numeric-stats`,
-      { websiteId, propertyName, eventName, propertyFilters, startAt, endAt, timezone, ...params },
-    ],
+    queryKey: [`websites:${source}-data:numeric-stats`, { websiteId, ...params }],
     queryFn: () =>
       get(
         source === 'event'
           ? `/websites/${websiteId}/event-data-pivot/numeric-stats`
           : `/websites/${websiteId}/session-data/numeric-stats`,
-        {
-          ...(source === 'event' ? { eventName } : {}),
-          propertyName,
-          startAt,
-          endAt,
-          timezone,
-          ...serializePropertyFilters(propertyFilters),
-          ...params,
-        },
+        params,
       ),
     enabled: !!(websiteId && propertyName && (source === 'session' || eventName)),
     ...options,

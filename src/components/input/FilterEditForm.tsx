@@ -2,8 +2,8 @@ import { Button, Column, Row, Tab, TabList, TabPanel, Tabs } from '@umami/react-
 import { useState } from 'react';
 import { useFilters, useMessages, useMobile, useNavigation } from '@/components/hooks';
 import { FieldFilters } from '@/components/input/FieldFilters';
-import { PropertyFilters } from '@/components/property-data/PropertyFilters';
 import { SegmentFilters } from '@/components/input/SegmentFilters';
+import { PropertyFilters } from '@/components/property-data/PropertyFilters';
 import type { EventPropertyFilter, SessionPropertyFilter } from '@/lib/types';
 
 export interface FilterEditFormProps {
@@ -24,10 +24,12 @@ export function FilterEditForm({ websiteId, onChange, onClose }: FilterEditFormP
     query: { segment, cohort, match },
     pathname,
   } = useNavigation();
-  const { filters, eventPropertyFilters, sessionPropertyFilters } = useFilters();
+  const { filters, eventPropertyFilters, sessionPropertyFilters, allowEventProperties } =
+    useFilters();
   const { t, labels } = useMessages();
   const [currentFilters, setCurrentFilters] = useState(filters);
-  const [currentEventPropertyFilters, setCurrentEventPropertyFilters] = useState(eventPropertyFilters);
+  const [currentEventPropertyFilters, setCurrentEventPropertyFilters] =
+    useState(eventPropertyFilters);
   const [currentSessionPropertyFilters, setCurrentSessionPropertyFilters] =
     useState(sessionPropertyFilters);
   const [currentSegment, setCurrentSegment] = useState(segment);
@@ -35,7 +37,6 @@ export function FilterEditForm({ websiteId, onChange, onClose }: FilterEditFormP
   const [currentMatch, setCurrentMatch] = useState<string>(match || 'all');
   const { isMobile } = useMobile();
   const isPixelLink = !websiteId || pathname.includes('/pixels') || pathname.includes('/links');
-  const isEventsPath = pathname.endsWith('/events');
   const excludeEvent =
     !pathname.endsWith('/events') &&
     !pathname.endsWith('/replays') &&
@@ -97,7 +98,9 @@ export function FilterEditForm({ websiteId, onChange, onClose }: FilterEditFormP
         WebkitOverflowScrolling: 'touch',
       } as const)
     : undefined;
-  const mobileTabStyle = isMobile ? ({ flex: '0 0 auto', whiteSpace: 'nowrap' } as const) : undefined;
+  const mobileTabStyle = isMobile
+    ? ({ flex: '0 0 auto', whiteSpace: 'nowrap' } as const)
+    : undefined;
 
   return (
     <Column width={isMobile ? 'auto' : '800px'} gap="6" style={{ flex: 1, minHeight: 0 }}>
@@ -121,7 +124,7 @@ export function FilterEditForm({ websiteId, onChange, onClose }: FilterEditFormP
               <Tab id="cohorts" style={mobileTabStyle}>
                 {t(labels.cohorts)}
               </Tab>
-              {websiteId && isEventsPath && (
+              {websiteId && allowEventProperties && (
                 <Tab id="event-properties" style={mobileTabStyle}>
                   {t(labels.eventProperties)}
                 </Tab>
@@ -163,7 +166,7 @@ export function FilterEditForm({ websiteId, onChange, onClose }: FilterEditFormP
             />
           </TabPanel>
         )}
-        {!isPixelLink && websiteId && isEventsPath && (
+        {!isPixelLink && websiteId && allowEventProperties && (
           <TabPanel id="event-properties" style={panelStyle}>
             <PropertyFilters
               source="event"

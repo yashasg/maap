@@ -2,6 +2,7 @@ import prisma from '@/lib/prisma';
 import { getQueryFilters, parseRequest } from '@/lib/request';
 import { json, serverError, unauthorized } from '@/lib/response';
 import { canViewWebsiteSection } from '@/permissions';
+import { getReportEventFilter } from '@/queries/sql/getReportEventFilter';
 import { analyticsQuerySchema } from '../../analytics-schema';
 
 type EventTypeRow = {
@@ -26,6 +27,7 @@ export async function GET(
 
   try {
     const filters = await getQueryFilters(query, websiteId);
+    const properties = getReportEventFilter(filters);
     const { startDate, endDate } = filters;
     const isTest = filters.tag === 'test' || filters.tag === 'eq.test';
     const rows = (await prisma.rawQuery(
@@ -43,10 +45,11 @@ export async function GET(
         and e.event_type = 2
         and e.event_name is not null
         and ${modePredicate(isTest)}
+        ${properties.sql}
       group by e.event_name
       order by events desc, lower(e.event_name), e.event_name
       `,
-      { websiteId, startDate, endDate },
+      { websiteId, startDate, endDate, ...properties.params },
       'getAppEventTypes',
     )) as EventTypeRow[];
 

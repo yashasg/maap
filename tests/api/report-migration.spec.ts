@@ -129,6 +129,38 @@ for (const [type, parameters] of [
   });
 }
 
+test('saved funnel steps must each match the dashboard property and their local filters', async ({
+  admin,
+  seed,
+}) => {
+  const base = `/api/websites/${seed.website.id}/funnels`;
+  const parameters = {
+    window: 48 * 60,
+    steps: [
+      {
+        type: 'event',
+        value: 'signup',
+        filters: [{ property: 'plan', operator: 'eq', value: 'pro' }],
+      },
+      { type: 'event', value: 'purchase' },
+    ],
+  };
+  const created = await admin.post(base, { name: uniqueName('dashboard'), parameters });
+  expect(created.status, created.text).toBe(200);
+  const path = `${base}/${created.body.id}`;
+  try {
+    const all = await admin.get(`${path}/stats`, { params: dateRange(seed) });
+    expect(all.body[1].visitors).toBe(1);
+    const sliced = await admin.get(`${path}/stats`, {
+      params: dateRange(seed, { epf0: '2.eq.seats.2' }),
+    });
+    expect(sliced.body[0].visitors).toBe(1);
+    expect(sliced.body[1].visitors).toBe(0);
+  } finally {
+    expect((await admin.del(path)).status).toBe(200);
+  }
+});
+
 test('performance and UTM datasets reproduce legacy aggregates', async ({
   admin,
   viewer,

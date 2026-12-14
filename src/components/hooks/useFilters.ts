@@ -1,19 +1,21 @@
 import { FILTER_COLUMNS, OPERATORS } from '@/lib/constants';
-import { parseSessionPropertyFilters, parseUniversalEventPropertyFilters } from '@/lib/params';
+import {
+  parseSessionPropertyFilters,
+  parseUniversalEventPropertyFilters,
+  serializeUniversalEventPropertyFilters,
+} from '@/lib/params';
+import type { EventPropertyFilter } from '@/lib/types';
 import { safeDecodeURIComponent } from '@/lib/url';
-import { useShare } from './context/useShare';
 import { useFields } from './useFields';
+import { useFilterScope } from './useFilterScope';
 import { useMessages } from './useMessages';
-import { useNavigation } from './useNavigation';
 import { useOperatorLabels } from './useOperatorLabels';
 
 export function useFilters() {
   const { t, labels } = useMessages();
-  const { pathname, query } = useNavigation();
+  const { query, allowFilter, allowEventProperties, isDashboard } = useFilterScope();
   const { fields } = useFields();
   const operatorLabels = useOperatorLabels();
-  const share = useShare();
-  const allowFilter = share?.parameters?.allowFilter !== false;
 
   const operators = [
     { name: 'eq', type: 'string', label: t(labels.is) },
@@ -86,9 +88,18 @@ export function useFilters() {
         return arr;
       }, [])
     : [];
-  const eventPropertyFilters =
-    allowFilter && pathname.endsWith('/events') ? parseUniversalEventPropertyFilters(query) : [];
+  const eventPropertyFilters = allowEventProperties
+    ? parseUniversalEventPropertyFilters(query)
+    : [];
   const sessionPropertyFilters = allowFilter ? parseSessionPropertyFilters(query) : [];
+  const getEventPropertyParams = (next: EventPropertyFilter[]) => ({
+    ...Object.fromEntries(
+      Object.keys(query)
+        .filter(key => /^epf\d+$/.test(key))
+        .map(key => [key, undefined]),
+    ),
+    ...(allowEventProperties && serializeUniversalEventPropertyFilters(next)),
+  });
 
   const getFilters = (type: string) => {
     return (
@@ -104,6 +115,9 @@ export function useFilters() {
     fields,
     operators,
     filters,
+    isDashboard,
+    allowEventProperties,
+    getEventPropertyParams,
     eventPropertyFilters,
     sessionPropertyFilters,
     operatorLabels,

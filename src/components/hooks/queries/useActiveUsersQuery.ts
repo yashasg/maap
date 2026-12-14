@@ -4,11 +4,15 @@ import { useFilterParameters } from '../useFilterParameters';
 
 export function useActiveUsersQuery(websiteId: string, options?: ReactQueryOptions) {
   const { get, useQuery } = useApi();
-  const params = useFilterParameters({ includePagination: false });
+  const filters = useFilterParameters({ includePagination: false });
+  const params = Object.fromEntries(
+    Object.entries(filters).filter(
+      ([key]) => key === 'tag' || key === 'timezone' || /^epf\d+$/.test(key),
+    ),
+  );
   return useQuery<any>({
-    queryKey: ['websites:active', websiteId, params.tag],
-    queryFn: () =>
-      get(`/websites/${websiteId}/active`, params.tag ? { tag: params.tag } : undefined),
+    queryKey: ['websites:active', websiteId, params],
+    queryFn: () => get(`/websites/${websiteId}/active`, params),
     enabled: !!websiteId,
     ...options,
   });

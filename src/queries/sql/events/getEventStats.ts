@@ -97,9 +97,12 @@ async function relationalQuery(
     ? `and event_name in (
     select event_name
     from website_event
-    where website_id = {{websiteId::uuid}}
-      and created_at between {{startDate}} and {{endDate}}
-      and event_type = 2
+    ${cohortQuery}
+    ${joinSessionQuery}
+    where website_event.website_id = {{websiteId::uuid}}
+      and website_event.created_at between {{startDate}} and {{endDate}}
+      and website_event.event_type = 2
+      ${filterQuery}
     group by event_name
     order by count(*) desc
     limit ${limit}
@@ -200,9 +203,11 @@ async function clickhouseQuery(
     ? `and event_name in (
     select event_name
     from website_event
+    ${cohortQuery}
     where website_id = {websiteId:UUID}
       and created_at between {startDate:DateTime64} and {endDate:DateTime64}
       and event_type = 2
+      ${filterQuery}
     group by event_name
     order by count(*) desc
     limit ${limit}

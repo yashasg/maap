@@ -112,7 +112,6 @@
         "!src/app/(main)/dashboard/DashboardProvider.tsx",
         "!src/app/(main)/dashboard/DashboardViewPage.tsx",
         "!src/app/(main)/pixels/PixelEditForm.tsx",
-        "!src/app/(main)/websites/WorkspacePoll.tsx",
         "!src/app/(main)/websites/\\[websiteId\\]/(reports)/heatmaps/Heatmap.tsx",
         "!src/app/(main)/websites/\\[websiteId\\]/(reports)/utm/BoardUTM.tsx",
         "!src/app/(main)/websites/\\[websiteId\\]/app-metrics/notebooks/Screen.tsx",

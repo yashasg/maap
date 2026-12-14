@@ -146,6 +146,20 @@ test('ClickHouse revenue chart always keeps imported revenue', async () => {
   expect(query).toContain('countIf(filtered_revenue.revenue > 0) count');
 });
 
+test('ClickHouse property filters require an event match even for imported revenue', async () => {
+  db.mode = 'clickhouse';
+  rawQueryMock.mockResolvedValue([{ sum: 49.5, count: 1, total_sessions: 1 }]);
+  await getRevenueStats('website-1', parameters, {
+    eventPropertyFilters: [{ propertyName: 'platform', operator: 'eq', dataType: 1, value: 'iOS' }],
+  });
+  const [query] = rawQueryMock.mock.calls[0];
+  expect(query).toContain(
+    '(session_id, event_id) in (select session_id, event_id from filtered_sessions)',
+  );
+  expect(query).not.toContain('or session_id in');
+  expect(query).toContain('uniqExactIf(session_id, tracked_events > 0)');
+});
+
 test('ClickHouse revenue channels put revenue without a tracked visit under unknown, not direct', async () => {
   db.mode = 'clickhouse';
   rawQueryMock.mockResolvedValue([]);

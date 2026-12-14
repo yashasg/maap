@@ -3,6 +3,7 @@ import { CLICKHOUSE, PRISMA, runQuery } from '@/lib/db';
 import prisma from '@/lib/prisma';
 import { getWildcardMatch } from '@/lib/search';
 import type { QueryFilters } from '@/lib/types';
+import { getReportEventFilter } from '@/queries/sql/getReportEventFilter';
 
 export interface FunnelStepFilter {
   property: string;
@@ -53,6 +54,11 @@ async function relationalQuery(
     startDate,
     endDate,
   });
+  const stepProperties = getReportEventFilter(filters, 'we').sql;
+  const stepTag =
+    stepProperties && filters.tag
+      ? prisma.getFilterQuery({ tag: filters.tag }).replaceAll('website_event.', 'we.')
+      : '';
   const { levelOneQuery, levelQuery, sumQuery, params } = getFunnelQuery(steps, window);
 
   function buildExistsFilters(
@@ -151,6 +157,8 @@ async function relationalQuery(
                 and we.${column} ${operator} {{${i}}}
                 and we.created_at >= {{startDate}}
                 and we.created_at <= {{endDate}}
+                ${stepTag}
+                ${stepProperties}
                 ${existsClause}
           )`;
         }

@@ -16,7 +16,10 @@ export function usePropertyValuesQuery(
 ) {
   const { get, useQuery } = useApi();
   const { startAt, endAt, unit, timezone } = useDateParameters();
-  const params = useFilterParameters({ includePagination: false });
+  const params = useFilterParameters({
+    includePagination: false,
+    excludeEventProperty: source === 'event' ? propertyName : undefined,
+  });
 
   return useQuery<any>({
     queryKey: [

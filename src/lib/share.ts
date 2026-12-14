@@ -16,5 +16,5 @@ export function getShareTheme(parameters?: ShareParameters | null): ShareTheme |
 export function excludeShareFilterParam(key: string) {
   const baseName = key.replace(/\d+$/, '');
 
-  return baseName in FILTER_COLUMNS || FILTER_QUERY_PARAMS.has(key);
+  return baseName in FILTER_COLUMNS || FILTER_QUERY_PARAMS.has(key) || /^(epf|spf)\d+$/.test(key);
 }

@@ -134,6 +134,127 @@ test('static-shell tabs and table refreshes never reload or discard loaded conte
   }
 });
 
+test('platform shortcuts intersect with saved card rules without leaving the dashboard', async ({
+  page,
+}) => {
+  const id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const board = {
+    id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+    name: 'Release health',
+    type: 'website',
+    parameters: {
+      websiteId: id,
+      rows: [
+        {
+          id: 'row',
+          columns: [
+            {
+              id: 'column',
+              component: {
+                type: 'EventStatCard',
+                title: 'Pro checkouts',
+                props: {
+                  eventName: 'Checkout',
+                  filters: [{ property: 'plan', operator: 'eq', value: 'pro' }],
+                },
+              },
+            },
+          ],
+        },
+      ],
+    },
+  };
+  const scope = `dashboardId=${board.id}&date=30day&compare=yoy&testMode=true`;
+  const path = `/websites/${id}/app-reports/dashboards`;
+  let boardUnavailable = true;
+  await page.route('**/api/**', async route => {
+    const { pathname, searchParams } = new URL(route.request().url());
+    let json: unknown = {};
+    if (pathname === '/api/auth/verify') json = { id: 'reader', username: 'reader', role: 'user' };
+    else if (pathname === `/api/websites/${id}`) json = { id, name: 'Store', domain: 'app.ios' };
+    else if (pathname === '/api/boards') json = { data: [board], count: 1, page: 1, pageSize: 100 };
+    else if (pathname === `/api/boards/${board.id}`) {
+      if (boardUnavailable) {
+        boardUnavailable = false;
+        return route.fulfill({
+          status: 503,
+          json: { error: { message: 'Temporarily unavailable' } },
+        });
+      }
+      json = board;
+    } else if (pathname.endsWith('/app-reports/overview')) {
+      json = { summary: { users: 57, mostUsedSdk: 'Swift', errors: 0 } };
+    } else if (pathname.endsWith('/event-data/fields')) {
+      json = [
+        { propertyName: 'platform', dataType: 1, total: 33 },
+        { propertyName: 'renewal', dataType: 3, total: 35 },
+      ];
+    } else if (pathname.endsWith('/event-data/values')) {
+      expect(searchParams.get('propertyName')).toBe('platform');
+      json = [
+        { value: 'iOS', total: 21 },
+        { value: 'web', total: 12 },
+        { value: 'mobile'.repeat(20), total: 1 },
+        { value: 'desktop'.repeat(20), total: 1 },
+      ];
+    } else if (pathname.endsWith('/events/stats')) {
+      const rules = [...searchParams].filter(([key]) => /^epf\d+$/.test(key)).map(([, v]) => v);
+      expect(rules).toContain('1.eq.plan.pro');
+      expect(searchParams.get('event')).toBe('eq.Checkout');
+      expect(searchParams.get('compare')).toBe('yoy');
+      expect(searchParams.get('tag')).toBe('test');
+      const platform = rules.filter(rule => rule.startsWith('1.eq.platform.'));
+      expect(platform.length).toBeLessThanOrEqual(1);
+      let events = rules.includes('3.eq.renewal.true') ? 35 : 49;
+      if (platform.length) {
+        expect(rules).toContain('3.eq.renewal.true');
+        events = platform[0] === '1.eq.platform.iOS' ? 21 : 12;
+      }
+      json = { data: { events } };
+    } else if (pathname.endsWith('/websites') || pathname.endsWith('/teams')) {
+      json = { data: [], count: 0, page: 1, pageSize: 20 };
+    }
+    return route.fulfill({ json });
+  });
+  await Promise.all([page.waitForResponse('**/api/auth/verify'), page.goto('/websites')]);
+  await page.evaluate(url => window.history.replaceState(null, '', url), `${path}?${scope}`);
+  const button = (name: string | RegExp) => page.getByRole('button', { name, exact: true });
+  const platform = page.getByRole('group', { name: 'Platform' });
+  await expect(page.getByText('Could not load this dashboard.')).toBeVisible();
+  await button('Retry').click();
+  await expect(page.getByText('49', { exact: true })).toBeVisible();
+  await button('Filter').click();
+  await page.getByRole('tab', { name: /event properties/i }).click();
+  await page.getByRole('dialog').getByText('renewal', { exact: true }).click();
+  await button('Apply').click();
+  await expect(page.getByText('35', { exact: true })).toBeVisible();
+  await platform.getByRole('button', { name: 'iOS' }).click();
+  await expect(page.getByText('21', { exact: true })).toBeVisible();
+  await page.screenshot({
+    path: test.info().outputPath('dashboard-desktop.png'),
+    fullPage: true,
+    animations: 'disabled',
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await platform.evaluate(el => el.getBoundingClientRect().width <= innerWidth)).toBe(true);
+  await platform.getByRole('button', { name: 'web' }).click();
+  await expect(page).toHaveURL(url => url.searchParams.get('epf1') === '1.eq.platform.web');
+  await expect(page.getByText('12', { exact: true })).toBeVisible();
+  await page.screenshot({
+    path: test.info().outputPath('dashboard-mobile.png'),
+    fullPage: true,
+    animations: 'disabled',
+  });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await platform.getByRole('button', { name: 'All' }).click();
+  await expect(page).toHaveURL(`${path}?${scope}&epf0=3.eq.renewal.true`);
+  await expect(page.getByText('35', { exact: true })).toBeVisible();
+  await button('Clear all').click();
+  await expect(page).toHaveURL(`${path}?${scope}`);
+  await expect(page.getByText('49', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: board.name })).toBeVisible();
+});
+
 test('websites use the shared report shell on home, deep links, settings and mobile', async ({
   page,
   request,

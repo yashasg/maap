@@ -196,13 +196,14 @@ function AppSummary({ websiteId, summaryOnly }: { websiteId: string; summaryOnly
   const { startAt, endAt, timezone, unit } = useDateParameters();
   const filters = useFilterParameters({ includePagination: false });
   const { modified } = useModified('websites:app-reports');
+  const path = 'app-reports/overview';
 
   const cachedOverview = summaryOnly
     ? queryClient.getQueryState<AppSummaryData>([
-        'websites:app-reports/overview',
+        `websites:${path}`,
         {
           websiteId,
-          ...serializeAnalyticsQuery({ startAt, endAt, timezone, unit, ...filters }),
+          ...serializeAnalyticsQuery({ startAt, endAt, timezone, unit, ...filters }, path),
           modified,
         },
       ])
@@ -217,7 +218,7 @@ function AppSummary({ websiteId, summaryOnly }: { websiteId: string; summaryOnly
       : undefined;
 
   const { data, error, refetch, isFetching } = useAnalyticsQuery<AppSummaryData>(
-    'app-reports/overview',
+    path,
     summaryOnly ? { websiteId, summaryOnly: 'true' } : { websiteId },
     {
       staleTime: SUMMARY_STALE_TIME,

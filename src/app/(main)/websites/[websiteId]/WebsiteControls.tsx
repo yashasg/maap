@@ -1,11 +1,10 @@
 import { Column, Grid, Row } from '@umami/react-zen';
-import { useNavigation, useShare } from '@/components/hooks';
+import { useFilterScope } from '@/components/hooks/useFilterScope';
 import { ExportButton } from '@/components/input/ExportButton';
 import { FilterBar } from '@/components/input/FilterBar';
 import { MonthFilter } from '@/components/input/MonthFilter';
 import { WebsiteDateFilter } from '@/components/input/WebsiteDateFilter';
-import { WebsiteFilterButton } from '@/components/input/WebsiteFilterButton';
-import { allowShareFilter } from '@/lib/share';
+import { PlatformFilter, WebsiteFilterButton } from '@/components/input/WebsiteFilterButton';
 import { isPropertyPath } from './app-metrics/report-layout';
 
 export function WebsiteControls({
@@ -25,29 +24,38 @@ export function WebsiteControls({
   allowDownload?: boolean;
   allowCompare?: boolean;
 }) {
-  const share = useShare();
-  const { pathname, websiteId: currentWebsiteId } = useNavigation();
-  const showFilter = allowFilter && allowShareFilter(share?.parameters);
+  const {
+    pathname,
+    websiteId: currentWebsiteId,
+    isDashboard,
+    allowFilter: canFilter,
+  } = useFilterScope();
+  const showFilter = allowFilter && canFilter;
   const showDateFilter =
     allowDateFilter && !isPropertyPath(pathname, websiteId ?? currentWebsiteId);
 
-  if (!showFilter && !showDateFilter && !allowDownload && !allowMonthFilter) return null;
+  const showActions = showDateFilter || allowDownload || allowMonthFilter;
+  const columns = 'minmax(0, 1fr)';
+  if (!showFilter && !showActions) return null;
 
   return (
     <Column gap>
-      <Grid columns={{ base: '1fr', md: 'auto 1fr' }} gap>
-        <Row alignItems="center" justifyContent="flex-start" gap="4">
+      <Grid columns={{ base: columns, md: showActions ? `${columns} auto` : columns }} gap>
+        <Row alignItems="center" wrap="wrap" gap="4" minWidth="0">
           {showFilter && (
             <WebsiteFilterButton websiteId={websiteId} allowBounceFilter={allowBounceFilter} />
           )}
+          {showFilter && isDashboard && websiteId && <PlatformFilter websiteId={websiteId} />}
         </Row>
-        <Row alignItems="center" justifyContent={{ base: 'flex-start', md: 'flex-end' }}>
-          {showDateFilter && (
-            <WebsiteDateFilter websiteId={websiteId} allowCompare={allowCompare} />
-          )}
-          {allowDownload && <ExportButton websiteId={websiteId} />}
-          {allowMonthFilter && <MonthFilter />}
-        </Row>
+        {showActions && (
+          <Row alignItems="center" justifyContent={{ base: 'flex-start', md: 'flex-end' }}>
+            {showDateFilter && (
+              <WebsiteDateFilter websiteId={websiteId} allowCompare={allowCompare} />
+            )}
+            {allowDownload && <ExportButton websiteId={websiteId} />}
+            {allowMonthFilter && <MonthFilter />}
+          </Row>
+        )}
       </Grid>
       {showFilter && <FilterBar websiteId={websiteId} />}
     </Column>

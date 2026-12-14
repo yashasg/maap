@@ -185,6 +185,23 @@ test('Dashboards groups Dashboards and Notebooks in the sidebar while keeping al
   );
 });
 
+test('dashboard-only filters do not follow users to reports without filter controls', () => {
+  const root = '/websites/example/app-reports/';
+  const route = `${root}dashboards?date=7day&dashboardId=abc&epf0=1.eq.platform.web&country=US&tag=eq.test`;
+  render(
+    <AppReportNav websiteId="example" screen="dashboards">
+      Dashboard
+    </AppReportNav>,
+    { route },
+  );
+  const nav = within(screen.getByRole('navigation', { name: 'Dashboards reports' }));
+  expect(nav.getByRole('link', { name: 'Dashboards' })).toHaveAttribute('href', route);
+  expect(nav.getByRole('link', { name: 'Notebooks' })).toHaveAttribute(
+    'href',
+    `${root}notebooks?date=7day&testMode=true`,
+  );
+});
+
 test('Manage menu groups Setup and Settings with active state and keyboard navigation', async () => {
   const { user } = render(
     <AppReportNav websiteId="example" screen="setup">
@@ -238,7 +255,7 @@ test('AppReportPage omits summaryOnly on overview and requests summaryOnly=true 
   );
 });
 
-test('AppReportHeader with summaryOnly reuses a fresh cached full overview entry without refetching', async () => {
+test.each(['', '&testMode=true'])('reuses a fresh overview summary for date=7day%s', async mode => {
   const { useAnalyticsQuery: realUseAnalyticsQuery } = await vi.importActual<
     typeof import('@/components/hooks/queries/useAnalyticsQuery')
   >('@/components/hooks/queries/useAnalyticsQuery');
@@ -246,14 +263,11 @@ test('AppReportHeader with summaryOnly reuses a fresh cached full overview entry
     summary: { users: 42, mostUsedSdk: 'Kotlin', errors: 3 },
     dailyUsers: [],
   };
-  const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-    new Response(JSON.stringify(fullOverview), {
-      status: 200,
-      headers: { 'Content-Type': 'application/json' },
-    }),
-  );
+  const fetchSpy = vi
+    .spyOn(globalThis, 'fetch')
+    .mockImplementation(async () => Response.json(fullOverview));
   const queryClient = createTestQueryClient();
-  const route = '/websites/app/app-reports/overview?date=7day';
+  const route = `/websites/app/app-reports/overview?date=7day${mode}`;
 
   mockUseAnalyticsQuery.mockImplementation((...args) =>
     realUseAnalyticsQuery(...(args as Parameters<typeof realUseAnalyticsQuery>)),
@@ -277,7 +291,7 @@ test('AppReportHeader with summaryOnly reuses a fresh cached full overview entry
 
     const second = render(<AppReportHeader websiteId="app" name="Field Notes" summaryOnly />, {
       queryClient,
-      route: '/websites/app/app-reports/versions?date=7day',
+      route: `/websites/app/app-reports/versions?date=7day${mode}`,
     });
     const header = screen.getByRole('banner');
     expect(within(header).getByText('42')).toBeVisible();
@@ -297,10 +311,10 @@ test('AppReportHeader with summaryOnly reuses a fresh cached full overview entry
     second.unmount();
     mockUseAnalyticsQuery.mockClear();
 
-    // Changing filters (e.g. testMode=true) must not reuse the unfiltered overview cache.
+    // The other mode must not reuse this overview.
     render(<AppReportHeader websiteId="app" name="Field Notes" summaryOnly />, {
       queryClient,
-      route: '/websites/app/app-reports/versions?date=7day&testMode=true',
+      route: `/websites/app/app-reports/versions?date=7day${mode ? '' : '&testMode=true'}`,
     });
     expect(mockUseAnalyticsQuery).toHaveBeenCalledWith(
       'app-reports/overview',

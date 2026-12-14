@@ -1465,6 +1465,10 @@ fn funnel_query(
             .push(" AND we.created_at <= ")
             .push_bind(range.end);
             push_step_match(&mut qb, "we", step);
+            if audience.properties.has_event_filters() {
+                filters.push_step_tag(&mut qb);
+                audience.properties.push_for_event(&mut qb, "we");
+            }
             push_event_filters(
                 &mut qb,
                 "we",

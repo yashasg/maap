@@ -9,10 +9,15 @@ export interface AnalyticsParameters {
 }
 
 /** Encode structured GET criteria once, before URLSearchParams escapes them. */
-export function serializeAnalyticsQuery(params: Record<string, any>) {
+export function serializeAnalyticsQuery(params: Record<string, any>, path?: string) {
   const { websiteId: _websiteId, id: _id, startDate, endDate, ...query } = params;
   if (startDate != null) query.startAt = +new Date(startDate);
   if (endDate != null) query.endAt = +new Date(endDate);
+  // Lifecycle and event-type reports read testMode; versions rejects sending both.
+  if (path?.startsWith('app-reports/') && (query.tag === 'test' || query.tag === 'eq.test')) {
+    query.testMode = 'true';
+    delete query.tag;
+  }
   return Object.fromEntries(
     Object.entries(query)
       .filter(([, value]) => value !== undefined)

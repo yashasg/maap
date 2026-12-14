@@ -19,6 +19,28 @@ test.describe('Revenue', () => {
     base = `/api/websites/${seed.website.id}`;
   });
 
+  test('only the matching purchase contributes to revenue, not its whole session', async ({
+    admin,
+    seed,
+  }) => {
+    const yesterday = new Date(seed.range.endAt - 86_400_000).toISOString().slice(0, 10);
+    const params = dateRange(seed, {
+      currency: seed.data.currency,
+      timezone: TIMEZONE,
+      epf0: `4.eq.orderedAt.${yesterday}`,
+      epf1: '2.lt.revenue.50',
+    });
+    const stats = await admin.get(`${base}/revenue/stats`, { params });
+    expect(stats.body).toMatchObject({ count: 1, arpu: 49.5 });
+    const chart = await admin.get(`${base}/revenue/chart`, { params: { ...params, unit: 'day' } });
+    expect(chart.body.chart).toHaveLength(1);
+    expect(Number(chart.body.chart[0].y)).toBe(49.5);
+    const metrics = await admin.get(`${base}/revenue/metrics`, {
+      params: { ...params, type: 'country' },
+    });
+    expect(Number(metrics.body[0].value)).toBe(49.5);
+  });
+
   test('GET /api/websites/{websiteId}/revenue/chart returns revenue per event over time', async ({
     admin,
     share,

@@ -19,26 +19,18 @@ export function useWebsiteEventsSeriesQuery(
   const filters = useFilterParameters();
   const { limit, eventNames, filters: eventFilters, groupByProperty } = params ?? {};
   const query = {
+    startAt,
+    endAt,
+    unit,
+    timezone,
     ...(limit ? { limit } : {}),
-    ...(eventNames?.length ? { event: `eq.${eventNames.join(',')}` } : {}),
     ...(groupByProperty ? { groupByProperty } : {}),
-    ...toUniversalEventPropertyParams(eventFilters),
+    ...toUniversalEventPropertyParams(eventFilters, filters, eventNames?.join(',')),
   };
 
   return useQuery({
-    queryKey: [
-      'websites:events:series',
-      { websiteId, startAt, endAt, unit, timezone, ...filters, ...query },
-    ],
-    queryFn: () =>
-      get(`/websites/${websiteId}/events/series`, {
-        startAt,
-        endAt,
-        unit,
-        timezone,
-        ...filters,
-        ...query,
-      }),
+    queryKey: ['websites:events:series', { websiteId, ...query }],
+    queryFn: () => get(`/websites/${websiteId}/events/series`, query),
     enabled: !!websiteId,
     ...options,
   });

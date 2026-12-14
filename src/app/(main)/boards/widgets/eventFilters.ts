@@ -95,8 +95,22 @@ export function sanitizeEventFilters(filters?: EventFilterSpec[] | unknown): Eve
 
 export function toUniversalEventPropertyParams(
   filters: EventFilterSpec[] = [],
+  boardFilters: Record<string, string> = {},
+  event?: string,
 ): Record<string, string> {
-  return serializeUniversalEventPropertyFilters(toPivotPropertyFilters(filters));
+  const params = { ...boardFilters };
+  const properties = serializeUniversalEventPropertyFilters(toPivotPropertyFilters(filters));
+  let index = 0;
+  for (const value of Object.values(properties)) {
+    while (`epf${index}` in params) index++;
+    params[`epf${index++}`] = value;
+  }
+  if (event) {
+    let key = 'event';
+    for (let i = 1; key in params; i++) key = `event${i}`;
+    params[key] = `eq.${event}`;
+  }
+  return params;
 }
 
 export function toPivotPropertyFilters(filters: EventFilterSpec[] = []): PropertyFilter[] {

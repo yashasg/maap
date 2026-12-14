@@ -2,6 +2,7 @@ import prisma from '@/lib/prisma';
 import { getQueryFilters, parseRequest } from '@/lib/request';
 import { json, serverError, unauthorized } from '@/lib/response';
 import { canViewWebsiteSection } from '@/permissions';
+import { getReportEventFilter } from '@/queries/sql/getReportEventFilter';
 import { analyticsQuerySchema } from '../../analytics-schema';
 
 const METRICS = [
@@ -144,6 +145,7 @@ export async function GET(
 
   try {
     const filters = await getQueryFilters(query, websiteId);
+    const properties = getReportEventFilter(filters);
     const testMode =
       query.testMode === 'true' || filters.tag === 'test' || filters.tag === 'eq.test';
     const modePredicate = testMode ? "e.tag = 'test'" : "coalesce(e.tag, '') != 'test'";
@@ -156,6 +158,7 @@ export async function GET(
           and e.created_at between {{startDate}} and {{endDate}}
           and e.event_type in (1, 2)
           and ${modePredicate}
+          ${properties.sql}
       ),
       metrics(metric_index, property_name) as (
         values
@@ -190,6 +193,7 @@ export async function GET(
         websiteId,
         startDate: filters.startDate,
         endDate: filters.endDate,
+        ...properties.params,
       },
       'getAppAccessibilityBreakdowns',
     )) as BreakdownRow[];

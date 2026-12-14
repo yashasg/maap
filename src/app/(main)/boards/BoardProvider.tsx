@@ -1,8 +1,10 @@
 'use client';
-import { Loading, useToast } from '@umami/react-zen';
-import { createContext, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { Button, Loading, useToast } from '@umami/react-zen';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { v4 as uuid } from 'uuid';
+import { EmptyPlaceholder } from '@/components/common/EmptyPlaceholder';
 import { useApi, useMessages, useModified, useNavigation } from '@/components/hooks';
+import { BoardContext } from '@/components/hooks/context/useBoard';
 import { useBoardQuery } from '@/components/hooks/queries/useBoardQuery';
 import { BOARD_TYPES, getBoardType } from '@/lib/boards';
 import type { Board, BoardParameters } from '@/lib/types';
@@ -19,7 +21,7 @@ export interface BoardContextValue {
   registerLayoutGetter: (getter: LayoutGetter) => void;
 }
 
-export const BoardContext = createContext<BoardContextValue>(null);
+export { BoardContext };
 
 const createDefaultBoard = (): Partial<Board> => ({
   type: BOARD_TYPES.mixed,
@@ -62,11 +64,11 @@ export function BoardProvider({
   editing?: boolean;
   children: ReactNode;
 }) {
-  const { data, isFetching, isLoading } = useBoardQuery(boardId);
+  const { data, isFetching, isLoading, error, refetch } = useBoardQuery(boardId);
   const { post, useMutation } = useApi();
   const { touch } = useModified();
   const { toast } = useToast();
-  const { t, labels, messages } = useMessages();
+  const { t, labels, messages, getErrorMessage } = useMessages();
   const { router, renderUrl, teamId } = useNavigation();
 
   const [board, setBoard] = useState<Partial<Board>>(data ?? createDefaultBoard());
@@ -143,6 +145,19 @@ export function BoardProvider({
 
   if (boardId && isFetching && isLoading) {
     return <Loading placement="absolute" />;
+  }
+
+  if (boardId && error && !editing) {
+    return (
+      <EmptyPlaceholder
+        title={t('appReportsNav.dashboard-error')}
+        description={getErrorMessage(error)}
+      >
+        <Button variant="outline" isDisabled={isFetching} onPress={() => refetch()}>
+          {t('appReportsNav.retry')}
+        </Button>
+      </EmptyPlaceholder>
+    );
   }
 
   return (

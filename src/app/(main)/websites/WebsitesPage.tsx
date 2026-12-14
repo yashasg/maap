@@ -38,7 +38,6 @@ import {
 import { WebsiteAddButton } from './WebsiteAddButton';
 import { detectPlatform, formatPlatformDomain } from './WebsiteAddForm';
 import styles from './WorkspaceHome.module.css';
-import { WorkspacePoll } from './WorkspacePoll';
 
 const timezones = ['UTC', ...Intl.supportedValuesOf('timeZone').filter(value => value !== 'UTC')];
 
@@ -245,29 +244,52 @@ export function WebsitesPage() {
           </div>
         )}
 
-        <div className={styles.layout}>
-          <section className={styles.apps} aria-label={t('apps')}>
-            {websitesQuery.isLoading ? (
-              <div className={styles.empty} role="status">
-                {t('loading-apps')}
-              </div>
-            ) : websitesQuery.isError ? (
-              <div className={styles.empty} role="alert">
-                <p>{t('apps-error')}</p>
-                <button type="button" onClick={() => void websitesQuery.refetch()}>
-                  {t('try-again')}
-                </button>
-              </div>
-            ) : visibleWebsites.length === 0 ? (
-              <div className={styles.empty}>
-                {search ? t('no-search-results', { search: query.search }) : t('no-apps')}
-              </div>
-            ) : (
-              <>
-                {unfiled.length > 0 && (
+        <section className={styles.apps} aria-label={t('apps')}>
+          {websitesQuery.isLoading ? (
+            <div className={styles.empty} role="status">
+              {t('loading-apps')}
+            </div>
+          ) : websitesQuery.isError ? (
+            <div className={styles.empty} role="alert">
+              <p>{t('apps-error')}</p>
+              <button type="button" onClick={() => void websitesQuery.refetch()}>
+                {t('try-again')}
+              </button>
+            </div>
+          ) : visibleWebsites.length === 0 ? (
+            <div className={styles.empty}>
+              {search ? t('no-search-results', { search: query.search }) : t('no-apps')}
+            </div>
+          ) : (
+            <>
+              {unfiled.length > 0 && (
+                <FolderSection
+                  label={foldersQuery.folders.length > 0 ? t('unfiled') : t('apps')}
+                  websites={unfiled}
+                  folders={foldersQuery.folders}
+                  assignments={assignments}
+                  metrics={metrics}
+                  canManage={canManage}
+                  movePending={foldersQuery.moveWebsite.isPending}
+                  onMove={handleMove}
+                  renderUrl={renderUrl}
+                />
+              )}
+              {foldersQuery.folders.map(folder => {
+                const folderWebsites = websites.filter(
+                  website =>
+                    assignments.get(website.id) === folder.id && visibleIds.has(website.id),
+                );
+
+                if (search && folderWebsites.length === 0) {
+                  return null;
+                }
+
+                return (
                   <FolderSection
-                    label={foldersQuery.folders.length > 0 ? t('unfiled') : t('apps')}
-                    websites={unfiled}
+                    key={folder.id}
+                    label={folder.name}
+                    websites={folderWebsites}
                     folders={foldersQuery.folders}
                     assignments={assignments}
                     metrics={metrics}
@@ -275,41 +297,13 @@ export function WebsitesPage() {
                     movePending={foldersQuery.moveWebsite.isPending}
                     onMove={handleMove}
                     renderUrl={renderUrl}
+                    collapsible
                   />
-                )}
-                {foldersQuery.folders.map(folder => {
-                  const folderWebsites = websites.filter(
-                    website =>
-                      assignments.get(website.id) === folder.id && visibleIds.has(website.id),
-                  );
-
-                  if (search && folderWebsites.length === 0) {
-                    return null;
-                  }
-
-                  return (
-                    <FolderSection
-                      key={folder.id}
-                      label={folder.name}
-                      websites={folderWebsites}
-                      folders={foldersQuery.folders}
-                      assignments={assignments}
-                      metrics={metrics}
-                      canManage={canManage}
-                      movePending={foldersQuery.moveWebsite.isPending}
-                      onMove={handleMove}
-                      renderUrl={renderUrl}
-                      collapsible
-                    />
-                  );
-                })}
-              </>
-            )}
-          </section>
-          <div className={styles.survey}>
-            <WorkspacePoll />
-          </div>
-        </div>
+                );
+              })}
+            </>
+          )}
+        </section>
 
         <WorkspaceFooter />
       </div>
@@ -433,29 +427,13 @@ function WebsiteCard({
       <div className={styles.cardHeader}>
         <div className={styles.appIdentity}>
           <Icon size="sm">{platform.icon}</Icon>
-          <Link href={appUrl}>{website.name}</Link>
+          <Link href={appUrl} title={website.name}>
+            {website.name}
+          </Link>
         </div>
-        <div className={styles.cardHeaderActions}>
-          <span className={styles.platform} title={website.domain}>
-            {platform.label}
-          </span>
-          {canManage && (
-            <select
-              className={styles.nativeSelect}
-              aria-label={t('move-app', { name: website.name })}
-              value={folderId || ''}
-              disabled={movePending}
-              onChange={event => void onMove(website.id, event.target.value)}
-            >
-              <option value="">{t('unfiled')}</option>
-              {folders.map(folder => (
-                <option key={folder.id} value={folder.id}>
-                  {folder.name}
-                </option>
-              ))}
-            </select>
-          )}
-        </div>
+        <span className={styles.platform} title={website.domain}>
+          {platform.label}
+        </span>
       </div>
       <div className={styles.metricRow}>
         <div className={styles.metric}>
@@ -476,7 +454,22 @@ function WebsiteCard({
         </div>
       </div>
       <div className={styles.cardActions}>
-        <span />
+        {canManage && (
+          <select
+            className={styles.nativeSelect}
+            aria-label={t('move-app', { name: website.name })}
+            value={folderId || ''}
+            disabled={movePending}
+            onChange={event => void onMove(website.id, event.target.value)}
+          >
+            <option value="">{t('unfiled')}</option>
+            {folders.map(folder => (
+              <option key={folder.id} value={folder.id}>
+                {folder.name}
+              </option>
+            ))}
+          </select>
+        )}
         <div className={styles.cardLinks}>
           {canManage && (
             <LinkButton

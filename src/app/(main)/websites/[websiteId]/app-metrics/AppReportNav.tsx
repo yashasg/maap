@@ -4,6 +4,7 @@ import { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
 import Link from '@/components/common/Link';
 import { useMessages, useNavigation, useWebsiteNavItems } from '@/components/hooks';
+import { clearDashboardFilters } from '@/components/hooks/useFilterScope';
 import {
   ChartNoAxesCombined,
   ChevronDown,
@@ -52,11 +53,14 @@ export function AppReportNav({
   controls?: ReactNode;
   header?: ReactNode;
 }) {
-  const { renderUrl } = useNavigation();
+  const { query, renderUrl } = useNavigation();
+  const leavingDashboard =
+    screen === 'dashboards' ? { ...clearDashboardFilters(query), dashboardId: undefined } : {};
   const { t: tMsg, labels } = useMessages();
   const t = useTranslations('appReportsNav');
   const href = (slug: string) =>
     renderUrl(`/websites/${websiteId}/app-reports/${slug}`, {
+      ...(slug !== 'dashboards' && leavingDashboard),
       page: undefined,
       search: undefined,
     });

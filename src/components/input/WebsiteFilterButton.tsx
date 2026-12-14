@@ -1,14 +1,20 @@
-import { Checkbox, Row } from '@umami/react-zen';
-import { useState } from 'react';
-import { useFilters, useMessages, useNavigation } from '@/components/hooks';
-import { ListFilter } from '@/components/icons';
-import { DialogButton } from '@/components/input/DialogButton';
-import { FilterEditForm } from '@/components/input/FilterEditForm';
 import {
-  filtersArrayToObject,
-  serializeSessionPropertyFilters,
-  serializeUniversalEventPropertyFilters,
-} from '@/lib/params';
+  Button,
+  Checkbox,
+  Menu,
+  MenuItem,
+  MenuTrigger,
+  Popover,
+  Row,
+  Text,
+} from '@umami/react-zen';
+import { useState } from 'react';
+import { useFilters, useMessages, useNavigation, usePropertyValuesQuery } from '@/components/hooks';
+import { ChevronDown, ListFilter } from '@/components/icons';
+import { DialogButton } from '@/components/input/DialogButton';
+import { FilterEditForm, type FilterEditFormProps } from '@/components/input/FilterEditForm';
+import { DATA_TYPE, OPERATORS } from '@/lib/constants';
+import { filtersArrayToObject, serializeSessionPropertyFilters } from '@/lib/params';
 import styles from './WebsiteFilterButton.module.css';
 
 export function WebsiteFilterButton({
@@ -22,43 +28,33 @@ export function WebsiteFilterButton({
 }) {
   const { t, labels } = useMessages();
   const { updateParams, pathname, router, query } = useNavigation();
-  const { filters: currentFilters } = useFilters();
-  const isEventsPath = pathname.endsWith('/events');
+  const { filters: currentFilters, getEventPropertyParams } = useFilters();
   const [excludeBounce, setExcludeBounce] = useState(!!query.excludeBounce);
   const isOverview =
     /^\/teams\/[^/]+\/websites\/[^/]+$/.test(pathname) || /^\/share\/[^/]+$/.test(pathname);
 
-  const handleChange = ({
+  const handleChange: FilterEditFormProps['onChange'] = ({
     filters,
     eventPropertyFilters = [],
     sessionPropertyFilters = [],
     segment,
     cohort,
     match,
-  }: any) => {
+  }) => {
     const params = filtersArrayToObject(filters);
     const cleared = Object.fromEntries(currentFilters.map(f => [f.name, undefined]));
-    const clearedEventPropertyFilters = Object.fromEntries(
-      Object.keys(query)
-        .filter(key => /^epf\d+$/.test(key))
-        .map(key => [key, undefined]),
-    );
     const clearedSessionPropertyFilters = Object.fromEntries(
       Object.keys(query)
         .filter(key => /^spf\d+$/.test(key))
         .map(key => [key, undefined]),
     );
-    const eventPropertyParams = isEventsPath
-      ? serializeUniversalEventPropertyFilters(eventPropertyFilters)
-      : {};
     const sessionPropertyParams = serializeSessionPropertyFilters(sessionPropertyFilters);
 
     const url = updateParams({
       ...cleared,
-      ...clearedEventPropertyFilters,
       ...clearedSessionPropertyFilters,
       ...params,
-      ...eventPropertyParams,
+      ...getEventPropertyParams(eventPropertyFilters),
       ...sessionPropertyParams,
       segment,
       cohort,
@@ -95,5 +91,122 @@ export function WebsiteFilterButton({
         );
       }}
     </DialogButton>
+  );
+}
+
+const INLINE_PLATFORMS = 4;
+
+export function PlatformFilter({ websiteId }: { websiteId: string }) {
+  const { t, labels } = useMessages();
+  const { router, updateParams } = useNavigation();
+  const { eventPropertyFilters, getEventPropertyParams } = useFilters();
+  const { data, error, refetch, isFetching } = usePropertyValuesQuery(
+    'event',
+    websiteId,
+    'platform',
+    DATA_TYPE.string,
+  );
+  if (error || (data !== undefined && !Array.isArray(data))) {
+    const status = error && 'status' in error ? error.status : undefined;
+    const denied = status === 401 || status === 403;
+    return (
+      <Row alignItems="center" wrap="wrap" gap="2">
+        <Text role="status">
+          {denied ? t('appReportsNav.platform-denied') : t('appReportsNav.platform-error')}
+        </Text>
+        {!denied && (
+          <Button size="sm" variant="outline" isDisabled={isFetching} onPress={() => refetch()}>
+            {t('appReportsNav.retry')}
+          </Button>
+        )}
+      </Row>
+    );
+  }
+  const platforms = new Set<string>();
+  for (const row of data ?? []) {
+    const value = row?.value;
+    if (typeof value === 'string' && value.trim() && !value.includes(',')) platforms.add(value);
+  }
+  if (platforms.size < 2) return null;
+
+  const active = eventPropertyFilters.filter(filter => filter.propertyName === 'platform');
+  const selected = !active.length
+    ? ''
+    : active.length === 1 &&
+        active[0].operator === OPERATORS.equals &&
+        active[0].dataType === DATA_TYPE.string
+      ? active[0].value
+      : undefined;
+  const values = [...platforms];
+  const shortcuts = values.slice(0, INLINE_PLATFORMS);
+  const more = values.slice(INLINE_PLATFORMS);
+  const selectedOverflow = more.includes(selected) ? selected : undefined;
+  const label = t('appReportsNav.platform');
+  const all = t(labels.all);
+  const select = (value: string) => {
+    if (value === selected) return;
+    const next = eventPropertyFilters.filter(filter => filter.propertyName !== 'platform');
+    if (value) {
+      next.push({
+        propertyName: 'platform',
+        dataType: DATA_TYPE.string,
+        operator: OPERATORS.equals,
+        value,
+      });
+    }
+    router.push(updateParams(getEventPropertyParams(next)), { scroll: false });
+  };
+
+  return (
+    <Row
+      role="group"
+      aria-label={label}
+      alignItems="center"
+      wrap="wrap"
+      gap="2"
+      minWidth="0"
+      maxWidth="100%"
+    >
+      <Text color="muted">{label}:</Text>
+      {['', ...shortcuts].map(value => (
+        <Button
+          key={value}
+          size="sm"
+          aria-pressed={selected === value}
+          variant="outline"
+          onPress={() => select(value)}
+          className={styles.platform}
+        >
+          <bdi title={value || all}>{value === all ? `"${value}"` : value || all}</bdi>
+        </Button>
+      ))}
+      {more.length > 0 && (
+        <MenuTrigger>
+          <Button
+            variant="outline"
+            size="sm"
+            className={styles.platform}
+            data-active={!!selectedOverflow}
+          >
+            <bdi title={selectedOverflow}>{selectedOverflow ?? t(labels.more)}</bdi>
+            <ChevronDown size={14} aria-hidden />
+          </Button>
+          <Popover side="bottom" align="end">
+            <Menu
+              aria-label={label}
+              className={styles.platformMenu}
+              selectionMode="single"
+              selectedKeys={selectedOverflow ? [selectedOverflow] : []}
+            >
+              {more.map(value => (
+                <MenuItem key={value} id={value} onAction={() => select(value)}>
+                  <bdi>{value}</bdi>
+                </MenuItem>
+              ))}
+            </Menu>
+          </Popover>
+        </MenuTrigger>
+      )}
+    </Row>
   );
 }
