@@ -1,5 +1,6 @@
 import { renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { useApp } from '@/store/app';
 
 const nav: { pathname: string; query: Record<string, any> } = {
   pathname: '/websites/1',
@@ -58,6 +59,23 @@ describe('useFilterParameters', () => {
     const params = setup();
 
     expect(params).not.toHaveProperty('epf1');
+  });
+
+  test('dashboard date conditions use the report timezone and only stats opt into comparison', () => {
+    nav.pathname = '/websites/1/app-reports/dashboards';
+    nav.query = { epf1: '4.af.renewedAt.2026-10-01', compare: 'yoy' };
+    const timezone = useApp.getState().timezone;
+    try {
+      useApp.setState({ timezone: 'Pacific/Honolulu' });
+      expect(setup({ includeComparison: true })).toMatchObject({
+        ...nav.query,
+        timezone: 'Pacific/Honolulu',
+      });
+      expect(setup()).not.toHaveProperty('compare');
+      expect(setup({ excludeEventProperty: 'renewedAt' })).not.toHaveProperty('timezone');
+    } finally {
+      useApp.setState({ timezone });
+    }
   });
 
   test('platform suggestions omit only that property while dashboard queries keep all filters', () => {

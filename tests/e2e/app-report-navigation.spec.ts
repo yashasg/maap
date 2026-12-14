@@ -164,7 +164,7 @@ test('platform shortcuts intersect with saved card rules without leaving the das
       ],
     },
   };
-  const scope = `dashboardId=${board.id}&date=30day&compare=prev&testMode=true`;
+  const scope = `dashboardId=${board.id}&date=30day&compare=yoy&testMode=true`;
   const path = `/websites/${id}/app-reports/dashboards`;
   await page.route('**/api/**', async route => {
     const { pathname, searchParams } = new URL(route.request().url());
@@ -190,6 +190,7 @@ test('platform shortcuts intersect with saved card rules without leaving the das
       const rules = [...searchParams].filter(([key]) => /^epf\d+$/.test(key)).map(([, v]) => v);
       expect(rules).toContain('1.eq.plan.pro');
       expect(searchParams.get('event')).toBe('eq.Checkout');
+      expect(searchParams.get('compare')).toBe('yoy');
       expect(searchParams.get('tag')).toBe('test');
       const platform = rules.filter(rule => rule.startsWith('1.eq.platform.'));
       expect(platform.length).toBeLessThanOrEqual(1);

@@ -6,7 +6,9 @@ export function useActiveUsersQuery(websiteId: string, options?: ReactQueryOptio
   const { get, useQuery } = useApi();
   const filters = useFilterParameters({ includePagination: false });
   const params = Object.fromEntries(
-    Object.entries(filters).filter(([key]) => key === 'tag' || /^epf\d+$/.test(key)),
+    Object.entries(filters).filter(
+      ([key]) => key === 'tag' || key === 'timezone' || /^epf\d+$/.test(key),
+    ),
   );
   return useQuery<any>({
     queryKey: ['websites:active', websiteId, params],

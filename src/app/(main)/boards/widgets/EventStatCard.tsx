@@ -176,7 +176,7 @@ function useEventCount(
 ) {
   const { get, useQuery } = useApi();
   const { startAt, endAt, timezone } = useDateParameters();
-  const boardFilters = useFilterParameters({ includePagination: false });
+  const boardFilters = useFilterParameters({ includePagination: false, includeComparison: true });
   const params = {
     startAt,
     endAt,
