@@ -168,6 +168,53 @@ test('applies typed filters, removes chips by keyboard and clears without losing
   expect(mocks.post).not.toHaveBeenCalled();
 });
 
+test('keeps a large platform list in a menu and preserves the literal value selected', async () => {
+  mocks.get.mockResolvedValue({ data: savedBoards, count: 2 });
+  mocks.values.mockResolvedValue([
+    null,
+    { value: 'All' },
+    { value: 'iOS' },
+    { value: 'web' },
+    { value: 'Android' },
+    ...Array.from({ length: 50 }, (_, i) => ({ value: `device ${i}` })),
+  ]);
+  const { user } = render(<DashboardsScreen websiteId="app-1" />, { route: dashboard });
+  const group = within(await screen.findByRole('group', { name: 'Platform' }));
+  expect(group.getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true');
+  expect(group.getByRole('button', { name: '"All"' })).toHaveAttribute('aria-pressed', 'false');
+  expect(group.queryByText('device 49')).not.toBeInTheDocument();
+  await user.click(group.getByRole('button', { name: 'More' }));
+  await user.click(await screen.findByText('device 49'));
+  const url = new URL(getTestRouter().push.mock.calls.at(-1)[0], 'http://localhost');
+  expect(url.searchParams.get('epf0')).toBe('1.eq.platform.device 49');
+});
+
+test('recovers from unavailable shortcuts without hiding active filters or the dashboard', async () => {
+  mocks.get.mockResolvedValue({ data: savedBoards, count: 2 });
+  mocks.values
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValueOnce([{ value: 'iOS' }, { value: 'web' }]);
+  const { user } = render(<DashboardsScreen websiteId="app-1" />, {
+    route: `${dashboard}&epf0=1.eq.platform.web`,
+  });
+  expect(await screen.findByText('Could not load platforms.')).toBeVisible();
+  expect(screen.getByText('Board body')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Clear all' })).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'Retry' }));
+  expect(await screen.findByRole('button', { name: 'web' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+});
+
+test('does not offer retry for denied platform lookups', async () => {
+  mocks.get.mockResolvedValue({ data: savedBoards, count: 2 });
+  mocks.values.mockRejectedValue(Object.assign(new Error(), { status: 403 }));
+  render(<DashboardsScreen websiteId="app-1" />, { route: dashboard });
+  expect(await screen.findByText(/don’t have access to platform values/)).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
+});
+
 test('offers retry recovery when saved dashboards fail to load', async () => {
   mocks.get
     .mockRejectedValueOnce(new Error('Network unavailable'))

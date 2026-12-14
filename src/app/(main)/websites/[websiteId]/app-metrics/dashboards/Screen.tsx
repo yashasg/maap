@@ -531,7 +531,7 @@ export default function DashboardsScreen({ websiteId }: { websiteId: string }) {
               )}
             </Row>
             <WebsiteControls websiteId={websiteId} allowDateFilter={false} />
-            <BoardProvider boardId={selectedBoard.id}>
+            <BoardProvider key={selectedBoard.id} boardId={selectedBoard.id}>
               <BoardViewBody showEntityBadges={false} />
             </BoardProvider>
           </Column>

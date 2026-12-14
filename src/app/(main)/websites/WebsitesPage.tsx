@@ -427,7 +427,9 @@ function WebsiteCard({
       <div className={styles.cardHeader}>
         <div className={styles.appIdentity}>
           <Icon size="sm">{platform.icon}</Icon>
-          <Link href={appUrl}>{website.name}</Link>
+          <Link href={appUrl} title={website.name}>
+            {website.name}
+          </Link>
         </div>
         <span className={styles.platform} title={website.domain}>
           {platform.label}

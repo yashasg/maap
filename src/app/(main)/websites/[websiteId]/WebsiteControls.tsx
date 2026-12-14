@@ -35,12 +35,13 @@ export function WebsiteControls({
     allowDateFilter && !isPropertyPath(pathname, websiteId ?? currentWebsiteId);
 
   const showActions = showDateFilter || allowDownload || allowMonthFilter;
+  const columns = 'minmax(0, 1fr)';
   if (!showFilter && !showActions) return null;
 
   return (
     <Column gap>
-      <Grid columns={{ base: '1fr', md: showActions ? 'minmax(0, 1fr) auto' : '1fr' }} gap>
-        <Row alignItems="center" wrap="wrap" gap="4">
+      <Grid columns={{ base: columns, md: showActions ? `${columns} auto` : columns }} gap>
+        <Row alignItems="center" wrap="wrap" gap="4" minWidth="0">
           {showFilter && (
             <WebsiteFilterButton websiteId={websiteId} allowBounceFilter={allowBounceFilter} />
           )}

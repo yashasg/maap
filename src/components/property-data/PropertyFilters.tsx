@@ -52,6 +52,8 @@ export function PropertyFilters({
     data: queriedFields,
     isLoading,
     isFetching,
+    error,
+    refetch,
   } = usePropertyFieldsQuery(source, websiteId, eventName, {
     enabled: !providedFields,
   });
@@ -92,12 +94,23 @@ export function PropertyFilters({
     ]);
   };
 
+  if (!providedFields && error && !value.length) {
+    return (
+      <Row role="status" gap="2" wrap="wrap" alignItems="center">
+        {t('appReportsNav.properties-error')}
+        <Button variant="outline" isDisabled={isFetching} onPress={() => refetch()}>
+          {t('appReportsNav.retry')}
+        </Button>
+      </Row>
+    );
+  }
+
   return (
     <LoadingPanel
       data={fields}
       isLoading={!providedFields && isLoading}
       isFetching={!providedFields && isFetching}
-      isEmpty={!fields.length}
+      isEmpty={!fields.length && !value.length}
       height={isMobile ? undefined : '100%'}
       minHeight={isMobile ? '120px' : undefined}
       loadingPlacement={isMobile ? 'center' : 'absolute'}

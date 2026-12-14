@@ -12,10 +12,29 @@
 }
 
 .platform {
-  max-width: 100%;
+  max-width: min(14rem, 100%);
+  min-width: 0;
   min-height: 2.25rem;
-  height: auto;
-  white-space: normal;
+}
+
+.platform bdi {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.platform[aria-pressed="true"],
+.platform[data-active="true"] {
+  border-color: var(--zen-primary);
+  background: var(--zen-interactive-bg-hover);
+  color: var(--zen-fg);
+  font-weight: 700;
+}
+
+.platformMenu {
+  max-width: min(20rem, calc(100vw - 2rem));
+  max-height: min(24rem, 60dvh);
+  overflow-y: auto;
   overflow-wrap: anywhere;
 }
 

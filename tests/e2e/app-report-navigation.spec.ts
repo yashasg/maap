@@ -166,14 +166,23 @@ test('platform shortcuts intersect with saved card rules without leaving the das
   };
   const scope = `dashboardId=${board.id}&date=30day&compare=yoy&testMode=true`;
   const path = `/websites/${id}/app-reports/dashboards`;
+  let boardUnavailable = true;
   await page.route('**/api/**', async route => {
     const { pathname, searchParams } = new URL(route.request().url());
     let json: unknown = {};
     if (pathname === '/api/auth/verify') json = { id: 'reader', username: 'reader', role: 'user' };
     else if (pathname === `/api/websites/${id}`) json = { id, name: 'Store', domain: 'app.ios' };
     else if (pathname === '/api/boards') json = { data: [board], count: 1, page: 1, pageSize: 100 };
-    else if (pathname === `/api/boards/${board.id}`) json = board;
-    else if (pathname.endsWith('/app-reports/overview')) {
+    else if (pathname === `/api/boards/${board.id}`) {
+      if (boardUnavailable) {
+        boardUnavailable = false;
+        return route.fulfill({
+          status: 503,
+          json: { error: { message: 'Temporarily unavailable' } },
+        });
+      }
+      json = board;
+    } else if (pathname.endsWith('/app-reports/overview')) {
       json = { summary: { users: 57, mostUsedSdk: 'Swift', errors: 0 } };
     } else if (pathname.endsWith('/event-data/fields')) {
       json = [
@@ -185,6 +194,8 @@ test('platform shortcuts intersect with saved card rules without leaving the das
       json = [
         { value: 'iOS', total: 21 },
         { value: 'web', total: 12 },
+        { value: 'mobile'.repeat(20), total: 1 },
+        { value: 'desktop'.repeat(20), total: 1 },
       ];
     } else if (pathname.endsWith('/events/stats')) {
       const rules = [...searchParams].filter(([key]) => /^epf\d+$/.test(key)).map(([, v]) => v);
@@ -209,6 +220,8 @@ test('platform shortcuts intersect with saved card rules without leaving the das
   await page.evaluate(url => window.history.replaceState(null, '', url), `${path}?${scope}`);
   const button = (name: string | RegExp) => page.getByRole('button', { name, exact: true });
   const platform = page.getByRole('group', { name: 'Platform' });
+  await expect(page.getByText('Could not load this dashboard.')).toBeVisible();
+  await button('Retry').click();
   await expect(page.getByText('49', { exact: true })).toBeVisible();
   await button('Filter').click();
   await page.getByRole('tab', { name: /event properties/i }).click();
@@ -223,6 +236,7 @@ test('platform shortcuts intersect with saved card rules without leaving the das
     animations: 'disabled',
   });
   await page.setViewportSize({ width: 390, height: 844 });
+  expect(await platform.evaluate(el => el.getBoundingClientRect().width <= innerWidth)).toBe(true);
   await platform.getByRole('button', { name: 'web' }).click();
   await expect(page).toHaveURL(url => url.searchParams.get('epf1') === '1.eq.platform.web');
   await expect(page.getByText('12', { exact: true })).toBeVisible();

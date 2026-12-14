@@ -160,7 +160,7 @@ export function FilterBar({ websiteId }: { websiteId?: string }) {
           />
         ))}
       </Row>
-      <Row alignItems="center" marginLeft="auto">
+      <Row alignItems="center" style={{ marginInlineStart: 'auto' }}>
         {canSaveSegment && (
           <TooltipTrigger delay={0}>
             <Button
@@ -224,6 +224,8 @@ export function FilterBar({ websiteId }: { websiteId?: string }) {
   );
 }
 
+const truncate = { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } as const;
+
 const FilterItem = ({ name, label, operator, value, onRemove }) => {
   const { t, labels } = useMessages();
   return (
@@ -246,15 +248,11 @@ const FilterItem = ({ name, label, operator, value, onRemove }) => {
           wrap="wrap"
           style={{ maxWidth: '500px', minWidth: 0, overflowWrap: 'anywhere' }}
         >
-          <Text color="primary" weight="bold">
+          <Text color="primary" weight="bold" title={label} style={truncate}>
             {label}
           </Text>
           <Text color="muted">{operator}</Text>
-          <Text
-            color="primary"
-            weight="bold"
-            style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
-          >
+          <Text color="primary" weight="bold" title={value} style={truncate}>
             {value}
           </Text>
         </Row>

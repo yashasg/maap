@@ -248,6 +248,7 @@
 .card {
   position: relative;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto 1fr auto;
   min-height: 9.25rem;
   min-width: 0;
@@ -321,7 +322,8 @@
 
 .metricRow {
   align-self: end;
-  gap: 2rem;
+  flex-wrap: wrap;
+  gap: 0.75rem 2rem;
   padding-top: 1.25rem;
 }
 
@@ -342,6 +344,7 @@
   font-size: 1.35rem;
   font-weight: 650;
   font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }
 
 .metricValue[data-error="true"] {

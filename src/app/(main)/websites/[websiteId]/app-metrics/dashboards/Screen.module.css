@@ -7,6 +7,7 @@
 
 .titleBlock {
   flex: 1 1 20rem;
+  overflow-wrap: anywhere;
 }
 
 .headerActions,
