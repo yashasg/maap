@@ -185,6 +185,23 @@ test('Dashboards groups Dashboards and Notebooks in the sidebar while keeping al
   );
 });
 
+test('dashboard-only filters do not follow users to reports without filter controls', () => {
+  const root = '/websites/example/app-reports/';
+  const route = `${root}dashboards?date=7day&dashboardId=abc&epf0=1.eq.platform.web&country=US&tag=eq.test`;
+  render(
+    <AppReportNav websiteId="example" screen="dashboards">
+      Dashboard
+    </AppReportNav>,
+    { route },
+  );
+  const nav = within(screen.getByRole('navigation', { name: 'Dashboards reports' }));
+  expect(nav.getByRole('link', { name: 'Dashboards' })).toHaveAttribute('href', route);
+  expect(nav.getByRole('link', { name: 'Notebooks' })).toHaveAttribute(
+    'href',
+    `${root}notebooks?date=7day&testMode=true`,
+  );
+});
+
 test('Manage menu groups Setup and Settings with active state and keyboard navigation', async () => {
   const { user } = render(
     <AppReportNav websiteId="example" screen="setup">

@@ -17,6 +17,7 @@ import { v4 as uuid } from 'uuid';
 import { BoardViewBody } from '@/app/(main)/boards/[boardId]/BoardViewBody';
 import { BoardProvider } from '@/app/(main)/boards/BoardProvider';
 import { getComponentDefinition } from '@/app/(main)/boards/boardComponentRegistry';
+import { WebsiteControls } from '@/app/(main)/websites/[websiteId]/WebsiteControls';
 import { EmptyPlaceholder } from '@/components/common/EmptyPlaceholder';
 import { LinkButton } from '@/components/common/LinkButton';
 import { Panel } from '@/components/common/Panel';
@@ -529,6 +530,7 @@ export default function DashboardsScreen({ websiteId }: { websiteId: string }) {
                 </LinkButton>
               )}
             </Row>
+            <WebsiteControls websiteId={websiteId} allowDateFilter={false} />
             <BoardProvider boardId={selectedBoard.id}>
               <BoardViewBody showEntityBadges={false} />
             </BoardProvider>

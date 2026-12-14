@@ -10,3 +10,17 @@
 .dialog > * {
   min-height: 0;
 }
+
+.platform {
+  max-width: 100%;
+  min-height: 2.25rem;
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+@media (pointer: coarse) {
+  .platform {
+    min-height: 2.75rem;
+  }
+}

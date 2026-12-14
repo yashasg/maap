@@ -109,15 +109,18 @@ describe('useFilters', () => {
   });
 
   describe('property filters', () => {
-    test('includes event property filters only on the events path', () => {
-      nav.pathname = '/websites/1/events';
-      const { eventPropertyFilters } = setup();
+    test.each(['/websites/1/events', '/websites/1/app-reports/dashboards'])(
+      'includes event property filters on %s',
+      pathname => {
+        nav.pathname = pathname;
+        const { eventPropertyFilters } = setup();
 
-      expect(eventPropertyFilters).toEqual(['event-filter']);
-      expect(parseUniversalEventPropertyFilters).toHaveBeenCalled();
-    });
+        expect(eventPropertyFilters).toEqual(['event-filter']);
+        expect(parseUniversalEventPropertyFilters).toHaveBeenCalled();
+      },
+    );
 
-    test('excludes event property filters off the events path', () => {
+    test('excludes event property filters on the website overview', () => {
       nav.pathname = '/websites/1';
       const { eventPropertyFilters } = setup();
 

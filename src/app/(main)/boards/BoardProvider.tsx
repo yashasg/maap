@@ -1,8 +1,9 @@
 'use client';
 import { Loading, useToast } from '@umami/react-zen';
-import { createContext, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { v4 as uuid } from 'uuid';
 import { useApi, useMessages, useModified, useNavigation } from '@/components/hooks';
+import { BoardContext } from '@/components/hooks/context/useBoard';
 import { useBoardQuery } from '@/components/hooks/queries/useBoardQuery';
 import { BOARD_TYPES, getBoardType } from '@/lib/boards';
 import type { Board, BoardParameters } from '@/lib/types';
@@ -19,7 +20,7 @@ export interface BoardContextValue {
   registerLayoutGetter: (getter: LayoutGetter) => void;
 }
 
-export const BoardContext = createContext<BoardContextValue>(null);
+export { BoardContext };
 
 const createDefaultBoard = (): Partial<Board> => ({
   type: BOARD_TYPES.mixed,

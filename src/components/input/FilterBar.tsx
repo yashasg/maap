@@ -10,12 +10,9 @@ import {
   useNavigation,
   useWebsiteSegmentQuery,
 } from '@/components/hooks';
+import { clearDashboardFilters } from '@/components/hooks/useFilterScope';
 import { Bookmark, X } from '@/components/icons';
-import {
-  isSearchOperator,
-  serializeSessionPropertyFilters,
-  serializeUniversalEventPropertyFilters,
-} from '@/lib/params';
+import { isSearchOperator, serializeSessionPropertyFilters } from '@/lib/params';
 
 export function FilterBar({ websiteId }: { websiteId?: string }) {
   const { t, labels } = useMessages();
@@ -23,7 +20,14 @@ export function FilterBar({ websiteId }: { websiteId?: string }) {
   const { formatValue } = useFormat();
   const { router, pathname, updateParams, replaceParams, query } = useNavigation();
   const { segment, cohort } = query;
-  const { filters, eventPropertyFilters, sessionPropertyFilters, operatorLabels } = useFilters();
+  const {
+    filters,
+    eventPropertyFilters,
+    sessionPropertyFilters,
+    operatorLabels,
+    isDashboard,
+    getEventPropertyParams,
+  } = useFilters();
   const { data, isLoading } = useWebsiteSegmentQuery(websiteId, segment || cohort);
   const [showSaveSegment, setShowSaveSegment] = useState(false);
   const canSaveSegment =
@@ -39,7 +43,11 @@ export function FilterBar({ websiteId }: { websiteId?: string }) {
   };
 
   const handleResetFilter = () => {
-    router.push(replaceParams(query.testMode ? { testMode: query.testMode } : undefined));
+    router.push(
+      isDashboard
+        ? updateParams(clearDashboardFilters(query))
+        : replaceParams({ testMode: query.testMode }),
+    );
   };
 
   const handleSessionPropertyFilterRemove = (index: number) => {
@@ -59,19 +67,8 @@ export function FilterBar({ websiteId }: { websiteId?: string }) {
   };
 
   const handleEventPropertyFilterRemove = (index: number) => {
-    const clearedEventPropertyFilters = Object.fromEntries(
-      Object.keys(query)
-        .filter(key => /^epf\d+$/.test(key))
-        .map(key => [key, undefined]),
-    );
     const nextEventPropertyFilters = eventPropertyFilters.filter((_, i) => i !== index);
-
-    router.push(
-      updateParams({
-        ...clearedEventPropertyFilters,
-        ...serializeUniversalEventPropertyFilters(nextEventPropertyFilters),
-      }),
-    );
+    router.push(updateParams(getEventPropertyParams(nextEventPropertyFilters)));
   };
 
   const handleSegmentRemove = (type: string) => {
@@ -97,7 +94,13 @@ export function FilterBar({ websiteId }: { websiteId?: string }) {
       backgroundColor="surface-sunken"
       wrap="wrap"
     >
-      <Row alignItems="center" gap="2" wrap="wrap" width={{ base: '100%', md: 'auto' }}>
+      <Row
+        alignItems="center"
+        gap="2"
+        wrap="wrap"
+        maxWidth="100%"
+        width={{ base: '100%', md: 'auto' }}
+      >
         {segment && !isLoading && (
           <FilterItem
             name="segment"
@@ -157,7 +160,7 @@ export function FilterBar({ websiteId }: { websiteId?: string }) {
           />
         ))}
       </Row>
-      <Row alignItems="center">
+      <Row alignItems="center" marginLeft="auto">
         {canSaveSegment && (
           <TooltipTrigger delay={0}>
             <Button
@@ -206,10 +209,11 @@ export function FilterBar({ websiteId }: { websiteId?: string }) {
           </Modal>
         </ControlledDialog>
         <TooltipTrigger delay={0}>
-          <Button variant="zero" onPress={handleResetFilter}>
+          <Button variant="zero" aria-label={t(labels.clearAll)} onPress={handleResetFilter}>
             <Icon>
               <X />
             </Icon>
+            {isDashboard && t(labels.clearAll)}
           </Button>
           <Tooltip>
             <Text>{t(labels.clearAll)}</Text>
@@ -221,10 +225,13 @@ export function FilterBar({ websiteId }: { websiteId?: string }) {
 }
 
 const FilterItem = ({ name, label, operator, value, onRemove }) => {
+  const { t, labels } = useMessages();
   return (
     <Row
       border
-      padding="2"
+      paddingX="2"
+      paddingY="1"
+      maxWidth="100%"
       color
       backgroundColor
       borderRadius
@@ -232,11 +239,12 @@ const FilterItem = ({ name, label, operator, value, onRemove }) => {
       justifyContent="space-between"
       theme="dark"
     >
-      <Row alignItems="center" gap="4">
+      <Row alignItems="center" gap="2" minWidth="0">
         <Row
           alignItems="center"
           gap="2"
-          style={{ maxWidth: 'min(500px, calc(100vw - 10rem))', minWidth: 0, overflow: 'hidden' }}
+          wrap="wrap"
+          style={{ maxWidth: '500px', minWidth: 0, overflowWrap: 'anywhere' }}
         >
           <Text color="primary" weight="bold">
             {label}
@@ -250,9 +258,16 @@ const FilterItem = ({ name, label, operator, value, onRemove }) => {
             {value}
           </Text>
         </Row>
-        <Icon onClick={() => onRemove(name)} size="xs" style={{ cursor: 'pointer' }}>
-          <X />
-        </Icon>
+        <Button
+          variant="zero"
+          size="sm"
+          aria-label={`${t(labels.remove)} ${label || name} ${operator} ${value}`}
+          onPress={() => onRemove(name)}
+        >
+          <Icon size="xs">
+            <X />
+          </Icon>
+        </Button>
       </Row>
     </Row>
   );
