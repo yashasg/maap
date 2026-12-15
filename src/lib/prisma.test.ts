@@ -44,6 +44,27 @@ function createClient(): RawQueryClient {
   };
 }
 
+test('event filters probe one event and keep pivot, dashboard and report scopes distinct', () => {
+  const filters = [
+    { propertyName: 'price', dataType: 2, operator: 'gte', value: '5' },
+    { propertyName: 'price', dataType: 2, operator: 'lt', value: '10' },
+    { propertyName: 'items', dataType: 5, operator: 'c', value: 'sku' },
+  ] as const;
+  const { filterQuery, queryParams } = prisma.parseFilters({ eventPropertyFilters: filters });
+  expect(filterQuery).toContain('website_event_id = website_event.event_id');
+  expect(filterQuery).toContain('website_id = website_event.website_id');
+  expect(filterQuery).toContain('created_at between {{startDate}} and {{endDate}}');
+  expect(filterQuery.match(/from event_filter_data/g)).toHaveLength(1);
+  expect(filterQuery.match(/bool_or/g)).toHaveLength(3);
+  expect(queryParams).toMatchObject({ epf_val_0: 5, epf_val_1: 10, epf_val_2: 'sku' });
+  const pivot = prisma.getPropertyFilterQuery([...filters]);
+  expect(pivot.sql).toBe(filterQuery.replaceAll('epf_', 'pf_'));
+  expect(pivot.params).toMatchObject({ pf_val_0: 5, pf_val_1: 10 });
+  const report = prisma.getEventPropertyFilterQuery([...filters], 'UTC', 'e_prev');
+  expect(report.sql).toContain('website_event_id = e_prev.event_id');
+  expect(report.sql).not.toContain('startDate');
+});
+
 describe('getRawQueryClient', () => {
   test('uses a replica client for read queries when replicas are enabled', () => {
     const replica = createClient();

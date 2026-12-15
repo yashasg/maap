@@ -57,6 +57,15 @@ test.describe('Event data', () => {
 
     expect(filtered.status).toBe(200);
     expect(filtered.body.data.length).toBeGreaterThanOrEqual(9);
+    const pastEnd = await admin.get(`${base}/event-data`, {
+      params: dateRange(seed, {
+        event: 'purchase',
+        epf0: '3.eq.premium.true',
+        pageSize: 3,
+        page: 2,
+      }),
+    });
+    expect(pastEnd.body).toMatchObject({ data: [], count: 3, page: 2, pageSize: 3 });
     for (const row of filtered.body.data) {
       expect(row.eventName).toBe('purchase');
       expect(row.eventProperties.map((p: any) => p.dataKey)).toEqual(

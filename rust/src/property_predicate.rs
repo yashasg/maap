@@ -97,17 +97,17 @@ impl PropertyPredicates {
                 .push(" AND property_data.created_at BETWEEN ")
                 .push_bind(start)
                 .push(" AND ")
-                .push_bind(end)
-                .push(" AND property_data.data_key = ANY(")
-                .push_bind(
-                    self.event
-                        .iter()
-                        .map(|predicate| predicate.property_name.clone())
-                        .collect::<Vec<_>>(),
-                )
-                .push(")");
+                .push_bind(end);
         }
-        query.push(" HAVING ");
+        query
+            .push(" AND property_data.data_key = ANY(")
+            .push_bind(
+                self.event
+                    .iter()
+                    .map(|predicate| predicate.property_name.clone())
+                    .collect::<Vec<_>>(),
+            )
+            .push(") HAVING ");
         push_having(query, &self.event, self.timezone.as_deref());
         query.push(")");
     }
@@ -574,6 +574,15 @@ mod tests {
         assert!(sql.contains("jsonb_array_elements_text"));
         assert!(sql.contains("CASE WHEN property_data.data_type = 5"));
         assert!(sql.contains("property_data.string_value != ALL("));
+    }
+
+    #[test]
+    fn report_probes_only_requested_keys_without_clipping_prior_events() {
+        let predicates = PropertyPredicates::event_only(&params(&[("epf0", "1.eq.platform.web")]));
+        let mut query = QueryBuilder::<Postgres>::new("SELECT 1 FROM website_event e WHERE true");
+        predicates.push_for_event(&mut query, "e");
+        assert!(query.sql().contains("property_data.data_key = ANY("));
+        assert!(!query.sql().contains("created_at"));
     }
 
     #[test]
