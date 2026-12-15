@@ -1199,7 +1199,8 @@ pub fn build_router(state: AppState) -> Router {
         ))
         .route(
             "/api/websites/{website_id}/app-reports/overview",
-            get(app_overview::get_app_overview).layer(Extension(slots)),
+            get(app_overview::get_app_overview)
+                .layer(Extension((slots, app_overview::OverviewReads::default()))),
         )
         .merge(collection)
         .route("/api/heartbeat", get(heartbeat))

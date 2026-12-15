@@ -98,17 +98,27 @@ pub(crate) async fn website_pool(
     website_id: Uuid,
     access: Access,
 ) -> Result<PgPool, Response> {
+    authorized_website(state, headers, website_id, access)
+        .await
+        .map(|(pool, _)| pool)
+}
+
+pub(crate) async fn authorized_website(
+    state: &AppState,
+    headers: &HeaderMap,
+    website_id: Uuid,
+    access: Access,
+) -> Result<(PgPool, Uuid), Response> {
     let pool = database(state)?;
 
     if has_share_credentials(headers) {
         return Err(unauthorized());
     }
 
-    if user_has_website_access(&pool, headers, website_id, access).await? {
-        Ok(pool)
-    } else {
-        Err(unauthorized())
-    }
+    let user_id = authorized_website_user(&pool, headers, website_id, access)
+        .await?
+        .ok_or_else(unauthorized)?;
+    Ok((pool, user_id))
 }
 
 pub(crate) async fn entity_pool(
@@ -237,7 +247,10 @@ async fn share_aware_website_pool(
         };
     }
 
-    if user_has_website_access(&pool, headers, website_id, Access::Read).await? {
+    if authorized_website_user(&pool, headers, website_id, Access::Read)
+        .await?
+        .is_some()
+    {
         Ok(pool)
     } else {
         Err(unauthorized())
@@ -440,14 +453,14 @@ fn database(state: &AppState) -> Result<PgPool, Response> {
         .ok_or_else(|| error_response(StatusCode::SERVICE_UNAVAILABLE, "Database unavailable"))
 }
 
-async fn user_has_website_access(
+async fn authorized_website_user(
     pool: &PgPool,
     headers: &HeaderMap,
     website_id: Uuid,
     access: Access,
-) -> Result<bool, Response> {
+) -> Result<Option<Uuid>, Response> {
     let Some((user_id, user_role)) = check_bearer_auth(pool, headers, "/api/websites").await else {
-        return Ok(false);
+        return Ok(None);
     };
     let query = match access {
         Access::Read => {
@@ -500,7 +513,7 @@ async fn user_has_website_access(
             row.get::<Option<String>, _>("team_role"),
         )
     });
-    Ok(website_access_allowed(website, user_id, &user_role, access))
+    Ok(website_access_allowed(website, user_id, &user_role, access).then_some(user_id))
 }
 
 fn website_access_allowed(

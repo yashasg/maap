@@ -1,23 +1,27 @@
 use super::{
-    access::{website_pool, Access},
-    error_response, json_response,
-    lifecycle::{clamp_to_activity_floor, website_activity_floor},
+    access::{authorized_website, Access},
+    error_response,
+    lifecycle::{clamp_to_activity_floor, website_activity_floor, LifecycleScope},
     metrics::analytics_timezone,
     parse_ms_param,
     property_predicate::PropertyPredicates,
-    AppState, SERVER_TIMING_HEADER,
+    with_rust_header, AppState, SERVER_TIMING_HEADER,
 };
 use axum::{
     extract::{Path, Query, State},
     http::{HeaderMap, HeaderValue, StatusCode},
-    response::Response,
-    Extension,
+    response::{IntoResponse, Response},
+    Extension, Json,
 };
 use chrono::{DateTime, Duration, Utc};
 use serde_json::{json, Map, Value};
 use sqlx::{PgPool, Row};
-use std::{collections::HashMap, sync::Arc, time::Instant};
-use tokio::sync::Semaphore;
+use std::{
+    collections::{BTreeMap, HashMap},
+    sync::{Arc, Mutex, Weak},
+    time::Instant,
+};
+use tokio::sync::{OnceCell, Semaphore};
 use uuid::Uuid;
 
 const DIMENSIONS: [(&str, &str); 5] = [
@@ -464,16 +468,67 @@ fn format_server_timing(phases: &[(&str, std::time::Duration)]) -> String {
         .join(", ")
 }
 
+#[derive(Clone, Eq, Hash, PartialEq)]
+struct OverviewKey {
+    website_id: Uuid,
+    user_id: Uuid,
+    minimum: Option<DateTime<Utc>>,
+    // Include all query inputs (bounds, timezone, mode, filters and shape) independent of URL order.
+    params: BTreeMap<String, String>,
+}
+
+#[derive(Clone, Default)]
+pub(super) struct OverviewReads(Arc<Mutex<HashMap<OverviewKey, Weak<Flight>>>>);
+
+struct Flight {
+    reads: OverviewReads,
+    key: OverviewKey,
+    result: OnceCell<Result<(Value, String), sqlx::Error>>,
+}
+
+impl OverviewReads {
+    fn join(&self, key: OverviewKey) -> Arc<Flight> {
+        let mut pending = self.0.lock().unwrap();
+        let existing = pending.get(&key).and_then(Weak::upgrade);
+        if let Some(active) = &existing {
+            if !active.result.initialized() {
+                return active.clone();
+            }
+        }
+        let flight = Arc::new(Flight {
+            reads: self.clone(),
+            key: key.clone(),
+            result: OnceCell::new(),
+        });
+        pending.insert(key, Arc::downgrade(&flight));
+        drop(pending); // The previous flight's last reference can drop here.
+        flight
+    }
+}
+
+impl Drop for Flight {
+    fn drop(&mut self) {
+        let mut pending = self.reads.0.lock().unwrap();
+        if pending
+            .get(&self.key)
+            .is_some_and(|entry| std::ptr::eq(entry.as_ptr(), self))
+        {
+            pending.remove(&self.key);
+        }
+    }
+}
+
 pub async fn get_app_overview(
     State(state): State<AppState>,
-    Extension(slots): Extension<Arc<Semaphore>>,
+    Extension((slots, reads)): Extension<(Arc<Semaphore>, OverviewReads)>,
     Path(website_id): Path<Uuid>,
     Query(params): Query<HashMap<String, String>>,
     headers: HeaderMap,
 ) -> Response {
     let auth_started = Instant::now();
-    let pool = match website_pool(&state, &headers, website_id, Access::Read).await {
-        Ok(pool) => pool,
+    let (pool, user_id) = match authorized_website(&state, &headers, website_id, Access::Read).await
+    {
+        Ok(access) => access,
         Err(response) => return response,
     };
     let (requested_start, end) = match required_date_bounds(&params) {
@@ -490,9 +545,59 @@ pub async fn get_app_overview(
         Err(response) => return response,
     };
     let auth_dur = auth_started.elapsed();
-    let test_mode = is_test_mode(&params);
-    let properties = PropertyPredicates::event_only(&params);
-    let summary_only = is_summary_only(&params);
+    let flight = reads.join(OverviewKey {
+        website_id,
+        user_id,
+        minimum,
+        params: params.clone().into_iter().collect(),
+    });
+    // A cancelled initializer releases the cell for a waiting caller. No detached SQL work.
+    let result = flight
+        .result
+        .get_or_init(|| {
+            load_overview(
+                pool,
+                slots,
+                LifecycleScope {
+                    website_id,
+                    start,
+                    end,
+                    minimum,
+                    timezone,
+                    test_mode: is_test_mode(&params),
+                },
+                &params,
+            )
+        })
+        .await;
+    let (data, phases) = match result {
+        Ok(value) => value,
+        Err(error) => return error_response(StatusCode::INTERNAL_SERVER_ERROR, error.to_string()),
+    };
+    let mut response = with_rust_header(Json(data).into_response());
+    let timing = format!("{}, {phases}", format_server_timing(&[("auth", auth_dur)]));
+    if let Ok(value) = HeaderValue::from_str(&timing) {
+        response.headers_mut().insert(SERVER_TIMING_HEADER, value);
+    }
+    response
+}
+
+async fn load_overview(
+    pool: PgPool,
+    slots: Arc<Semaphore>,
+    scope: LifecycleScope,
+    params: &HashMap<String, String>,
+) -> Result<(Value, String), sqlx::Error> {
+    let LifecycleScope {
+        website_id,
+        start,
+        end,
+        minimum,
+        timezone,
+        test_mode,
+    } = scope;
+    let properties = PropertyPredicates::event_only(params);
+    let summary_only = is_summary_only(params);
     let comparison = params.get("comparison").is_some_and(|v| v == "true");
     let now = Utc::now();
     // Each parallel query releases its own permit, even with a one-connection pool.
@@ -534,15 +639,9 @@ pub async fn get_app_overview(
                 Value::Array(Vec::new()),
                 dimensions,
                 Vec::new(),
-                format_server_timing(&[
-                    ("auth", auth_dur),
-                    ("summary", summary_dur),
-                    ("dims", dims_dur),
-                ]),
+                format_server_timing(&[("summary", summary_dur), ("dims", dims_dur)]),
             ),
-            Err(error) => {
-                return error_response(StatusCode::INTERNAL_SERVER_ERROR, error.to_string());
-            }
+            Err(error) => return Err(error),
         }
     } else {
         match tokio::try_join!(
@@ -605,10 +704,9 @@ pub async fn get_app_overview(
                     dimensions,
                     retention,
                     if comparison {
-                        format_server_timing(&[("auth", auth_dur), ("summary", summary_dur)])
+                        format_server_timing(&[("summary", summary_dur)])
                     } else {
                         format_server_timing(&[
-                            ("auth", auth_dur),
                             ("summary", summary_dur),
                             ("dims", dims_dur),
                             ("retention", retention_dur),
@@ -616,36 +714,129 @@ pub async fn get_app_overview(
                     },
                 )
             }
-            Err(error) => {
-                return error_response(StatusCode::INTERNAL_SERVER_ERROR, error.to_string());
-            }
+            Err(error) => return Err(error),
         }
     };
 
     summary["mostUsedSdk"] = most_used_sdk(&dimensions);
 
-    let mut response = json_response(json!({
-        "identity": "clientUser",
-        "range": {
-            "startAt": start,
-            "endAt": end,
-            "timezone": timezone,
-        },
-        "summary": summary,
-        "dailyUsers": daily_users,
-        "retention": retention,
-        "dimensions": dimensions,
-    }));
-    if let Ok(value) = HeaderValue::from_str(&timing) {
-        response.headers_mut().insert(SERVER_TIMING_HEADER, value);
-    }
-    response
+    Ok((
+        json!({
+            "identity": "clientUser",
+            "range": {
+                "startAt": start,
+                "endAt": end,
+                "timezone": timezone,
+            },
+            "summary": summary,
+            "dailyUsers": daily_users,
+            "retention": retention,
+            "dimensions": dimensions,
+        }),
+        timing,
+    ))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::collections::HashSet;
+
+    fn key() -> OverviewKey {
+        OverviewKey {
+            website_id: Uuid::new_v4(),
+            user_id: Uuid::new_v4(),
+            minimum: None,
+            params: BTreeMap::from([("startAt".into(), "1".into()), ("endAt".into(), "2".into())]),
+        }
+    }
+
+    #[tokio::test]
+    async fn overlapping_reads_share_only_the_running_result() {
+        let reads = OverviewReads::default();
+        let key = key();
+        let first = reads.join(key.clone());
+        let second = reads.join(key.clone());
+        let (a, b) = tokio::join!(biased;
+            first.result.get_or_init(|| async {
+                tokio::task::yield_now().await;
+                Ok((json!({"users": 42}), String::new()))
+            }),
+            second.result.get_or_init(|| async { panic!("duplicate query") }),
+        );
+        assert!(std::ptr::eq(a, b));
+        let next = reads.join(key.clone());
+        assert!(!Arc::ptr_eq(&first, &next));
+        drop((first, second));
+        assert!(Arc::ptr_eq(&next, &reads.join(key)));
+        drop(next);
+        assert!(reads.0.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn cancelled_initializer_hands_off_and_failed_read_can_retry() {
+        let reads = OverviewReads::default();
+        let key = key();
+        let first = reads.join(key.clone());
+        let waiter = reads.join(key.clone());
+        let mut pending = Box::pin(first.result.get_or_init(std::future::pending));
+        let mut retry = Box::pin(
+            waiter
+                .result
+                .get_or_init(|| async { Err(sqlx::Error::RowNotFound) }),
+        );
+        tokio::select! {
+            biased;
+            _ = &mut pending => panic!(),
+            _ = &mut retry => panic!("should still be waiting"),
+            _ = std::future::ready(()) => {}
+        }
+        drop(pending);
+        drop(first);
+        assert!(matches!(retry.await, Err(sqlx::Error::RowNotFound)));
+        assert!(!Arc::ptr_eq(&waiter, &reads.join(key)));
+        drop(waiter);
+        assert!(reads.0.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn in_flight_scope_includes_user_app_reset_floor_and_query_inputs() {
+        let reads = OverviewReads::default();
+        let key = key();
+        let active = reads.join(key.clone());
+        for other in [
+            OverviewKey {
+                user_id: Uuid::new_v4(),
+                ..key.clone()
+            },
+            OverviewKey {
+                website_id: Uuid::new_v4(),
+                ..key.clone()
+            },
+            OverviewKey {
+                minimum: Some(Utc::now()),
+                ..key.clone()
+            },
+        ] {
+            assert!(!Arc::ptr_eq(&active, &reads.join(other)));
+        }
+        for (name, value) in [
+            ("startAt", "0"),
+            ("endAt", "3"),
+            ("timezone", "Asia/Kolkata"),
+            ("epf0", "1.eq.platform.iOS"),
+            ("testMode", "true"),
+            ("tag", "test"),
+            ("comparison", "true"),
+            ("summaryOnly", "true"),
+        ] {
+            let mut other = key.clone();
+            other.params.insert(name.into(), value.into());
+            assert!(!Arc::ptr_eq(&active, &reads.join(other)));
+        }
+        drop(active);
+        assert!(reads.0.lock().unwrap().is_empty());
+    }
 
     #[test]
     fn last_hour_is_sixty_minutes_and_deduplicates_sdk_identities() {
