@@ -54,7 +54,7 @@ ENV DATABASE_URL="postgresql://user:pass@localhost:5432/dummy"
 ARG SKIP_BUILD_GEO
 ENV SKIP_BUILD_GEO=$SKIP_BUILD_GEO
 
-RUN pnpm build:docker
+RUN MAAP_DOCKER_PROXY=1 pnpm build:docker
 
 # Production image, copy all the files and run next
 FROM node:${NODE_IMAGE_VERSION} AS runner

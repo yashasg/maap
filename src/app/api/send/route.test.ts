@@ -199,6 +199,23 @@ describe('browser collection isolation and visitor identity', () => {
     expect(saveEventMock).toHaveBeenCalledTimes(2);
   });
 
+  test('preflight and POST retain legacy URL registrations without accepting substring matches', async () => {
+    const headers = { origin: 'https://example.org' };
+    const options = () => OPTIONS(new Request('https://collector.example/api/send', { headers }));
+    const unrelated = { domain: 'https://other.example.org/example.org', listed: false };
+    const registered = { domain: 'https://www.Example.org.:8443/products', listed: false };
+    lookup.mockResolvedValueOnce([unrelated]);
+    expect((await options()).headers.has('Access-Control-Allow-Origin')).toBe(false);
+    lookup.mockResolvedValueOnce([unrelated, registered]).mockResolvedValueOnce([registered]);
+    expect((await options()).headers.get('Access-Control-Allow-Origin')).toBe(headers.origin);
+    const response = await callPOST(
+      { type: 'event', payload: { website: WEBSITE_ID, url: '/' } },
+      { headers },
+    );
+    expect(response.headers.get('Access-Control-Allow-Origin')).toBe(headers.origin);
+    expect(saveEventMock.mock.calls[0][0].browserPageview).toBe(false);
+  });
+
   test('blocks dashboard paths, including with a valid production cache token', async () => {
     const valid = await callPOST(
       { type: 'event', payload: { website: WEBSITE_ID, hostname: 'kashiworks.com', url: '/' } },

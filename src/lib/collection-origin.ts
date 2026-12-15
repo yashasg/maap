@@ -29,10 +29,13 @@ export function isAllowedCollectionOrigin(
         (!payload.url || new URL(payload.url, source).origin === normalized)
       );
     }
-    if (!domain || domain.includes('/') || /^app\.(ios|macos|android)$/i.test(domain)) return false;
+    if (!domain) return false;
     const hostname = (url: URL) => url.hostname.replace(/^www\./, '').replace(/\.$/, '');
-    const registered = new URL(`https://${domain}`);
+    const registered = new URL(domain.includes('://') ? domain : `https://${domain}`);
     const expected = hostname(registered);
+    if (/^(app\.(ios|macos|android)|(apps|itunes)\.apple\.com|play\.google\.com)$/.test(expected)) {
+      return false;
+    }
     return (
       hostname(source) === expected &&
       (!payload.hostname || hostname(new URL(`https://${payload.hostname}`)) === expected) &&
@@ -50,24 +53,24 @@ export async function collectionOrigin(headers: Headers, websiteId?: string, pay
   const origin = normalizeBrowserOrigin(raw);
   if (!origin) return null;
   const host = new URL(origin).hostname.replace(/^www\./, '').replace(/\.$/, '');
-  const [website] = await prisma.writeRawQuery(
-    `SELECT w.domain, o.origin IS NOT NULL AS listed
+  // The hostname narrows legacy URL candidates only; parse each before granting CORS.
+  const websites: { domain: string | null; listed: boolean }[] = await prisma.writeRawQuery(
+    `SELECT DISTINCT w.domain, o.origin IS NOT NULL AS listed
      FROM website w
      LEFT JOIN website_browser_origin o ON o.website_id = w.website_id AND o.origin = {{origin}}
      LEFT JOIN team t ON t.team_id = w.team_id
      WHERE w.deleted_at IS NULL AND t.deleted_at IS NULL
        AND (w.website_id = {{websiteId::uuid}} OR ({{websiteId::uuid}} IS NULL AND (
-         o.origin IS NOT NULL OR (
-           lower(w.domain) NOT IN ('app.ios', 'app.macos', 'app.android')
-           AND regexp_replace(lower(w.domain), '^www[.]|:[0-9]+$', '', 'g') = {{host}}
-         )
-       )))
-     LIMIT 1`,
+         o.origin IS NOT NULL OR strpos(lower(w.domain), {{host}}) > 0
+       )))`,
     { websiteId: websiteId ?? null, origin, host },
   );
-  if (!website) return 'missing';
-  if (!isAllowedCollectionOrigin(headers, website.domain, payload, website.listed)) return null;
-  return website.listed ? 'listed' : 'website';
+  if (!websites.length) return 'missing';
+  for (const { domain, listed } of websites) {
+    if (isAllowedCollectionOrigin(headers, domain, payload, listed))
+      return listed ? 'listed' : 'website';
+  }
+  return null;
 }
 
 export function collectionCors(request: Request, response: Response, approved = false) {

@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import createNextIntlPlugin from 'next-intl/plugin';
 import pkg from './package.json' with { type: 'json' };
+import { publicApiHeaders } from './src/lib/cors';
 import { getContentSecurityPolicy } from './src/lib/csp';
 
 const withNextIntl = createNextIntlPlugin('./src/i18n/request.ts');
@@ -16,7 +17,6 @@ const basePath = process.env.BASE_PATH || '';
 const cloudMode = process.env.CLOUD_MODE || '';
 const cloudUrl = process.env.CLOUD_URL || '';
 const collectApiEndpoint = process.env.COLLECT_API_ENDPOINT || '';
-const corsMaxAge = process.env.CORS_MAX_AGE || '';
 const defaultCurrency = process.env.DEFAULT_CURRENCY || '';
 const defaultLocale = process.env.DEFAULT_LOCALE || '';
 const forceSSL = process.env.FORCE_SSL || '';
@@ -62,28 +62,7 @@ const trackerHeaders = [
   },
 ];
 
-const apiHeaders = [
-  {
-    key: 'Access-Control-Allow-Origin',
-    value: '*',
-  },
-  {
-    key: 'Access-Control-Allow-Headers',
-    value: '*',
-  },
-  {
-    key: 'Access-Control-Allow-Methods',
-    value: 'GET, DELETE, POST, PUT, PATCH, OPTIONS',
-  },
-  {
-    key: 'Access-Control-Max-Age',
-    value: corsMaxAge || '86400',
-  },
-  {
-    key: 'Cache-Control',
-    value: 'no-cache',
-  },
-];
+const apiHeaders = Object.entries(publicApiHeaders).map(([key, value]) => ({ key, value }));
 
 // Collectors set property-specific CORS in the handler, including on rewrites.
 function publicApiSource(prefix: string) {
@@ -98,14 +77,15 @@ function publicApiSource(prefix: string) {
 
 const headers = [
   {
-    source: publicApiSource('/api'),
-    headers: apiHeaders,
-  },
-  {
     source: '/:path*',
     headers: defaultHeaders,
   },
 ];
+
+// Docker only knows the custom collector path at runtime, after static headers run.
+if (!process.env.MAAP_DOCKER_PROXY) {
+  headers.push({ source: publicApiSource('/api'), headers: apiHeaders });
+}
 
 if (isProd) {
   headers.push({

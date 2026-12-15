@@ -1,4 +1,5 @@
 import { type NextRequest, NextResponse } from 'next/server';
+import { publicApiHeaders } from '@/lib/cors';
 import { getContentSecurityPolicy } from '@/lib/csp';
 import { matchesConfiguredPath } from '@/lib/match-configured-path';
 
@@ -86,7 +87,11 @@ export default function middleware(req: NextRequest) {
     }
   }
 
-  res ??= NextResponse.next();
+  if (!res) {
+    const path = req.nextUrl.pathname;
+    const publicApi = path.startsWith('/api/') && !/^\/api\/(send|batch|record)\/?$/.test(path);
+    res = NextResponse.next(publicApi ? { headers: publicApiHeaders } : undefined);
+  }
   applyStaticScriptHeaders(req, res);
 
   // Set the CSP here, not only at build time in next.config.ts, so

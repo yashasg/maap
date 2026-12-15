@@ -2,10 +2,29 @@ import {
   getRedirectUrl,
   unstable_getResponseFromNextConfig,
 } from 'next/experimental/testing/server';
+import { NextRequest } from 'next/server';
 import { afterEach, expect, test, vi } from 'vitest';
 
 afterEach(() => {
   vi.unstubAllEnvs();
+});
+
+test('Docker applies public API headers only after resolving runtime collection aliases', async () => {
+  vi.stubEnv('MAAP_DOCKER_PROXY', '1');
+  vi.resetModules();
+  const { default: nextConfig } = await import('../../next.config');
+  const url = 'https://collector.example/api/runtime-alias';
+  const response = await unstable_getResponseFromNextConfig({ url, nextConfig });
+  expect(response.headers.has('Access-Control-Allow-Origin')).toBe(false);
+
+  vi.stubEnv('COLLECT_API_ENDPOINT', '/api/runtime-alias');
+  const { default: proxy } = await import('../../docker/proxy');
+  for (const path of ['runtime-alias', 'send', 'record', 'batch']) {
+    const result = proxy(new NextRequest(`https://collector.example/api/${path}`));
+    expect(result.headers.has('Access-Control-Allow-Origin'), path).toBe(false);
+  }
+  const api = proxy(new NextRequest('https://collector.example/api/me'));
+  expect(api.headers.get('Access-Control-Allow-Origin')).toBe('*');
 });
 
 test.each(['', '/analytics'])(

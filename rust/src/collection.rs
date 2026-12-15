@@ -485,15 +485,12 @@ fn is_allowed_collection_origin(
     let Some(domain) = domain.filter(|domain| !domain.is_empty()) else {
         return false;
     };
-    if domain.contains('/')
-        || matches!(
-            domain.to_ascii_lowercase().as_str(),
-            "app.ios" | "app.macos" | "app.android"
-        )
-    {
-        return false;
-    }
-    let Ok(registered) = Url::parse(&format!("https://{domain}")) else {
+    let domain = if domain.contains("://") {
+        domain.to_string()
+    } else {
+        format!("https://{domain}")
+    };
+    let Ok(registered) = Url::parse(&domain) else {
         return false;
     };
     let canonical = |url: &Url| {
@@ -505,6 +502,19 @@ fn is_allowed_collection_origin(
         })
     };
     let expected = canonical(&registered);
+    if matches!(
+        expected.as_deref(),
+        Some(
+            "app.ios"
+                | "app.macos"
+                | "app.android"
+                | "apps.apple.com"
+                | "itunes.apple.com"
+                | "play.google.com"
+        )
+    ) {
+        return false;
+    }
     expected.is_some()
         && canonical(&origin) == expected
         && hostname
@@ -541,19 +551,16 @@ pub(super) async fn collection_origin(
     }
     let origin = browser_origin(headers).ok_or_else(denied)?;
     let host = origin.host_str().ok_or_else(denied)?;
-    let row: Option<(Option<String>, bool)> = sqlx::query_as(
-        r#"SELECT w.domain, o.origin IS NOT NULL
+    // The hostname narrows legacy URL candidates only; parse each before granting CORS.
+    let rows: Vec<(Option<String>, bool)> = sqlx::query_as(
+        r#"SELECT DISTINCT w.domain, o.origin IS NOT NULL
            FROM website w
            LEFT JOIN website_browser_origin o ON o.website_id = w.website_id AND o.origin = $2
            LEFT JOIN team t ON t.team_id = w.team_id
            WHERE w.deleted_at IS NULL AND t.deleted_at IS NULL
              AND (w.website_id = $1 OR ($1::uuid IS NULL AND (
-               o.origin IS NOT NULL OR (
-                 lower(w.domain) NOT IN ('app.ios', 'app.macos', 'app.android')
-                 AND regexp_replace(lower(w.domain), '^www[.]|:[0-9]+$', '', 'g') = $3
-               )
-             )))
-           LIMIT 1"#,
+               o.origin IS NOT NULL OR strpos(lower(w.domain), $3) > 0
+             )))"#,
     )
     .bind(website_id)
     .bind(origin.origin().ascii_serialization())
@@ -562,12 +569,20 @@ pub(super) async fn collection_origin(
             .unwrap_or(host)
             .trim_end_matches('.'),
     )
-    .fetch_optional(pool)
+    .fetch_all(pool)
     .await
     .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?;
-    let (domain, listed) = row.ok_or_else(|| bad_request("Website not found."))?;
-    let valid = if listed {
-        hostname
+    if rows.is_empty() {
+        return Err(bad_request("Website not found."));
+    }
+    for (domain, listed) in rows {
+        if !listed {
+            if is_allowed_collection_origin(headers, domain.as_deref(), hostname, url) {
+                return Ok(false);
+            }
+            continue;
+        }
+        if hostname
             .filter(|value| !value.is_empty())
             .is_none_or(|value| {
                 Url::parse(&format!("{}://{value}", origin.scheme()))
@@ -578,10 +593,11 @@ pub(super) async fn collection_origin(
                     .join(value)
                     .is_ok_and(|url| url.origin() == origin.origin())
             })
-    } else {
-        is_allowed_collection_origin(headers, domain.as_deref(), hostname, url)
-    };
-    valid.then_some(listed).ok_or_else(denied)
+        {
+            return Ok(true);
+        }
+    }
+    Err(denied())
 }
 
 #[derive(Clone, Copy)]
@@ -2578,6 +2594,23 @@ mod tests {
         assert!(browser_origin(&headers).is_none());
         for origin in ["https://kashiworks.com", "https://WWW.KASHIWORKS.COM:8443"] {
             headers.insert(header::ORIGIN, origin.parse().unwrap());
+            for domain in [
+                "https://kashiworks.com",
+                "https://www.Kashiworks.com.:8443/products",
+            ] {
+                assert!(is_allowed_collection_origin(
+                    &headers,
+                    Some(domain),
+                    None,
+                    Some("/products")
+                ));
+            }
+            assert!(!is_allowed_collection_origin(
+                &headers,
+                Some("https://other.example/kashiworks.com"),
+                None,
+                None
+            ));
             assert!(is_allowed_collection_origin(
                 &headers,
                 Some("kashiworks.com"),
