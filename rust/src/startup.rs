@@ -4,8 +4,10 @@ use std::{fs, io, path::Path, time::Duration};
 
 fn check_version(version: &str) -> Result<(), &'static str> {
     match version.parse::<u32>() {
-        Ok(90400..) => Ok(()),
-        Ok(_) => Err("Database version is not compatible. Please upgrade to 9.4.0 or greater."),
+        Ok(120014..) => Ok(()),
+        Ok(_) => Err(
+            "Database version is not compatible. Please upgrade to PostgreSQL 12.14 or greater.",
+        ),
         Err(_) => Err("Unable to determine database version."),
     }
 }
@@ -97,12 +99,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn database_version_check_preserves_the_existing_gate() {
+    fn database_version_check_enforces_the_documented_postgres_minimum() {
         assert!(check_version("").is_err());
         assert!(check_version("9.4").is_err());
-        assert!(check_version("90399").is_err());
-        assert!(check_version("90400").is_ok());
+        assert!(check_version("120013").is_err());
         assert!(check_version("120014").is_ok());
+        assert!(check_version("160000").is_ok());
     }
 
     #[test]

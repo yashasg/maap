@@ -5,8 +5,8 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import chalk from 'chalk';
 import { PrismaClient } from '../generated/prisma/client.js';
 
-const MIN_VERSION = '9.4.0';
-const MIN_VERSION_NUM = 90400;
+const MIN_VERSION = '12.14';
+const MIN_VERSION_NUM = 120014;
 
 if (process.env.SKIP_DB_CHECK) {
   console.log('Skipping database check.');
