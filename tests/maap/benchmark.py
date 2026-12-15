@@ -9,6 +9,7 @@ import argparse
 import json
 import math
 import os
+import re
 import secrets
 import socket
 import subprocess
@@ -55,7 +56,11 @@ def request(port, path, body=None, token=None):
         conn.close()
 
 
-def workload(port, samples, users):
+def percentile(values, fraction):
+    return sorted(values)[math.ceil(len(values) * fraction) - 1]
+
+
+def workload(port, samples, users, contention):
     token = request(port, "/api/auth/login", '{"username":"admin","password":"umami"}')["token"]
     key = request(port, "/api/me/api-keys", '{"name":"benchmark"}', token)["key"]
     end = datetime.now(timezone.utc) - timedelta(days=1)
@@ -66,8 +71,26 @@ def workload(port, samples, users):
         "name": "get_app_overview", "arguments": {
             "websiteId": APP, "startAt": start.isoformat(), "endAt": end.isoformat(), "timezone": "UTC"
         }}})
-    barrier = Barrier(len(TARGETS), timeout=60)
-    timings = {name: [] for name in TARGETS}
+    reads = {
+        "overview": (overview, None, token),
+        "filtered": (overview + "&epf0=1.eq.platform.iOS&epf1=1.eq.tier.paid", None, token),
+        "mcp": ("/mcp", rpc, key),
+    }
+    if contention:
+        # Split the seed's one-event-per-minute range into two nonempty equal periods.
+        first = (end - timedelta(days=29)).replace(hour=0, minute=0, second=0, microsecond=0)
+        lo = int(first.timestamp() * 1000)
+        half = users * 5 * 60000
+        base = overview.split("&startAt=")[0]
+        reads.update({
+            "duplicate": reads["overview"],
+            "current": (f"{base}&startAt={lo+half}&endAt={lo+2*half-1}", None, token),
+            "previous": (f"{base}&startAt={lo}&endAt={lo+half-1}&comparison=true", None, token),
+            "versions": (overview.replace("/overview?", "/versions?dimension=appVersion&"), None, token),
+        })
+    timings = {name: [] for name in (*reads, "ingest1", "ingest50", "ingest100")}
+    barrier = Barrier(len(timings), timeout=60)
+    print(f"concurrency={len(timings)}", flush=True)
 
     def measure(name, path, body=None, auth=None, size=None):
         barrier.wait()
@@ -76,22 +99,29 @@ def workload(port, samples, users):
         timings[name].append((perf_counter() - before) * 1000)
         if size:
             require(data, {"accepted": size, "rejected": 0, "dropped": 0})
+        elif name == "versions":
+            require(data["totalEvents"], users * 10)
         else:
             if name == "mcp":
                 require(data["result"]["isError"], False)
                 data = data["result"]["structuredContent"]
             summary = data["summary"]
-            require((summary["events"], summary["users"]),
-                    (users, users // 10) if name == "filtered" else (users * 10, users))
+            expected = (users * 10, users)
+            if name == "filtered":
+                expected = (users, users // 10)
+            elif name in ("current", "previous"):
+                expected = (users * 5, users)
+                begin = 0 if name == "previous" else users * 5
+                finish = begin + users * 5
+                require([row["y"] for row in data["dailyUsers"]],
+                        [min(users, min(day + 1440, finish) - max(day, begin))
+                         for day in range(begin // 1440 * 1440, finish, 1440)])
+            require((summary["events"], summary["users"]), expected)
+            require(summary["errors"], 0)
 
-    with ThreadPoolExecutor(max_workers=len(TARGETS)) as workers:
+    with ThreadPoolExecutor(max_workers=len(timings)) as workers:
         for wave in range(samples + 1):
-            jobs = [
-                workers.submit(measure, "overview", overview, None, token),
-                workers.submit(measure, "filtered", overview + "&epf0=1.eq.platform.iOS&epf1=1.eq.tier.paid",
-                               None, token),
-                workers.submit(measure, "mcp", "/mcp", rpc, key),
-            ]
+            jobs = [workers.submit(measure, name, *args) for name, args in reads.items()]
             for size in (1, 50, 100):
                 signal = {"appID": APP, "sessionID": str(uuid4()), "clientUser": secrets.token_hex(32),
                           "type": "Bench", "isTestMode": "false", "receivedAt": datetime.now(timezone.utc).isoformat()}
@@ -102,13 +132,23 @@ def workload(port, samples, users):
             for job in jobs:
                 job.result()
 
+    print(f"reports={len(reads)*(samples+1)} errors=0")
     for name, values in timings.items():
-        warm = sorted(values[1:])
-        p95 = warm[math.ceil(samples * .95) - 1]
-        limit = TARGETS[name]
+        warm = values[1:]
+        p95 = percentile(warm, .95)
+        limit = TARGETS.get(name)
+        target = f" target=<{limit}ms {'PASS' if p95 < limit else 'MISS'}" if limit else ""
         print(f"{name:10} cold(n=1)={values[0]:.1f}ms warm(n={samples}) "
-              f"p50={warm[math.ceil(samples / 2)-1]:.1f}ms p95={p95:.1f}ms "
-              f"target=<{limit}ms {'PASS' if p95 < limit else 'MISS'}", flush=True)
+              f"p50={percentile(warm, .5):.1f}ms p95={p95:.1f}ms{target}", flush=True)
+
+
+def server_usage(pid, stop):
+    peak = 0
+    while True:
+        elapsed, rss = run("ps", "-p", str(pid), "-o", "time=", "-o", "rss=").split()
+        peak = max(peak, int(rss))
+        if stop.wait(.1):
+            return f"rust_cpu={elapsed} rust_sampled_peak_rss={peak/1024:.1f}MiB"
 
 
 def monitor(stop):
@@ -152,8 +192,8 @@ def benchmark(tmp, args):
         require(sql("SELECT (SELECT count(*) FROM website_event), count(*) FROM event_data"), f"{events}|{properties}")
         jit_available = sql("SELECT pg_jit_available()") == "t"
         print(f"{sql('SHOW server_version')} jit_available={jit_available} "
-              f"events={events} properties={properties} concurrency=6", flush=True)
-        profiles = [(4, "on", 0, 10)]
+              f"events={events} properties={properties}", flush=True)
+        profiles = [(4, "on", 0, args.pool)]
         if args.matrix:
             profiles.extend([(2, "on", 0, 10), (4, "on", 2, 10)])
             if jit_available:
@@ -178,15 +218,31 @@ def benchmark(tmp, args):
                               MAAP_DB_MAX_CONNECTIONS=str(pool), APP_SECRET=secrets.token_hex(32),
                               DATABASE_URL=f"postgresql://bench@localhost/trial?host={quote(tmp, safe='')}")
             stop = Event()
-            with ThreadPoolExecutor(1) as worker:
+            server_env["MAAP_SLOW_REQUEST_MS"] = "1"
+            with ThreadPoolExecutor(2) as worker, tempfile.TemporaryFile(mode="w+") as log:
                 before = perf_counter()
                 with subprocess.Popen([ROOT / "rust/target/release/maap-server"], cwd=tmp, env=server_env,
-                                      stdout=subprocess.PIPE, text=True) as server:
+                                      stdout=subprocess.PIPE, stderr=log, text=True) as server:
                     try:
                         memory = worker.submit(monitor, stop)
                         require(server.stdout.readline().strip(), f"maap-server (rust) listening on http://{HOST}:{port}")
                         print(f"rust_startup_ms={(perf_counter()-before)*1000:.1f}", flush=True)
-                        workload(port, args.samples, users)
+                        usage = worker.submit(server_usage, server.pid, stop)
+                        workload(port, args.samples, users, args.contention)
+                        stop.set()
+                        print(usage.result())
+                        log.seek(0)
+                        waits = [float(ms) for ms in re.findall(r"acquire_ms=([\d.]+)", log.read())]
+                        if waits:
+                            print(f"ingest_pool_acquire_p95={percentile(waits, .95):.1f}ms "
+                                  f"(batches >=1ms, n={len(waits)})")
+                        calls, ms, overview_calls = sql("""SELECT sum(calls), round(sum(total_exec_time)::numeric, 1),
+                            sum(calls) FILTER (WHERE query LIKE '%AS daily_users%'
+                              OR query LIKE '%keys.dimension%' OR query LIKE '%candidate_cohorts%')
+                            FROM pg_stat_statements
+                            WHERE dbid = (SELECT oid FROM pg_database WHERE datname = current_database())""",
+                            "trial").split("|")
+                        print(f"sql_calls={calls} sql_exec_ms={ms} overview_report_sql_calls={overview_calls}")
                         expected = 151 * (args.samples + 1)
                         counts = sql("""SELECT count(DISTINCT e.event_id), count(*),
                             count(DISTINCT d.string_value) FILTER (WHERE d.data_key = 'marker')
@@ -199,6 +255,10 @@ def benchmark(tmp, args):
                         before = perf_counter()
                         run("pg_dump", "-Fc", "-f", os.devnull, "trial", env=env)
                         print(f"persisted={expected} pg_dump_seconds={perf_counter()-before:.2f}")
+                    except Exception:
+                        log.seek(0)
+                        print(log.read()[-2000:])
+                        raise
                     finally:
                         stop.set()
                         server.terminate()
@@ -213,11 +273,15 @@ if __name__ == "__main__":
     parser.add_argument("--samples", type=int, default=20, help="warm samples per endpoint")
     parser.add_argument("--smoke", action="store_true", help="700 events, 27k properties, one warm sample")
     parser.add_argument("--matrix", action="store_true", help="vary one setting at a time")
+    parser.add_argument("--contention", action="store_true", help="add duplicate, comparison and Versions reads")
+    parser.add_argument("--pool", type=int, default=10, choices=range(1, 11), help="SQLx pool size")
     args = parser.parse_args()
     if args.smoke:
         args.samples = 1
     if args.samples < 1:
         parser.error("samples must be positive")
+    if args.matrix and args.pool != 10:
+        parser.error("--matrix requires the default pool")
     run("cargo", "build", "--locked", "--release", "--manifest-path", ROOT / "rust/Cargo.toml",
         "--target-dir", ROOT / "rust/target")
     with tempfile.TemporaryDirectory(prefix="maap-", dir="/tmp") as tmp:

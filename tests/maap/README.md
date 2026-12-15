@@ -1,5 +1,7 @@
 # TelemetryDeck adapter tests
 
+Run `python3 tests/maap/benchmark.py` with Cargo and PostgreSQL (including `pg_stat_statements`) on PATH for a disposable mixed-load run. Add `--contention` to overlap the original six requests with an identical Overview, adjacent current/previous periods and Versions. Use `--pool 1 --smoke` for a small-pool correctness check. Compare like-for-like runs: SQL counters cover the trial database through the last wave, Rust CPU and peak RSS are sampled with `ps`, and pool acquisition is cumulative per ingestion batch logged at 1 ms or slower. HTTP or data mismatches abort the run.
+
 Run `node --test tests/maap/*.test.mjs` (Node 22.23.4+ with native TypeScript stripping). No package installation, database, or network required.
 
 **`representative-swift-batch.json` is a synthetic, hand-authored example, not a debug capture.**
