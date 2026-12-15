@@ -1,7 +1,7 @@
 use super::*;
 use crate::audience::Audience;
 use chrono::{Duration, Months, NaiveDate, NaiveDateTime};
-use sqlx::{Postgres, QueryBuilder};
+use sqlx::{Connection, PgConnection, Postgres, QueryBuilder};
 
 #[derive(Clone, Copy)]
 pub(super) struct DateRange {
@@ -859,16 +859,92 @@ fn pagination(params: &HashMap<String, String>) -> Result<(i64, i64), String> {
     Ok((limit, offset))
 }
 
+type EventDay = (DateTime<Utc>, Uuid, Uuid);
+
+async fn next_event_day(
+    db: &mut PgConnection,
+    after: Option<EventDay>,
+) -> Result<Option<EventDay>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT day, website_id, revision FROM daily_event_counts
+         WHERE counts IS NULL AND day <= now() - interval '24 hours'
+           AND (day, website_id) > (coalesce($1, '-infinity'::timestamptz), $2)
+         ORDER BY day, website_id LIMIT 1",
+    )
+    .bind(after.map(|key| key.0))
+    .bind(after.map_or(Uuid::nil(), |key| key.1))
+    .fetch_optional(db)
+    .await
+}
+
+async fn refresh_day(
+    db: &mut PgConnection,
+    (day, site, revision): EventDay,
+) -> Result<bool, sqlx::Error> {
+    // Aggregate without holding the writer's row lock. A concurrent write changes
+    // the revision, so even an older snapshot waiting to publish cannot win.
+    let mut tx = db.begin().await?;
+    sqlx::query("SET LOCAL statement_timeout = '5s'")
+        .execute(&mut *tx)
+        .await?;
+    let result = sqlx::query(
+        r#"WITH totals AS MATERIALIZED (
+             SELECT event_name, coalesce(tag, '') = 'test' AS test, count(*) AS n
+             FROM website_event
+             WHERE website_id = $1 AND created_at >= $2 AND created_at < $2 + interval '24 hours'
+               AND event_type = 2 AND event_name <> ''
+             GROUP BY 1, 2 LIMIT 10001
+           )
+           UPDATE daily_event_counts SET counts = (
+             SELECT CASE WHEN count(*) > 10000 THEN '{}'::jsonb ELSE jsonb_build_object(
+               'release', coalesce(jsonb_object_agg(event_name, n) FILTER (WHERE NOT test), '{}'),
+               'test', coalesce(jsonb_object_agg(event_name, n) FILTER (WHERE test), '{}')
+             ) END FROM totals
+           )
+           WHERE website_id = $1 AND day = $2 AND revision = $3 AND counts IS NULL"#,
+    )
+    .bind(site)
+    .bind(day)
+    .bind(revision)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(result.rows_affected() == 1)
+}
+
+pub(super) async fn refresh_event_days(pool: PgPool) {
+    let mut after = None;
+    while !pool.is_closed() {
+        let mut delay = 1000;
+        if let Some(mut db) = pool.try_acquire() {
+            match next_event_day(&mut db, after).await {
+                Ok(Some(key)) => {
+                    after = Some(key);
+                    match refresh_day(&mut db, key).await {
+                        Ok(_) => delay = 100,
+                        Err(error) => eprintln!("Event day refresh will retry: {error}"),
+                    }
+                }
+                Ok(None) => after = None,
+                Err(error) => eprintln!("Event day queue unavailable: {error}"),
+            }
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(delay)).await;
+    }
+}
+
 fn daily_event_mode(filters: &Filters, audience: &Audience) -> Option<bool> {
     if !audience.is_empty() || filters.exclude_bounce {
         return None;
     }
-    let [tag, event] = filters.specs.as_slice() else {
+    let [first, second] = filters.specs.as_slice() else {
         return None;
     };
-    if tag.name != "tag" || event.name != "eventType" {
-        return None;
-    }
+    let tag = match (first.name, second.name) {
+        ("tag", "eventType") => first,
+        ("eventType", "tag") => second,
+        _ => return None,
+    };
     match &tag.value {
         FilterValue::Text { operator, values }
             if values == &["test"] && matches!(*operator, "eq" | "neq") =>
@@ -899,7 +975,7 @@ fn daily_event_query(
             r#" AS test), covered AS (
               SELECT day, counts -> CASE WHEN test THEN 'test' ELSE 'release' END AS totals
               FROM daily_event_counts, scope
-              WHERE website_id = site AND counts IS NOT NULL AND day >= lo
+              WHERE website_id = site AND counts ? CASE WHEN test THEN 'test' ELSE 'release' END AND day >= lo
                 AND day <= least(hi + interval '1 microsecond', now()) - interval '24 hours'
             ), gaps AS (
               SELECT coalesce(lag(boundary) OVER (ORDER BY boundary) + interval '24 hours', lo) AS first,
@@ -1561,10 +1637,24 @@ mod tests {
         };
         let query =
             |params| metric_query(site, range, "event", &params, &Audience::default()).unwrap();
+        for (params, eligible) in [
+            (HashMap::new(), true),
+            (HashMap::from([("testMode".into(), "true".into())]), true),
+            (HashMap::from([("tag".into(), "test".into())]), true),
+            (HashMap::from([("event".into(), "Open".into())]), false),
+            (HashMap::from([("tag".into(), "beta".into())]), false),
+        ] {
+            assert_eq!(query(params).sql().contains("daily_event_counts"), eligible);
+        }
+        let stale = next_event_day(&mut db, None).await.unwrap().unwrap();
+        sqlx::query("INSERT INTO website_event (created_at) VALUES ('2024-03-09 00:00Z')")
+            .execute(&mut *db)
+            .await
+            .unwrap();
+        assert!(!refresh_day(&mut db, stale).await.unwrap());
         for (change, expected) in [
-            ("SELECT 1", 4),
             (
-                r#"UPDATE daily_event_counts SET counts = '{"release":{"Open":2},"test":{"Open":1}}' WHERE day='2024-03-10 00:00Z'"#,
+                "UPDATE daily_event_counts SET counts=NULL, revision=gen_random_uuid()",
                 4,
             ),
             (
@@ -1576,7 +1666,17 @@ mod tests {
                 4,
             ),
         ] {
-            sqlx::raw_sql(change).execute(&mut *db).await.unwrap();
+            sqlx::query(change).execute(&mut *db).await.unwrap();
+            let raw = query(HashMap::new())
+                .build_query_as::<(String, i64)>()
+                .fetch_all(&mut *db)
+                .await
+                .unwrap();
+            assert_eq!(raw, [("Open".into(), expected)]);
+            while let Some(key) = next_event_day(&mut db, None).await.unwrap() {
+                assert!(refresh_day(&mut db, key).await.unwrap());
+                assert!(!refresh_day(&mut db, key).await.unwrap());
+            }
             for (params, n) in [
                 (HashMap::new(), expected),
                 (HashMap::from([("tag".into(), "test".into())]), 1),

@@ -1414,6 +1414,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     tokio::spawn(log_latencies());
     if let Some(pool) = &state.db {
         tokio::spawn(app_overview::backfill_dimensions(pool.clone()));
+        tokio::spawn(metrics::refresh_event_days(pool.clone()));
     }
     axum::serve(listener, build_router(state)).await?;
     Ok(())

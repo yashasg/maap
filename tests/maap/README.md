@@ -6,6 +6,8 @@ Migration 36 projects five Overview dimensions and string `platform` values from
 
 Migration 37 tracks custom event counts by website and UTC day. Rust `metrics?type=event` combines complete days with raw gaps after resolving the requested period and reset floor. Test and release totals are separate. Searches, other filters and distinct-user metrics keep their raw queries. Both collectors invalidate changed days in the event transaction; missing or NULL counts are never treated as zero.
 
+Rust refreshes one closed website-day at a time using an idle connection, with a 5-second statement timeout and a 100 ms pause between days. It retries dirty days after a pass and on restart. Days above 10,000 name/mode groups use raw reads (`counts = '{}'`) to bound JSON aggregation. Rebuild a website’s days with `UPDATE daily_event_counts SET counts = NULL, revision = gen_random_uuid() WHERE website_id = '<uuid>';`. The worker replaces totals, never increments them.
+
 Run `node --test tests/maap/*.test.mjs` (Node 22.23.4+ with native TypeScript stripping). No package installation, database, or network required.
 
 **`representative-swift-batch.json` is a synthetic, hand-authored example, not a debug capture.**
