@@ -1,23 +1,24 @@
 use super::{
     access::{authorized_website, Access},
     error_response,
-    lifecycle::{clamp_to_activity_floor, website_activity_floor, LifecycleScope},
+    lifecycle::{clamp_to_activity_floor, LifecycleScope},
     metrics::analytics_timezone,
     parse_ms_param,
     property_predicate::PropertyPredicates,
     with_rust_header, AppState, SERVER_TIMING_HEADER,
 };
 use axum::{
+    body::Bytes,
     extract::{Path, Query, State},
-    http::{HeaderMap, HeaderValue, StatusCode},
+    http::{header::CONTENT_TYPE, HeaderMap, HeaderValue, StatusCode},
     response::{IntoResponse, Response},
-    Extension, Json,
+    Extension,
 };
 use chrono::{DateTime, Duration, Utc};
 use serde_json::{json, Map, Value};
 use sqlx::{PgPool, Row};
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, HashMap, VecDeque},
     sync::{Arc, Mutex, Weak},
     time::Instant,
 };
@@ -482,23 +483,68 @@ struct OverviewKey {
     website_id: Uuid,
     user_id: Uuid,
     minimum: Option<DateTime<Utc>>,
+    timezone: String,
+    snapshot: String,
     // Include all query inputs (bounds, timezone, mode, filters and shape) independent of URL order.
     params: BTreeMap<String, String>,
 }
 
+const CACHE_TTL: std::time::Duration = std::time::Duration::from_secs(5);
+const CACHE_ENTRIES: usize = 16;
+
+#[derive(Default)]
+struct Registry {
+    pending: HashMap<OverviewKey, Weak<Flight>>,
+    ready: VecDeque<(OverviewKey, Instant, Bytes)>,
+}
+
 #[derive(Clone, Default)]
-pub(super) struct OverviewReads(Arc<Mutex<HashMap<OverviewKey, Weak<Flight>>>>);
+pub(super) struct OverviewReads(Arc<Mutex<Registry>>);
 
 struct Flight {
     reads: OverviewReads,
     key: OverviewKey,
-    result: OnceCell<Result<(Value, String), sqlx::Error>>,
+    result: OnceCell<Result<(Bytes, String), sqlx::Error>>,
 }
 
 impl OverviewReads {
+    fn cached(&self, key: &OverviewKey, now: Instant) -> Option<Bytes> {
+        let mut registry = self.0.lock().unwrap();
+        registry
+            .ready
+            .retain(|(_, at, _)| now.duration_since(*at) < CACHE_TTL);
+        registry
+            .ready
+            .iter()
+            .find(|(k, _, _)| k == key)
+            .map(|(_, _, data)| data.clone())
+    }
+
+    fn remember(&self, key: &OverviewKey, data: &Bytes) {
+        if data.len() > 64 * 1024
+            || key.snapshot.len() > 4096
+            || key.params.len() > 64
+            || key
+                .params
+                .iter()
+                .map(|(k, v)| k.len() + v.len())
+                .sum::<usize>()
+                > 4096
+        {
+            return;
+        }
+        let mut registry = self.0.lock().unwrap();
+        if registry.ready.len() == CACHE_ENTRIES {
+            registry.ready.pop_front();
+        }
+        registry
+            .ready
+            .push_back((key.clone(), Instant::now(), data.clone()));
+    }
+
     fn join(&self, key: OverviewKey) -> Arc<Flight> {
-        let mut pending = self.0.lock().unwrap();
-        let existing = pending.get(&key).and_then(Weak::upgrade);
+        let mut registry = self.0.lock().unwrap();
+        let existing = registry.pending.get(&key).and_then(Weak::upgrade);
         if let Some(active) = &existing {
             if !active.result.initialized() {
                 return active.clone();
@@ -509,20 +555,21 @@ impl OverviewReads {
             key: key.clone(),
             result: OnceCell::new(),
         });
-        pending.insert(key, Arc::downgrade(&flight));
-        drop(pending); // The previous flight's last reference can drop here.
+        registry.pending.insert(key, Arc::downgrade(&flight));
+        drop(registry); // The previous flight's last reference can drop here.
         flight
     }
 }
 
 impl Drop for Flight {
     fn drop(&mut self) {
-        let mut pending = self.reads.0.lock().unwrap();
-        if pending
+        let mut registry = self.reads.0.lock().unwrap();
+        if registry
+            .pending
             .get(&self.key)
             .is_some_and(|entry| std::ptr::eq(entry.as_ptr(), self))
         {
-            pending.remove(&self.key);
+            registry.pending.remove(&self.key);
         }
     }
 }
@@ -544,9 +591,17 @@ pub async fn get_app_overview(
         Ok(bounds) => bounds,
         Err(response) => return response,
     };
-    let minimum = match website_activity_floor(&pool, website_id).await {
-        Ok(minimum) => minimum,
-        Err(response) => return response,
+    // ponytail: the full MVCC snapshot includes in-progress transactions, not just
+    // a high-water mark. Unrelated commits cost a miss; no writer needs a cache lock.
+    let (minimum, snapshot) = match sqlx::query_as(
+        "SELECT (SELECT reset_at FROM website WHERE website_id = $1), pg_current_snapshot()::text",
+    )
+    .bind(website_id)
+    .fetch_one(&pool)
+    .await
+    {
+        Ok(scope) => scope,
+        Err(error) => return error_response(StatusCode::INTERNAL_SERVER_ERROR, error.to_string()),
     };
     let start = clamp_to_activity_floor(requested_start, minimum);
     let timezone = match analytics_timezone(&pool, &params, false).await {
@@ -558,37 +613,86 @@ pub async fn get_app_overview(
         website_id,
         user_id,
         minimum,
+        timezone: timezone.clone(),
+        snapshot,
         params: params.clone().into_iter().collect(),
     });
     // A cancelled initializer releases the cell for a waiting caller. No detached SQL work.
     let result = flight
         .result
-        .get_or_init(|| {
-            load_overview(
-                pool,
-                slots,
-                LifecycleScope {
-                    website_id,
-                    start,
-                    end,
-                    minimum,
-                    timezone,
-                    test_mode: is_test_mode(&params),
-                },
-                &params,
-            )
+        .get_or_init(|| async {
+            let scope = LifecycleScope {
+                website_id,
+                start,
+                end,
+                minimum,
+                timezone,
+                test_mode: is_test_mode(&params),
+            };
+            if let Some(data) = reads.cached(&flight.key, Instant::now()) {
+                let _slot = slots
+                    .acquire()
+                    .await
+                    .expect("analytics semaphore stays open");
+                let started = Instant::now();
+                let mut report: Value =
+                    serde_json::from_slice(&data).map_err(|e| sqlx::Error::Decode(e.into()))?;
+                report["summary"]["usersLastHour"] = current_users(&pool, &scope, &params).await?;
+                return Ok((
+                    encode(&report)?,
+                    format_server_timing(&[("cache", started.elapsed())]),
+                ));
+            }
+            let (report, phases) = load_overview(pool, slots, scope, &params).await?;
+            let data = encode(&report)?;
+            reads.remember(&flight.key, &data);
+            Ok((data, phases))
         })
         .await;
     let (data, phases) = match result {
         Ok(value) => value,
         Err(error) => return error_response(StatusCode::INTERNAL_SERVER_ERROR, error.to_string()),
     };
-    let mut response = with_rust_header(Json(data).into_response());
+    let mut response =
+        with_rust_header(([(CONTENT_TYPE, "application/json")], data.clone()).into_response());
     let timing = format!("{}, {phases}", format_server_timing(&[("auth", auth_dur)]));
     if let Ok(value) = HeaderValue::from_str(&timing) {
         response.headers_mut().insert(SERVER_TIMING_HEADER, value);
     }
     response
+}
+
+fn encode(report: &Value) -> Result<Bytes, sqlx::Error> {
+    serde_json::to_vec(report)
+        .map(Bytes::from)
+        .map_err(|e| sqlx::Error::Encode(e.into()))
+}
+
+async fn current_users(
+    pool: &PgPool,
+    scope: &LifecycleScope,
+    params: &HashMap<String, String>,
+) -> Result<Value, sqlx::Error> {
+    let now = Utc::now();
+    let query = sqlx::query(
+        r#"SELECT count(DISTINCT NULLIF(s.distinct_id, '')) AS users
+           FROM website_event e JOIN session s USING (website_id, session_id)
+           WHERE e.website_id = $1 AND e.created_at BETWEEN $2 AND $3
+             AND (coalesce(e.tag, '') = 'test') = $4"#,
+    )
+    .bind(scope.website_id)
+    .bind(clamp_to_activity_floor(
+        last_hour_cutoff(now),
+        scope.minimum,
+    ))
+    .bind(now)
+    .bind(scope.test_mode);
+    let row = PropertyPredicates::event_only(params)
+        .fetch_report(pool, query)
+        .await?
+        .pop()
+        .ok_or(sqlx::Error::RowNotFound)?;
+    Ok(Value::from(row.try_get::<i64, _>("users")?))
 }
 
 async fn load_overview(
@@ -756,6 +860,8 @@ mod tests {
             website_id: Uuid::new_v4(),
             user_id: Uuid::new_v4(),
             minimum: None,
+            timezone: "UTC".into(),
+            snapshot: "1:2:".into(),
             params: BTreeMap::from([("startAt".into(), "1".into()), ("endAt".into(), "2".into())]),
         }
     }
@@ -769,7 +875,7 @@ mod tests {
         let (a, b) = tokio::join!(biased;
             first.result.get_or_init(|| async {
                 tokio::task::yield_now().await;
-                Ok((json!({"users": 42}), String::new()))
+                Ok((Bytes::from_static(br#"{"users":42}"#), String::new()))
             }),
             second.result.get_or_init(|| async { panic!("duplicate query") }),
         );
@@ -779,7 +885,7 @@ mod tests {
         drop((first, second));
         assert!(Arc::ptr_eq(&next, &reads.join(key)));
         drop(next);
-        assert!(reads.0.lock().unwrap().is_empty());
+        assert!(reads.0.lock().unwrap().pending.is_empty());
     }
 
     #[tokio::test]
@@ -805,7 +911,29 @@ mod tests {
         assert!(matches!(retry.await, Err(sqlx::Error::RowNotFound)));
         assert!(!Arc::ptr_eq(&waiter, &reads.join(key)));
         drop(waiter);
-        assert!(reads.0.lock().unwrap().is_empty());
+        assert!(reads.0.lock().unwrap().pending.is_empty());
+    }
+
+    #[test]
+    fn completed_reads_expire_are_bounded_and_cannot_cross_snapshots() {
+        let reads = OverviewReads::default();
+        let old = key();
+        let new = OverviewKey {
+            snapshot: "2:3:".into(),
+            ..old.clone()
+        };
+        let data = Bytes::from_static(b"new");
+        reads.remember(&new, &data);
+        reads.remember(&old, &Bytes::from_static(b"old"));
+        assert_eq!(reads.cached(&new, Instant::now()), Some(data.clone()));
+        assert_eq!(reads.cached(&new, Instant::now() + CACHE_TTL), None);
+        reads.remember(&old, &Bytes::from(vec![0; 65537]));
+        assert_eq!(reads.cached(&old, Instant::now()), None);
+        reads.remember(&old, &data);
+        for _ in 0..CACHE_ENTRIES {
+            reads.remember(&key(), &data);
+        }
+        assert_eq!(reads.cached(&old, Instant::now()), None);
     }
 
     #[test]
@@ -826,6 +954,14 @@ mod tests {
                 minimum: Some(Utc::now()),
                 ..key.clone()
             },
+            OverviewKey {
+                timezone: "Asia/Kolkata".into(),
+                ..key.clone()
+            },
+            OverviewKey {
+                snapshot: "2:3:".into(),
+                ..key.clone()
+            },
         ] {
             assert!(!Arc::ptr_eq(&active, &reads.join(other)));
         }
@@ -844,7 +980,7 @@ mod tests {
             assert!(!Arc::ptr_eq(&active, &reads.join(other)));
         }
         drop(active);
-        assert!(reads.0.lock().unwrap().is_empty());
+        assert!(reads.0.lock().unwrap().pending.is_empty());
     }
 
     #[test]

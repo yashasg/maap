@@ -19,7 +19,7 @@ from datetime import datetime, timedelta, timezone
 from http.client import HTTPConnection
 from pathlib import Path
 from threading import Barrier, Event
-from time import perf_counter
+from time import perf_counter, sleep
 from urllib.parse import quote
 from uuid import uuid4
 
@@ -40,7 +40,7 @@ def require(actual, expected):
         raise RuntimeError(f"expected {expected!r}, got {actual!r}")
 
 
-def request(port, path, body=None, token=None):
+def request(port, path, body=None, token=None, *, status=200, timing=False):
     headers = {"Content-Type": "application/json"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
@@ -49,8 +49,12 @@ def request(port, path, body=None, token=None):
         conn.request("POST" if body else "GET", path, body, headers)
         res = conn.getresponse()
         data = res.read()
-        if res.status != 200:
+        if res.status != status:
             raise RuntimeError(f"{path}: HTTP {res.status} {data[:300]!r}")
+        if timing:
+            return json.loads(data), res.getheader("Server-Timing", "")
+        if status != 200:
+            return
         return json.loads(data)
     finally:
         conn.close()
@@ -144,6 +148,43 @@ def workload(port, samples, users, contention):
         target = f" target=<{limit}ms {'PASS' if p95 < limit else 'MISS'}" if limit else ""
         print(f"{name:10} cold(n=1)={values[0]:.1f}ms warm(n={samples}) "
               f"p50={percentile(warm, .5):.1f}ms p95={p95:.1f}ms{target}", flush=True)
+    return token, overview
+
+
+def cache_probe(port, token, overview, users, samples, sql):
+    # Finish the seed's background writes before measuring non-overlapping reads.
+    deadline = perf_counter() + 30
+    while sql("SELECT count(*) FROM daily_event_counts WHERE counts IS NULL AND day < current_date", "trial") != "0":
+        if perf_counter() > deadline:
+            raise RuntimeError("rollup worker did not finish")
+        sleep(.1)
+    for suffix in ("", "&epf0=1.eq.platform.iOS&epf1=1.eq.tier.paid"):
+        path = overview + suffix
+        before = perf_counter()
+        first = request(port, path, token=token)
+        cold = (perf_counter() - before) * 1000
+        hits = []
+        for _ in range(samples):
+            before = perf_counter()
+            data, phases = request(port, path, token=token, timing=True)
+            elapsed = (perf_counter() - before) * 1000
+            require(data, first)
+            if "cache;dur=" in phases:
+                hits.append(elapsed)
+        if not hits:
+            raise RuntimeError("no completed Overview was reused")
+        print(f"{'filtered' if suffix else 'overview'} first={cold:.1f}ms "
+              f"cache_hits={len(hits)}/{samples} p95={percentile(hits, .95):.1f}ms")
+
+    request(port, overview, status=401)
+    sql("UPDATE session SET distinct_id = NULL WHERE session_id = md5('1')::uuid", "trial")
+    require(request(port, overview, token=token)["summary"]["users"], users - 1)
+    sql("DELETE FROM website_event WHERE event_id = (SELECT event_id FROM website_event WHERE event_name='Opened' LIMIT 1)", "trial")
+    require(request(port, overview, token=token)["summary"]["events"], users * 10 - 1)
+    sql("UPDATE website SET reset_at = now() WHERE website_id = :'app'", "trial")
+    require(request(port, overview, token=token)["summary"]["events"], 0)
+    sql("UPDATE website SET deleted_at = now() WHERE website_id = :'app'", "trial")
+    request(port, overview, token=token, status=401)
 
 
 def server_usage(pid, stop):
@@ -232,7 +273,7 @@ def benchmark(tmp, args):
                         require(server.stdout.readline().strip(), f"maap-server (rust) listening on http://{HOST}:{port}")
                         print(f"rust_startup_ms={(perf_counter()-before)*1000:.1f}", flush=True)
                         usage = worker.submit(server_usage, server.pid, stop)
-                        workload(port, args.samples, users, args.contention)
+                        token, overview = workload(port, args.samples, users, args.contention)
                         stop.set()
                         print(usage.result())
                         log.seek(0)
@@ -259,6 +300,8 @@ def benchmark(tmp, args):
                         before = perf_counter()
                         run("pg_dump", "-Fc", "-f", os.devnull, "trial", env=env)
                         print(f"persisted={expected} pg_dump_seconds={perf_counter()-before:.2f}")
+                        if args.cache:
+                            cache_probe(port, token, overview, users, args.samples, sql)
                     except Exception:
                         log.seek(0)
                         print(log.read()[-2000:])
@@ -278,6 +321,7 @@ if __name__ == "__main__":
     parser.add_argument("--smoke", action="store_true", help="700 events, 27k properties, one warm sample")
     parser.add_argument("--matrix", action="store_true", help="vary one setting at a time")
     parser.add_argument("--contention", action="store_true", help="add duplicate, comparison and Versions reads")
+    parser.add_argument("--cache", action="store_true", help="check sequential reuse, external writes and access revocation")
     parser.add_argument("--pool", type=int, default=10, choices=range(1, 11), help="SQLx pool size")
     args = parser.parse_args()
     if args.smoke:

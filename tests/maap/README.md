@@ -8,6 +8,8 @@ Migration 37 tracks custom event counts by website and UTC day. Rust `metrics?ty
 
 Rust refreshes one closed website-day at a time using an idle connection, with a 5-second statement timeout and a 100 ms pause between days. It retries dirty days after a pass and on restart. Days above 10,000 name/mode groups use raw reads (`counts = '{}'`) to bound JSON aggregation. Rebuild a website’s days with `UPDATE daily_event_counts SET counts = NULL, revision = gen_random_uuid() WHERE website_id = '<uuid>';`. The worker replaces totals, never increments them.
 
+Add `--cache` to probe sequential Overview reads, independent database mutations and access revocation after the mixed workload. Rust keeps up to 16 successful reports of at most 64 KiB each for five seconds. Each caller is authorized before lookup. Reuse requires the same PostgreSQL snapshot, so even unrelated writes can cause misses. Hits still query the moving last hour and report `cache` in `Server-Timing`.
+
 Run `node --test tests/maap/*.test.mjs` (Node 22.23.4+ with native TypeScript stripping). No package installation, database, or network required.
 
 **`representative-swift-batch.json` is a synthetic, hand-authored example, not a debug capture.**
