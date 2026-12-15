@@ -6,17 +6,19 @@
 #
 # Profiles:
 #   postgres    umami + Postgres              -> pnpm test:api
+#   node        Node + Postgres               -> MAAP_SERVER=node pnpm test:api
 #   clickhouse  umami + Postgres + ClickHouse -> pnpm test:api:clickhouse
 #
 # Environment overrides:
 #   UMAMI_TEST_PORT   host port for the app (default 3100, avoids the dev server on 3000)
-#   UMAMI_TEST_IMAGE  image tag to run/build (default umami-test:local)
+#   UMAMI_TEST_IMAGE  Rust image tag; append -node for the companion (default umami-test:local)
 #   MAAP_SERVER       backend to exercise (default rust for Postgres, node for ClickHouse)
 #   MAAP_NODE_FALLBACK  "0" (default) keeps Rust lanes zero-Node
 #   SKIP_BUILD_GEO    "1" (default) skips the MaxMind download during the image build
 
 x-umami-service: &umami-service
-  image: ${UMAMI_TEST_IMAGE:-umami-test:local}
+  image: &node-image ${UMAMI_TEST_IMAGE:-umami-test:local}-node
+  pull_policy: never
   ports:
     - "${UMAMI_TEST_PORT:-3100}:3000"
   init: true
@@ -58,9 +60,11 @@ services:
       retries: 30
 
   migrate:
-    image: ${UMAMI_TEST_IMAGE:-umami-test:local}
-    build:
+    image: *node-image
+    pull_policy: never
+    build: &build
       context: .
+      target: node-runtime
       args:
         SKIP_BUILD_GEO: ${SKIP_BUILD_GEO:-1}
     command: ["sh", "scripts/migrate.sh"]
@@ -75,10 +79,22 @@ services:
   umami:
     <<: *umami-service
     profiles: [postgres]
+    image: ${UMAMI_TEST_IMAGE:-umami-test:local}
+    build:
+      <<: *build
+      target: rust-runtime
     environment: *umami-env
-    depends_on:
+    depends_on: &migrated
       migrate:
         condition: service_completed_successfully
+
+  umami-node:
+    <<: *umami-service
+    profiles: [node]
+    environment:
+      <<: *umami-env
+      MAAP_SERVER: ${MAAP_SERVER:-node}
+    depends_on: *migrated
 
   clickhouse:
     # Pinned to an LTS release. 26.7+ rejects db/clickhouse/schema.sql because
@@ -120,7 +136,6 @@ services:
       MAAP_SERVER: ${MAAP_SERVER:-node}
       CLICKHOUSE_URL: http://umami:umami@clickhouse:8123/umami
     depends_on:
-      migrate:
-        condition: service_completed_successfully
+      <<: *migrated
       clickhouse:
         condition: service_healthy

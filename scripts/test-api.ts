@@ -54,7 +54,7 @@ Options:
                       Uses its own stack (project umami-e2e-test, port 3200)
   --clickhouse        Run against Postgres + ClickHouse (analytics stored in ClickHouse)
   --keep              Leave the containers running after the tests finish
-  --no-build          Skip the image build (use the existing UMAMI_TEST_IMAGE)
+  --no-build          Use the existing local images, including the -node companion
   --up-only           Start the stack, wait for readiness, and exit (see --keep)
   --down              Tear down the stack and exit
   --grep <expr>       Only run matching tests (implies --coverage-report)
@@ -63,7 +63,8 @@ Options:
 
 Environment:
   UMAMI_TEST_PORT     Host port for the app (default 3100, or 3200 with --e2e)
-  UMAMI_TEST_IMAGE    Image tag to build/run (default umami-test:local)
+  UMAMI_TEST_IMAGE    Base tag to build/run (default umami-test:local)
+  MAAP_SERVER         rust (default) or node; ClickHouse defaults to node
   COMPOSE_PROJECT_NAME  Compose project name (default umami-api-test, or umami-e2e-test)
   PLAYWRIGHT_BASE_URL  Test an already-running server instead of starting the
                       Compose stack (pass --clickhouse if it stores analytics there)
@@ -230,14 +231,20 @@ async function waitForHeartbeat(url: string, timeoutMs: number) {
 
 async function main() {
   const options = parseArgs(process.argv.slice(2));
-  const profile = options.clickhouse ? 'clickhouse' : 'postgres';
-  const appService = options.clickhouse ? 'umami-clickhouse' : 'umami';
+  const database = options.clickhouse ? 'clickhouse' : 'postgres';
+  process.env.MAAP_SERVER ||= options.clickhouse ? 'node' : 'rust';
+  const useNode = process.env.MAAP_SERVER === 'node' || process.env.MAAP_NODE_FALLBACK === '1';
+  const profile = !options.clickhouse && useNode ? 'node' : database;
+  const appService = profile === 'postgres' ? 'umami' : `umami-${profile}`;
   const logServices = [appService, 'migrate', 'db'];
   if (options.clickhouse) logServices.push('clickhouse');
 
   const teardown = () => {
     console.log('\nStopping test stack...');
-    run('docker', composeArgs(['postgres', 'clickhouse'], ['down', '-v', '--remove-orphans']));
+    run(
+      'docker',
+      composeArgs(['postgres', 'node', 'clickhouse'], ['down', '-v', '--remove-orphans']),
+    );
   };
 
   if (EXTERNAL_TARGET && (options.upOnly || options.down)) {
@@ -312,9 +319,7 @@ async function main() {
 
       const upArgs = ['up', '-d', '--wait', '--wait-timeout', '300'];
 
-      if (options.build) {
-        upArgs.push('--build');
-      }
+      upArgs.push(options.build ? '--build' : '--no-build');
 
       started = true;
 
@@ -335,7 +340,7 @@ async function main() {
         options.e2e
           ? `\nRun tests with: PLAYWRIGHT_BASE_URL=${BASE_URL} PLAYWRIGHT_SKIP_WEB_SERVER=1 pnpm test:e2e` +
               `\nStop the stack with: ${DOWN_COMMAND}`
-          : `\nRun tests with: PLAYWRIGHT_BASE_URL=${BASE_URL} UMAMI_TEST_DB=${profile} pnpm test:api:run` +
+          : `\nRun tests with: PLAYWRIGHT_BASE_URL=${BASE_URL} UMAMI_TEST_DB=${database} pnpm test:api:run` +
               '\nRe-running against the same stack? Add API_SKIP_SEED=1 (seeding is additive).' +
               `\nStop the stack with: ${DOWN_COMMAND}`,
       );
@@ -366,7 +371,7 @@ async function main() {
     const target = {
       PLAYWRIGHT_BASE_URL: BASE_URL,
       PLAYWRIGHT_SKIP_WEB_SERVER: '1',
-      UMAMI_TEST_DB: profile,
+      UMAMI_TEST_DB: database,
     };
 
     exitCode = run(

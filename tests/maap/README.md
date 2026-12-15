@@ -12,6 +12,8 @@ Add `--cache` to probe sequential Overview reads, independent database mutations
 
 Run `node --test tests/maap/*.test.mjs` (Node 22.23.4+ with native TypeScript stripping). No package installation, database, or network required.
 
+`pnpm test:api` and `pnpm test:e2e:docker` build the Rust app and the `-node` migration companion on disposable Postgres. Prefix either with `MAAP_SERVER=node` to exercise Next.js instead. `--no-build` uses local tags `UMAMI_TEST_IMAGE` (default `umami-test:local`) and the same tag with `-node` appended. ClickHouse uses the companion for both migration and serving. The image workflow runs `tests/maap-image/smoke.mjs` from the companion in the Rust container's network namespace, without publishing ports.
+
 **`representative-swift-batch.json` is a synthetic, hand-authored example, not a debug capture.**
 It includes a subset of the properties emitted by the [unmodified SwiftSDK 2.14.2](https://github.com/TelemetryDeck/SwiftSDK/tree/58f436299d3f6710bcedc18aff26480aaf1879fc): see `Signals/Signal.swift` for default properties and aliases, `Signals/SignalManager.swift` for serialization and whole-batch retries, `Helpers/JSONFormatting.swift` for date encoding, and `Presets/TelemetryDeck+Navigation.swift` for navigation keys (all under `Sources/TelemetryDeck`). Its IDs and events are made up.
 

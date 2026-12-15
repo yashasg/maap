@@ -22,6 +22,7 @@ EOF
 else
   awk -v tag="$tag" -v tunnel="${TUNNEL_TOKEN:-}" '
     BEGIN { updated_tag = 0; updated_tunnel = 0 }
+    /^MAAP_LEGACY_TAG=/ { next }
     /^UMAMI_IMAGE_TAG=/ { print "UMAMI_IMAGE_TAG=" tag; updated_tag = 1; next }
     /^TUNNEL_TOKEN=/ && tunnel != "" { print "TUNNEL_TOKEN=" tunnel; updated_tunnel = 1; next }
     { print }
@@ -46,12 +47,22 @@ fi
 docker image prune -af >/dev/null || true
 
 docker compose config --quiet
+# Inspect the approved SHA itself. A failed companion pull must never select legacy mode.
+release=$(MAAP_LEGACY_TAG="$tag" docker compose config --images | grep ":$tag$" | sort -u)
+docker pull "$release"
+runtime=$(docker image inspect --format '{{index .Config.Labels "io.maap.runtime"}}' "$release")
+if [[ $runtime != rust ]]; then
+  docker run --rm --network none "$release" test -f scripts/check-db.js
+  cp .env .env.tmp
+  printf 'MAAP_LEGACY_TAG=%s\n' "$tag" >> .env.tmp
+  mv -f .env.tmp .env
+fi
 docker compose pull db migrate umami
-docker compose up -d --wait --wait-timeout 240 db
+docker compose up -d --no-recreate --wait --wait-timeout 240 db
 
 # A stopped stack may still have a populated volume. Never skip its backup.
 existing=$(docker compose exec -T db psql -XAt -v ON_ERROR_STOP=1 -U umami -d umami \
-  -c "SELECT to_regclass('public.website') IS NOT NULL")
+  -c "SELECT EXISTS (SELECT FROM pg_tables WHERE schemaname = 'public')")
 [[ $existing == t || $existing == f ]] || { echo "Cannot determine database state" >&2; exit 1; }
 if [[ $existing == t ]]; then
   BACKUP_DIR="${BACKUP_DIR:-/var/backups/maap}"

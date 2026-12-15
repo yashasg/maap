@@ -54,8 +54,15 @@ services:
     logging: *logging
 
   migrate:
-    image: "${UMAMI_IMAGE:-ghcr.io/yashasg/umami-td}:${UMAMI_IMAGE_TAG:?Set the approved release SHA tag}"
-    command: ["sh", "scripts/migrate.sh"]
+    image: "${UMAMI_IMAGE:-ghcr.io/yashasg/umami-td}:${MAAP_LEGACY_TAG:-${UMAMI_IMAGE_TAG:?Set the approved release SHA tag}-node}"
+    command:
+      - sh
+      - -ec
+      - |
+        if [ -f scripts/migrate.sh ]; then exec sh scripts/migrate.sh; fi
+        # Releases before the split shipped only the original Node migration entry point.
+        export PATH="/app/node_modules/.bin:$$PATH"
+        exec node scripts/check-db.js
     healthcheck:
       disable: true
     depends_on:
@@ -69,10 +76,11 @@ services:
     logging: *logging
 
   umami:
-    image: "${UMAMI_IMAGE:-ghcr.io/yashasg/umami-td}:${UMAMI_IMAGE_TAG:?Set the approved release SHA tag}"
+    image: "${UMAMI_IMAGE:-ghcr.io/yashasg/umami-td}:${MAAP_LEGACY_TAG:-${UMAMI_IMAGE_TAG:?Set the approved release SHA tag}${MAAP_SERVER:+-${MAAP_SERVER}}}"
     mem_limit: "320m"
     environment:
       DATABASE_URL: *database-url
+      SKIP_DB_MIGRATION: "1"
       APP_SECRET: "${APP_SECRET:?Set APP_SECRET}"
       TWO_FACTOR_ENCRYPTION_KEY: "${TWO_FACTOR_ENCRYPTION_KEY:?Set TWO_FACTOR_ENCRYPTION_KEY}"
       NODE_OPTIONS: "--max-old-space-size=256"

@@ -56,8 +56,8 @@ ENV SKIP_BUILD_GEO=$SKIP_BUILD_GEO
 
 RUN MAAP_DOCKER_PROXY=1 pnpm build:docker
 
-# Production image, copy all the files and run next
-FROM node:${NODE_IMAGE_VERSION} AS runner
+# Companion for one-shot migrations and explicit Next.js rollback.
+FROM node:${NODE_IMAGE_VERSION} AS node-runtime
 WORKDIR /app
 
 ARG NODE_OPTIONS
@@ -87,7 +87,7 @@ RUN printf "allowBuilds:\n  '@prisma/engines': true\n  prisma: false\nverifyDeps
     && rm /tmp/pnpm-workspace.yaml
 
 # Script dependencies
-RUN pnpm add npm-run-all dotenv chalk semver \
+RUN pnpm add dotenv \
     prisma@${PRISMA_VERSION} \
     @prisma/client@${PRISMA_VERSION} \
     @prisma/adapter-pg@${PRISMA_VERSION}
@@ -121,4 +121,29 @@ ENV PORT=3000
 HEALTHCHECK --interval=15s --timeout=5s --start-period=90s --retries=10 \
   CMD ["sh", "/app/scripts/container-health.sh"]
 
+CMD ["sh", "scripts/start-docker.sh"]
+
+# The upstream Umami release channels still ship a single self-migrating image.
+FROM node-runtime AS upstream
+CMD ["sh", "-ec", "sh scripts/migrate.sh && exec sh scripts/start-docker.sh"]
+
+# Rust serves prerendered HTML, not the traced Next server or its dependencies.
+FROM builder AS shells
+RUN find .next/server/app -type f ! -name '*.html' -delete
+
+FROM alpine:3.23 AS rust-runtime
+LABEL io.maap.runtime="rust"
+WORKDIR /app
+RUN apk add --no-cache ca-certificates curl \
+    && addgroup -S -g 1001 maap && adduser -S -G maap -u 1001 maap
+COPY --from=rust-builder /app/rust/target/release/maap-server ./maap-server
+COPY --from=builder --chown=maap:maap /app/public ./public
+COPY --from=builder /app/.next/static ./.next/static
+COPY --from=shells /app/.next/server/app ./.next/server/app
+COPY scripts/container-health.sh scripts/start-docker.sh ./scripts/
+USER maap
+ENV PORT=3000
+EXPOSE 3000
+HEALTHCHECK --interval=15s --timeout=5s --start-period=90s --retries=10 \
+  CMD ["sh", "/app/scripts/container-health.sh"]
 CMD ["sh", "scripts/start-docker.sh"]

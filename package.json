@@ -19,7 +19,7 @@
     "build": "npm-run-all check:env font:setup build:db check:db build:tracker build:recorder build:geo build:openapi build:packages build:app",
     "start": "node scripts/fetch-font.mjs && next start",
     "build:docker": "npm-run-all build:db build:tracker build:recorder build:geo build:openapi build:packages build:app",
-    "start:docker": "npm-run-all check:db update:tracker font:setup start:server",
+    "start:docker": "sh scripts/start-docker.sh",
     "start-docker": "pnpm run start:docker",
     "start:env": "node scripts/fetch-font.mjs && node scripts/start-env.js",
     "start:server": "node server.js",

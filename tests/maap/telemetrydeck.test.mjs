@@ -389,6 +389,8 @@ test('deploy.sh validates 40-hex SHA tags and updates .env atomically while pres
       join(dir, 'docker'),
       `#!/bin/bash
 printf "%s\\n" "$*" >> docker.log
+if [[ "$*" == "compose config --images" ]]; then echo "example/maap:$MAAP_LEGACY_TAG"; fi
+if [[ "$*" == "image inspect "* && ! -f legacy ]]; then echo rust; fi
 if [[ "$*" == "compose exec -T db psql "* ]]; then echo t; fi
 if [[ "$*" == "compose up "*umami && -f fail-migration ]]; then exit 1; fi
 `,
@@ -442,6 +444,15 @@ if [[ "$*" == "compose up "*umami && -f fail-migration ]]; then exit 1; fi
     assert.match(dockerLog, /backup\ncompose up .*db umami/);
     assert.match(dockerLog, /compose exec -T umami curl .*\/api\/heartbeat/);
     assert.doesNotMatch(dockerLog, /find \.next -type f/);
+    await writeFile(join(dir, 'legacy'), '');
+    deploy();
+    assert.match(
+      await readFile(join(dir, '.env'), 'utf8'),
+      new RegExp(`^MAAP_LEGACY_TAG=${sha}$`, 'm'),
+    );
+    await rm(join(dir, 'legacy'));
+    deploy();
+    assert.doesNotMatch(await readFile(join(dir, '.env'), 'utf8'), /MAAP_LEGACY_TAG/);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
