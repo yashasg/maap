@@ -45,6 +45,8 @@ For manual setup or inspection on the host:
 
    Heavy Rust analytics reads share a limit of `max(1, MAAP_DB_MAX_CONNECTIONS - 3)` concurrent operations. Each parallel Overview query takes one slot; ingestion bypasses the limit and shares the existing SQLx pool. Use `--contention` with the benchmark below to include duplicate, comparison and Versions requests.
 
+   `pnpm build:app` writes Brotli and gzip sidecars alongside immutable JS and CSS in `.next/static`. Keep these files with their originals when packaging Rust. The configurable public tracker still uses runtime compression.
+
    Run `python3 tests/maap/benchmark.py --matrix` from the repository root with Cargo and PostgreSQL tools (including `pg_stat_statements`) on PATH. This creates a disposable local cluster, not a production load test. Use `--smoke` for a small correctness check. The first profile matches the managed defaults: 4 MiB work memory, 10 pooled connections, no parallel workers per gather. This bounds per-query worker memory while concurrent requests still run independently. Compare p95s and correctness under the same host load before changing these settings.
 
    Rust reports `Server-Timing` on `/api/*` only, including Overview phases and `total` through compression, not network transfer. Every 60 seconds it logs a histogram per active route template (including `/mcp` and namespace ingestion; unmatched requests share `fallback`). All completed responses count, including errors and fast requests. Slow lines (`MAAP_SLOW_REQUEST_MS`, default 200, 0 disables only these lines) include internal ingestion phases when available, never added to headers.

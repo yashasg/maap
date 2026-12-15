@@ -657,11 +657,18 @@ async fn serve_file_bytes(
     Some(with_rust_header(res))
 }
 
+fn precompressed_asset(path: &FsPath) -> bool {
+    matches!(
+        path.extension().and_then(|x| x.to_str()),
+        Some("js" | "mjs" | "css")
+    )
+}
+
 async fn try_serve_static_or_spa(
     static_root: &FsPath,
     method: &axum::http::Method,
     uri_path: &str,
-    has_rsc_header: bool,
+    headers: &HeaderMap,
     severed: bool,
 ) -> Option<Response> {
     if *method != axum::http::Method::GET && *method != axum::http::Method::HEAD {
@@ -682,7 +689,44 @@ async fn try_serve_static_or_spa(
             return None;
         }
         let target = static_root.join(".next/static").join(rel);
-        return serve_file_bytes(&target, Some("public, max-age=31536000, immutable")).await;
+        let cache = Some("public, max-age=31536000, immutable");
+        if !precompressed_asset(&target) {
+            return serve_file_bytes(&target, cache).await;
+        }
+        if !tokio::fs::metadata(&target).await.ok()?.is_file() {
+            return None;
+        }
+        let mut choices = [
+            ("br", "br", encoding_quality(headers, "br")),
+            ("gzip", "gz", encoding_quality(headers, "gzip")),
+            ("identity", "", encoding_quality(headers, "identity")),
+        ];
+        choices.sort_by(|a, b| b.2.total_cmp(&a.2));
+        for (coding, extension, quality) in choices {
+            if quality <= 0.0 {
+                break;
+            }
+            let file = if extension.is_empty() {
+                target.clone()
+            } else {
+                target.with_added_extension(extension)
+            };
+            if let Some(mut res) = serve_file_bytes(&file, cache).await {
+                if coding != "identity" {
+                    res.headers_mut()
+                        .insert(header::CONTENT_ENCODING, HeaderValue::from_static(coding));
+                    res.headers_mut().insert(
+                        header::CONTENT_TYPE,
+                        HeaderValue::from_static(content_type_for_path(&target)),
+                    );
+                }
+                append_vary_accept_encoding(res.headers_mut());
+                return Some(res);
+            }
+        }
+        let mut res = status_response(StatusCode::NOT_ACCEPTABLE);
+        append_vary_accept_encoding(res.headers_mut());
+        return Some(res);
     }
 
     let rel = sanitize_rel_path(uri_path)?;
@@ -722,7 +766,7 @@ async fn try_serve_static_or_spa(
     }
 
     // Never serve full HTML documents to Next.js RSC / segment-prefetch requests.
-    if has_rsc_header {
+    if headers.contains_key("rsc") {
         return None;
     }
 
@@ -779,9 +823,14 @@ async fn fallback_proxy(State(state): State<AppState>, req: Request) -> Response
     let severed = state.node_upstream.is_none();
     let req_method = req.method().clone();
     let req_path = req.uri().path().to_string();
-    let has_rsc = req.headers().contains_key("rsc");
-    if let Some(static_res) =
-        try_serve_static_or_spa(&state.static_root, &req_method, &req_path, has_rsc, severed).await
+    if let Some(static_res) = try_serve_static_or_spa(
+        &state.static_root,
+        &req_method,
+        &req_path,
+        req.headers(),
+        severed,
+    )
+    .await
     {
         return static_res;
     }
@@ -823,28 +872,33 @@ async fn fallback_proxy(State(state): State<AppState>, req: Request) -> Response
     }
 }
 
-fn accepts_gzip(headers: &HeaderMap) -> bool {
-    headers.get_all(header::ACCEPT_ENCODING).iter().any(|val| {
-        val.to_str().ok().is_some_and(|raw| {
-            raw.split(',').any(|entry| {
-                let mut parts = entry.split(';').map(str::trim);
-                let Some(coding) = parts.next() else {
-                    return false;
-                };
-                if !coding.eq_ignore_ascii_case("gzip") {
-                    return false;
-                }
-                for param in parts {
-                    if let Some((k, v)) = param.split_once('=') {
-                        if k.trim().eq_ignore_ascii_case("q") {
-                            return v.trim().parse::<f32>().ok().is_some_and(|q| q > 0.0);
-                        }
-                    }
-                }
-                true
-            })
-        })
-    })
+fn encoding_quality(headers: &HeaderMap, coding: &str) -> f32 {
+    let mut wildcard = None;
+    for value in headers.get_all(header::ACCEPT_ENCODING) {
+        for entry in value.to_str().unwrap_or_default().split(',') {
+            let mut parts = entry.split(';').map(str::trim);
+            let name = parts.next().unwrap_or_default();
+            let quality = parts.next().map_or(1.0, |param| {
+                param
+                    .split_once('=')
+                    .filter(|(key, _)| key.trim().eq_ignore_ascii_case("q"))
+                    .and_then(|(_, value)| value.trim().parse::<f32>().ok())
+                    .filter(|v| (0.0..=1.0).contains(v))
+                    .unwrap_or(0.0)
+            });
+            if name.eq_ignore_ascii_case(coding) {
+                return quality;
+            }
+            if name == "*" {
+                wildcard = Some(quality);
+            }
+        }
+    }
+    // Implicit identity is the fallback, unless explicitly excluded by *;q=0.
+    if coding == "identity" && wildcard != Some(0.0) {
+        return f32::MIN_POSITIVE;
+    }
+    wildcard.unwrap_or_default()
 }
 
 fn is_compressible_content_type(headers: &HeaderMap) -> bool {
@@ -880,7 +934,12 @@ fn append_vary_accept_encoding(headers: &mut HeaderMap) {
 
 async fn compress_response(req: Request, next: Next) -> Response {
     let is_head = *req.method() == axum::http::Method::HEAD;
-    let client_accepts_gzip = accepts_gzip(req.headers());
+    let path = req.uri().path();
+    let gzip = encoding_quality(req.headers(), "gzip");
+    let client_accepts_gzip = !(path.starts_with("/_next/static/")
+        && precompressed_asset(FsPath::new(path)))
+        && gzip > 0.0
+        && gzip >= encoding_quality(req.headers(), "identity");
     let mut res = next.run(req).await;
 
     let status = res.status();
@@ -2206,7 +2265,7 @@ mod tests {
         tokio::fs::create_dir_all(dir.join("public/images"))
             .await
             .unwrap();
-        tokio::fs::write(dir.join(".next/static/chunks/bundle.js"), &large_js)
+        tokio::fs::write(dir.join("public/script.js"), &large_js)
             .await
             .unwrap();
         tokio::fs::write(dir.join("public/images/large.png"), &large_png)
@@ -2222,12 +2281,12 @@ mod tests {
             icon_cache: Arc::new(RwLock::new(HashMap::new())),
         });
 
-        // >=1KB JS asset served through build_router is gzipped and decompresses identically
+        // Configurable trackers still use runtime gzip.
         let js_res = app_router
             .clone()
             .oneshot(
                 Request::builder()
-                    .uri("/_next/static/chunks/bundle.js")
+                    .uri("/script.js")
                     .header(header::ACCEPT_ENCODING, "br, gzip")
                     .body(Body::empty())
                     .unwrap(),
@@ -2244,6 +2303,73 @@ mod tests {
             .read_to_string(&mut js_decoded)
             .unwrap();
         assert_eq!(js_decoded, large_js);
+
+        tokio::fs::write(dir.join(".next/static/chunks/bundle.js"), &large_js)
+            .await
+            .unwrap();
+        for (accept, status) in [
+            ("br, gzip", StatusCode::OK),
+            ("*;q=0", StatusCode::NOT_ACCEPTABLE),
+        ] {
+            let res = app_router
+                .clone()
+                .oneshot(
+                    Request::get("/_next/static/chunks/bundle.js")
+                        .header(header::ACCEPT_ENCODING, accept)
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(res.status(), status);
+            assert!(!res.headers().contains_key(header::CONTENT_ENCODING));
+            if status == StatusCode::OK {
+                assert_eq!(to_bytes(res.into_body(), 10000).await.unwrap(), large_js);
+            }
+        }
+
+        let css = dir.join(".next/static/chunks/bundle.css");
+        tokio::fs::write(&css, "original").await.unwrap();
+        tokio::fs::write(css.with_added_extension("br"), "brotli")
+            .await
+            .unwrap();
+        tokio::fs::write(css.with_added_extension("gz"), "gzipped")
+            .await
+            .unwrap();
+        for (accept, coding, expected) in [
+            ("br, gzip", Some("br"), "brotli"),
+            ("GZip;q=0.8, br;q=0.2", Some("gzip"), "gzipped"),
+            ("br;q=0, *", Some("gzip"), "gzipped"),
+            ("gzip;q=0.2, identity;q=1", None, "original"),
+            ("br;q=0, gzip;q=0", None, "original"),
+        ] {
+            let res = app_router
+                .clone()
+                .oneshot(
+                    Request::get("/_next/static/chunks/bundle.css")
+                        .header(header::ACCEPT_ENCODING, accept)
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(
+                res.headers()[header::CONTENT_TYPE],
+                "text/css; charset=utf-8"
+            );
+            assert_eq!(res.headers()[header::VARY], "Accept-Encoding");
+            assert_eq!(
+                res.headers()[header::CACHE_CONTROL],
+                "public, max-age=31536000, immutable"
+            );
+            assert_eq!(
+                res.headers()
+                    .get(header::CONTENT_ENCODING)
+                    .map(|v| v.to_str().unwrap()),
+                coding
+            );
+            assert_eq!(to_bytes(res.into_body(), 100).await.unwrap(), expected);
+        }
 
         // Small (<1KB) JSON response is not compressed but still carries Vary
         let small_res = app_router
@@ -2296,7 +2422,7 @@ mod tests {
             Some("gzip;q=0"),
             Some("gzip; q=0.000"),
         ] {
-            let mut req = Request::builder().uri("/_next/static/chunks/bundle.js");
+            let mut req = Request::builder().uri("/script.js");
             if let Some(val) = accept {
                 req = req.header(header::ACCEPT_ENCODING, val);
             }
