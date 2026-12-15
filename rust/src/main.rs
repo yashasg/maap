@@ -1420,6 +1420,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         &static_root,
         &env::var("COLLECT_API_ENDPOINT").unwrap_or_default(),
     )?;
+    if !env::var_os("DISABLE_UI").is_some_and(|v| !v.is_empty()) {
+        if let Err(error) = startup::ensure_font(&static_root, &http).await {
+            eprintln!("Satoshi unavailable; using system font: {error}");
+        }
+    }
     let state = AppState {
         db,
         http,
