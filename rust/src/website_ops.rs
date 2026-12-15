@@ -1,30 +1,30 @@
 use crate::{
     access::{website_pool, Access},
-    check_bearer_auth, error_response, json_response, metrics, status_response, AppState,
+    check_bearer_auth, error_response, json_response, metrics, send_chunk, status_response,
+    stream_json, AnalyticsSlot, AppState, JsonChunks, CHUNK_BYTES,
 };
 use axum::{
-    body::to_bytes,
     extract::{Path, Query, State},
     http::{HeaderMap, StatusCode},
     response::Response,
-    routing::{get, post},
+    routing::post,
     Json, Router,
 };
-use base64::{engine::general_purpose::STANDARD, Engine};
+use base64::{engine::general_purpose::STANDARD, write::EncoderWriter};
 use serde::Deserialize;
-use serde_json::{json, Value};
-use sqlx::Row;
+use serde_json::Value;
+use sqlx::{PgPool, Postgres, QueryBuilder, Row};
 use std::{
     collections::HashMap,
-    io::{Cursor, Write},
+    io::{self, Write},
+    sync::Mutex,
 };
+use tokio_stream::StreamExt;
 use uuid::Uuid;
 use zip::{write::SimpleFileOptions, ZipWriter};
 
 pub(super) fn register_routes(router: Router<AppState>) -> Router<AppState> {
-    router
-        .route("/api/websites/{website_id}/export", get(export))
-        .route("/api/websites/{website_id}/transfer", post(transfer))
+    router.route("/api/websites/{website_id}/transfer", post(transfer))
 }
 
 fn csv_cell(s: &str) -> String {
@@ -40,16 +40,22 @@ fn csv_cell(s: &str) -> String {
     }
 }
 
-async fn export(
+pub(super) async fn export(
     State(state): State<AppState>,
     Path(id): Path<Uuid>,
-    Query(params): Query<HashMap<String, String>>,
+    Query(mut params): Query<HashMap<String, String>>,
     headers: HeaderMap,
+    slot: AnalyticsSlot,
 ) -> Response {
     if let Err(r) = website_pool(&state, &headers, id, Access::Read).await {
         return r;
     }
-    let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+    let (pool, range, audience) =
+        match metrics::authorized_metrics(&state, id, &mut params, &headers).await {
+            Ok(scope) => scope,
+            Err(response) => return response,
+        };
+    let mut files = Vec::new();
     for (name, kind) in [
         ("events", "event"),
         ("pages", "path"),
@@ -59,48 +65,130 @@ async fn export(
         ("devices", "device"),
         ("countries", "country"),
     ] {
-        let mut query = params.clone();
-        query.insert("type".into(), kind.into());
-        let response = metrics::handle_website_metrics(
-            State(state.clone()),
-            Path(id),
-            Query(query),
-            headers.clone(),
-        )
-        .await;
-        if !response.status().is_success() {
-            return response;
-        }
-        let Ok(bytes) = to_bytes(response.into_body(), 4 * 1024 * 1024).await else {
-            return status_response(StatusCode::INTERNAL_SERVER_ERROR);
-        };
-        let Ok(rows) = serde_json::from_slice::<Vec<Value>>(&bytes) else {
-            return status_response(StatusCode::INTERNAL_SERVER_ERROR);
-        };
-        let mut csv = String::new();
-        if !rows.is_empty() {
-            csv.push_str("x,y");
-            for row in rows {
-                csv.push_str("\r\n");
-                csv.push_str(&csv_cell(row["x"].as_str().unwrap_or("")));
-                csv.push(',');
-                csv.push_str(&row["y"].to_string());
-            }
-        }
-        if zip
-            .start_file(
-                format!("{name}.csv"),
-                SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored),
-            )
-            .is_err()
-            || zip.write_all(csv.as_bytes()).is_err()
-        {
-            return status_response(StatusCode::INTERNAL_SERVER_ERROR);
+        match metrics::metric_query(id, range, kind, &params, &audience) {
+            Ok(query) => files.push((name, query)),
+            Err(response) => return response,
         }
     }
-    match zip.finish() {
-        Ok(file) => json_response(json!({"zip":STANDARD.encode(file.into_inner())})),
-        Err(_) => status_response(StatusCode::INTERNAL_SERVER_ERROR),
+    stream_json(move |tx| async move {
+        let _slot = slot;
+        write_export(&pool, files, tx).await
+    })
+    .await
+}
+
+// The ZIP and base64 writers hold the sink for the entire archive. Drain it
+// between rows so backpressure never blocks a Tokio worker thread.
+struct Output(Mutex<Vec<u8>>);
+
+impl Write for &Output {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.0.lock().unwrap().write(bytes)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+async fn write_export(
+    pool: &PgPool,
+    files: Vec<(&str, QueryBuilder<'static, Postgres>)>,
+    tx: JsonChunks,
+) -> io::Result<()> {
+    let output = Output(Mutex::new(br#"{"zip":""#.to_vec()));
+    let mut zip = ZipWriter::new_stream(EncoderWriter::new(&output, &STANDARD));
+    let mut scratch = Vec::new();
+    for (name, mut query) in files {
+        zip.start_file(
+            format!("{name}.csv"),
+            SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored),
+        )?;
+        let mut rows = query.build().fetch(pool);
+        let mut bytes = 2; // Preserve the old 4 MiB JSON limit per metric, including brackets.
+        while let Some(row) = rows.next().await {
+            let row = row.map_err(io::Error::other)?;
+            let value = metrics::MetricRow::read(&row).map_err(io::Error::other)?;
+            scratch.clear();
+            serde_json::to_writer(&mut scratch, &value)?;
+            if bytes == 2 {
+                zip.write_all(b"x,y")?;
+            } else {
+                bytes += 1;
+            }
+            bytes += scratch.len();
+            if bytes > 4 * 1024 * 1024 {
+                return Err(io::Error::other("Export metric exceeded 4 MiB"));
+            }
+            write!(zip, "\r\n{},{}", csv_cell(value.x.unwrap_or("")), value.y)?;
+            if output.0.lock().unwrap().len() >= CHUNK_BYTES {
+                let chunk = std::mem::take(&mut *output.0.lock().unwrap());
+                send_chunk(&tx, chunk).await?;
+            }
+        }
+    }
+    zip.finish()?.into_inner().finish()?;
+    let mut last = output.0.into_inner().unwrap();
+    last.extend_from_slice(br#""}"#);
+    send_chunk(&tx, last).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use base64::Engine;
+    use std::io::{Cursor, Read};
+
+    #[tokio::test]
+    async fn export_stream_round_trips_csv_across_chunks_and_rejects_oversized_metrics() {
+        let Ok(url) = std::env::var("MAAP_PROPERTIES_TEST_DATABASE_URL") else {
+            return;
+        };
+        let pool = PgPool::connect(&url).await.unwrap();
+        let db = pool.clone();
+        let files = vec![
+            ("empty", QueryBuilder::new("SELECT 1 WHERE false")),
+            (
+                "pages",
+                QueryBuilder::new(
+                    r#"SELECT '=a,"b"'::text AS x, i::bigint AS y FROM generate_series(1, 5000) i"#,
+                ),
+            ),
+        ];
+        let res = stream_json(move |tx| async move { write_export(&db, files, tx).await }).await;
+        let mut chunks = res.into_body().into_data_stream();
+        let mut bytes = chunks.next().await.unwrap().unwrap().to_vec();
+        assert!(!bytes.ends_with(b"}"));
+        while let Some(chunk) = chunks.next().await {
+            bytes.extend(chunk.unwrap());
+        }
+        let response: Value = serde_json::from_slice(&bytes).unwrap();
+        let data = STANDARD.decode(response["zip"].as_str().unwrap()).unwrap();
+        let mut archive = zip::ZipArchive::new(Cursor::new(data)).unwrap();
+        assert_eq!(archive.by_name("empty.csv").unwrap().size(), 0);
+        let mut csv = String::new();
+        archive
+            .by_name("pages.csv")
+            .unwrap()
+            .read_to_string(&mut csv)
+            .unwrap();
+        assert!(csv.starts_with("x,y\r\n\"'=a,\"\"b\"\"\",1\r\n"));
+        assert!(csv.ends_with(",5000"));
+        let files = vec![(
+            "pages",
+            QueryBuilder::new(
+                "SELECT repeat('x',500) AS x, i::bigint AS y FROM generate_series(1, 8500) i",
+            ),
+        )];
+        let res = stream_json(move |tx| async move { write_export(&pool, files, tx).await }).await;
+        let mut chunks = res.into_body().into_data_stream();
+        while let Some(chunk) = chunks.next().await {
+            if let Err(error) = chunk {
+                assert!(error.to_string().contains("4 MiB"));
+                return;
+            }
+        }
+        panic!("oversized export completed");
     }
 }
 

@@ -1,10 +1,10 @@
 use super::*;
 use crate::audience::Audience;
 use chrono::{Duration, Months, NaiveDate, NaiveDateTime};
-use sqlx::{Postgres, QueryBuilder};
+use sqlx::{Connection, PgConnection, Postgres, QueryBuilder};
 
 #[derive(Clone, Copy)]
-struct DateRange {
+pub(super) struct DateRange {
     start: DateTime<Utc>,
     end: DateTime<Utc>,
 }
@@ -859,14 +859,153 @@ fn pagination(params: &HashMap<String, String>) -> Result<(i64, i64), String> {
     Ok((limit, offset))
 }
 
-async fn query_metric_rows(
-    pool: &PgPool,
+type EventDay = (DateTime<Utc>, Uuid, Uuid);
+
+async fn next_event_day(
+    db: &mut PgConnection,
+    after: Option<EventDay>,
+) -> Result<Option<EventDay>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT day, website_id, revision FROM daily_event_counts
+         WHERE counts IS NULL AND day <= now() - interval '24 hours'
+           AND (day, website_id) > (coalesce($1, '-infinity'::timestamptz), $2)
+         ORDER BY day, website_id LIMIT 1",
+    )
+    .bind(after.map(|key| key.0))
+    .bind(after.map_or(Uuid::nil(), |key| key.1))
+    .fetch_optional(db)
+    .await
+}
+
+async fn refresh_day(
+    db: &mut PgConnection,
+    (day, site, revision): EventDay,
+) -> Result<bool, sqlx::Error> {
+    // Aggregate without holding the writer's row lock. A concurrent write changes
+    // the revision, so even an older snapshot waiting to publish cannot win.
+    let mut tx = db.begin().await?;
+    sqlx::query("SET LOCAL statement_timeout = '5s'")
+        .execute(&mut *tx)
+        .await?;
+    let result = sqlx::query(
+        r#"WITH totals AS MATERIALIZED (
+             SELECT event_name, coalesce(tag, '') = 'test' AS test, count(*) AS n
+             FROM website_event
+             WHERE website_id = $1 AND created_at >= $2 AND created_at < $2 + interval '24 hours'
+               AND event_type = 2 AND event_name <> ''
+             GROUP BY 1, 2 LIMIT 10001
+           )
+           UPDATE daily_event_counts SET counts = (
+             SELECT CASE WHEN count(*) > 10000 THEN '{}'::jsonb ELSE jsonb_build_object(
+               'release', coalesce(jsonb_object_agg(event_name, n) FILTER (WHERE NOT test), '{}'),
+               'test', coalesce(jsonb_object_agg(event_name, n) FILTER (WHERE test), '{}')
+             ) END FROM totals
+           )
+           WHERE website_id = $1 AND day = $2 AND revision = $3 AND counts IS NULL"#,
+    )
+    .bind(site)
+    .bind(day)
+    .bind(revision)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(result.rows_affected() == 1)
+}
+
+pub(super) async fn refresh_event_days(pool: PgPool) {
+    let mut after = None;
+    while !pool.is_closed() {
+        let mut delay = 1000;
+        if let Some(mut db) = pool.try_acquire() {
+            match next_event_day(&mut db, after).await {
+                Ok(Some(key)) => {
+                    after = Some(key);
+                    match refresh_day(&mut db, key).await {
+                        Ok(_) => delay = 100,
+                        Err(error) => eprintln!("Event day refresh will retry: {error}"),
+                    }
+                }
+                Ok(None) => after = None,
+                Err(error) => eprintln!("Event day queue unavailable: {error}"),
+            }
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(delay)).await;
+    }
+}
+
+fn daily_event_mode(filters: &Filters, audience: &Audience) -> Option<bool> {
+    if !audience.is_empty() || filters.exclude_bounce {
+        return None;
+    }
+    let [first, second] = filters.specs.as_slice() else {
+        return None;
+    };
+    let tag = match (first.name, second.name) {
+        ("tag", "eventType") => first,
+        ("eventType", "tag") => second,
+        _ => return None,
+    };
+    match &tag.value {
+        FilterValue::Text { operator, values }
+            if values == &["test"] && matches!(*operator, "eq" | "neq") =>
+        {
+            Some(*operator == "eq")
+        }
+        _ => None,
+    }
+}
+
+// Read coverage and raw gaps in one snapshot. UTC days are storage units only:
+// request_date_range already resolved the local period and clamped the reset floor.
+fn daily_event_query(
+    website_id: Uuid,
+    range: DateRange,
+    test: bool,
+) -> QueryBuilder<'static, Postgres> {
+    let mut query = QueryBuilder::new("WITH scope AS (SELECT ");
+    query
+        .push_bind(website_id)
+        .push(" AS site, ")
+        .push_bind(range.start)
+        .push(" AS lo, ")
+        .push_bind(range.end)
+        .push(" AS hi, ")
+        .push_bind(test)
+        .push(
+            r#" AS test), covered AS (
+              SELECT day, counts -> CASE WHEN test THEN 'test' ELSE 'release' END AS totals
+              FROM daily_event_counts, scope
+              WHERE website_id = site AND counts ? CASE WHEN test THEN 'test' ELSE 'release' END AND day >= lo
+                AND day <= least(hi + interval '1 microsecond', now()) - interval '24 hours'
+            ), gaps AS (
+              SELECT coalesce(lag(boundary) OVER (ORDER BY boundary) + interval '24 hours', lo) AS first,
+                     boundary AS stop, site, test
+              FROM scope CROSS JOIN (
+                SELECT day AS boundary FROM covered UNION ALL SELECT hi + interval '1 microsecond' FROM scope
+              ) edges
+            )
+            SELECT name AS x, sum(n)::bigint AS y FROM (
+              SELECT key AS name, value::bigint AS n FROM covered, jsonb_each_text(totals)
+              UNION ALL
+              SELECT raw.* FROM gaps CROSS JOIN LATERAL (
+                SELECT e.event_name::text, count(*)
+                FROM website_event e
+                WHERE first < stop AND e.website_id = site AND e.created_at >= first AND e.created_at < stop
+                  AND e.event_type = 2 AND e.event_name <> '' AND (coalesce(e.tag, '') = 'test') = test
+                GROUP BY 1
+              ) raw
+            ) combined GROUP BY 1"#,
+        );
+    query
+}
+
+pub(super) fn metric_query(
     website_id: Uuid,
     range: DateRange,
     kind: &str,
     params: &HashMap<String, String>,
     audience: &Audience,
-) -> Result<Vec<Value>, Response> {
+) -> Result<QueryBuilder<'static, Postgres>, Response> {
     let Some((column, session_dimension, custom_event)) = metric_dimension(kind) else {
         return Err(error_response(
             StatusCode::BAD_REQUEST,
@@ -881,6 +1020,17 @@ async fn query_metric_rows(
         .map_err(|message| error_response(StatusCode::BAD_REQUEST, message))?;
     let (limit, offset) =
         pagination(params).map_err(|message| error_response(StatusCode::BAD_REQUEST, message))?;
+    if custom_event && range.end - range.start >= Duration::days(1) - Duration::microseconds(1) {
+        if let Some(test) = daily_event_mode(&filters, audience) {
+            let mut query = daily_event_query(website_id, range, test);
+            query
+                .push(" ORDER BY 2 DESC LIMIT ")
+                .push_bind(limit)
+                .push(" OFFSET ")
+                .push_bind(offset);
+            return Ok(query);
+        }
+    }
     let include_country = matches!(kind, "city" | "region");
 
     let mut builder = QueryBuilder::<Postgres>::new("SELECT (");
@@ -960,23 +1110,7 @@ async fn query_metric_rows(
         .push(" OFFSET ")
         .push_bind(offset);
 
-    let rows =
-        builder.build().fetch_all(pool).await.map_err(|error| {
-            error_response(StatusCode::INTERNAL_SERVER_ERROR, error.to_string())
-        })?;
-    Ok(rows
-        .into_iter()
-        .map(|row| {
-            let mut value = json!({
-                "x": row.get::<Option<String>, _>("x"),
-                "y": row.get::<i64, _>("y")
-            });
-            if include_country {
-                value["country"] = json!(row.get::<Option<String>, _>("country"));
-            }
-            value
-        })
-        .collect())
+    Ok(builder)
 }
 
 const PAID_AD_PARAMS: &[&str] = &[
@@ -1182,15 +1316,35 @@ async fn query_channel_rows(
         .collect())
 }
 
-pub(super) async fn handle_website_metrics(
-    State(state): State<AppState>,
-    Path(website_id): Path<Uuid>,
-    Query(mut params): Query<HashMap<String, String>>,
-    headers: HeaderMap,
-) -> Response {
-    let pool = match crate::access::website_section_pool(
-        &state,
-        &headers,
+#[derive(Serialize)]
+pub(super) struct MetricRow<'a> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    country: Option<Option<&'a str>>,
+    pub x: Option<&'a str>,
+    pub y: i64,
+}
+
+impl<'a> MetricRow<'a> {
+    pub fn read(row: &'a sqlx::postgres::PgRow) -> Result<Self, sqlx::Error> {
+        Ok(Self {
+            country: (row.len() == 3)
+                .then(|| row.try_get("country"))
+                .transpose()?,
+            x: row.try_get("x")?,
+            y: row.try_get("y")?,
+        })
+    }
+}
+
+pub(super) async fn authorized_metrics(
+    state: &AppState,
+    website_id: Uuid,
+    params: &mut HashMap<String, String>,
+    headers: &HeaderMap,
+) -> Result<(PgPool, DateRange, Audience), Response> {
+    let pool = crate::access::website_section_pool(
+        state,
+        headers,
         website_id,
         &[
             crate::access::ShareSection::Overview,
@@ -1203,31 +1357,58 @@ pub(super) async fn handle_website_metrics(
         ],
         crate::access::ShareDataVisibility::Aggregate,
     )
-    .await
-    {
-        Ok(pool) => pool,
-        Err(response) => return response,
-    };
-    let audience = match Audience::resolve(&pool, website_id, &mut params).await {
-        Ok(audience) => audience,
-        Err(response) => return response,
-    };
-    let range = match request_date_range(&pool, website_id, &params).await {
-        Ok(range) => range,
-        Err(response) => return response,
-    };
+    .await?;
+    let audience = Audience::resolve(&pool, website_id, params).await?;
+    let range = request_date_range(&pool, website_id, params).await?;
+    Ok((pool, range, audience))
+}
+
+pub(super) async fn handle_website_metrics(
+    State(state): State<AppState>,
+    Path(website_id): Path<Uuid>,
+    Query(mut params): Query<HashMap<String, String>>,
+    headers: HeaderMap,
+    slot: AnalyticsSlot,
+) -> Response {
+    let (pool, range, audience) =
+        match authorized_metrics(&state, website_id, &mut params, &headers).await {
+            Ok(scope) => scope,
+            Err(response) => return response,
+        };
     let Some(kind) = params.get("type") else {
         return error_response(StatusCode::BAD_REQUEST, "Invalid metric type");
     };
-    let result = if kind == "channel" {
-        query_channel_rows(&pool, website_id, range, &params, &audience).await
-    } else {
-        query_metric_rows(&pool, website_id, range, kind, &params, &audience).await
-    };
-    match result {
-        Ok(rows) => with_rust_header(Json(rows).into_response()),
-        Err(response) => response,
+    if kind == "channel" {
+        return match query_channel_rows(&pool, website_id, range, &params, &audience).await {
+            Ok(rows) => with_rust_header(Json(rows).into_response()),
+            Err(response) => response,
+        };
     }
+    let mut query = match metric_query(website_id, range, kind, &params, &audience) {
+        Ok(query) => query,
+        Err(response) => return response,
+    };
+    stream_json(move |tx| async move {
+        let _slot = slot;
+        let mut rows = query.build().fetch(&pool);
+        let mut chunk = vec![b'['];
+        let mut first = true;
+        while let Some(row) = rows.next().await {
+            let row = row.map_err(std::io::Error::other)?;
+            let value = MetricRow::read(&row).map_err(std::io::Error::other)?;
+            if !first {
+                chunk.push(b',');
+            }
+            first = false;
+            serde_json::to_writer(&mut chunk, &value)?;
+            if chunk.len() >= CHUNK_BYTES {
+                send_chunk(&tx, std::mem::take(&mut chunk)).await?;
+            }
+        }
+        chunk.push(b']');
+        send_chunk(&tx, chunk).await
+    })
+    .await
 }
 
 async fn query_stats_filtered(
@@ -1419,6 +1600,125 @@ pub(super) async fn handle_website_stats(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn event_metrics_mix_closed_days_and_raw_gaps() {
+        let Ok(url) = std::env::var("MAAP_PROPERTIES_TEST_DATABASE_URL") else {
+            return;
+        };
+        let mut db = PgPool::connect(&url).await.unwrap().begin().await.unwrap();
+        sqlx::raw_sql(
+            r#"CREATE SCHEMA daily_test;
+            SET LOCAL search_path TO daily_test;
+            SET LOCAL timezone TO 'America/Los_Angeles';
+            CREATE TABLE website_event (website_id uuid DEFAULT md5('site')::uuid, created_at timestamptz,
+              event_name text DEFAULT 'Open', event_type int DEFAULT 2, tag text);
+            INSERT INTO website_event (created_at, tag) VALUES
+              ('2024-03-09 12:00Z', NULL), ('2024-03-09 13:00Z', NULL),
+              ('2024-03-10 00:00Z', NULL), ('2024-03-10 23:59:59.999999Z', 'beta'),
+              ('2024-03-10 12:00Z', 'test'), ('2024-03-11 00:00Z', NULL),
+              ('2024-03-11 00:00:00.000001Z', NULL);
+            INSERT INTO website_event (created_at, event_type, event_name) VALUES
+              ('2024-03-10 12:00Z', 1, 'Open'), ('2024-03-10 12:00Z', 2, '');"#,
+        ).execute(&mut *db).await.unwrap();
+        sqlx::raw_sql(include_str!(
+            "../../prisma/migrations/37_daily_event_counts/migration.sql"
+        ))
+        .execute(&mut *db)
+        .await
+        .unwrap();
+        let site = sqlx::query_scalar("SELECT md5('site')::uuid")
+            .fetch_one(&mut *db)
+            .await
+            .unwrap();
+        let range = DateRange {
+            start: "2024-03-09T13:00:00Z".parse().unwrap(),
+            end: "2024-03-11T00:00:00Z".parse().unwrap(),
+        };
+        let query =
+            |params| metric_query(site, range, "event", &params, &Audience::default()).unwrap();
+        for (params, eligible) in [
+            (HashMap::new(), true),
+            (HashMap::from([("testMode".into(), "true".into())]), true),
+            (HashMap::from([("tag".into(), "test".into())]), true),
+            (HashMap::from([("event".into(), "Open".into())]), false),
+            (HashMap::from([("tag".into(), "beta".into())]), false),
+        ] {
+            assert_eq!(query(params).sql().contains("daily_event_counts"), eligible);
+        }
+        let stale = next_event_day(&mut db, None).await.unwrap().unwrap();
+        sqlx::query("INSERT INTO website_event (created_at) VALUES ('2024-03-09 00:00Z')")
+            .execute(&mut *db)
+            .await
+            .unwrap();
+        assert!(!refresh_day(&mut db, stale).await.unwrap());
+        for (change, expected) in [
+            (
+                "UPDATE daily_event_counts SET counts=NULL, revision=gen_random_uuid()",
+                4,
+            ),
+            (
+                "INSERT INTO website_event (created_at) VALUES ('2024-03-10 10:00Z')",
+                5,
+            ),
+            (
+                "DELETE FROM website_event WHERE created_at='2024-03-10 10:00Z'",
+                4,
+            ),
+        ] {
+            sqlx::query(change).execute(&mut *db).await.unwrap();
+            let raw = query(HashMap::new())
+                .build_query_as::<(String, i64)>()
+                .fetch_all(&mut *db)
+                .await
+                .unwrap();
+            assert_eq!(raw, [("Open".into(), expected)]);
+            while let Some(key) = next_event_day(&mut db, None).await.unwrap() {
+                assert!(refresh_day(&mut db, key).await.unwrap());
+                assert!(!refresh_day(&mut db, key).await.unwrap());
+            }
+            for (params, n) in [
+                (HashMap::new(), expected),
+                (HashMap::from([("tag".into(), "test".into())]), 1),
+                (HashMap::from([("event".into(), "Open".into())]), expected),
+            ] {
+                let rows = query(params)
+                    .build_query_as::<(String, i64)>()
+                    .fetch_all(&mut *db)
+                    .await
+                    .unwrap();
+                assert_eq!(rows, [("Open".into(), n)]);
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn metric_rows_distinguish_missing_country_from_null() {
+        let Ok(url) = std::env::var("MAAP_PROPERTIES_TEST_DATABASE_URL") else {
+            return;
+        };
+        let pool = PgPool::connect(&url).await.unwrap();
+        for (country, expected) in [
+            ("", json!({"x":"a","y":2})),
+            (
+                ", NULL::text AS country",
+                json!({"x":"a","y":2,"country":null}),
+            ),
+            (
+                ", 'US'::text AS country",
+                json!({"x":"a","y":2,"country":"US"}),
+            ),
+        ] {
+            let row = sqlx::query(&format!("SELECT 'a'::text AS x, 2::bigint AS y{country}"))
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+            assert_eq!(
+                serde_json::to_value(MetricRow::read(&row).unwrap()).unwrap(),
+                expected
+            );
+        }
+    }
 
     #[test]
     fn previous_comparison_keeps_inclusive_window() {

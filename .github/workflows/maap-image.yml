@@ -5,6 +5,11 @@ on:
   push:
     branches: [main, master]
   workflow_dispatch:
+    inputs:
+      rollback_sha:
+        description: "Optional previously published, schema-compatible full SHA to redeploy without retagging"
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -78,12 +83,27 @@ jobs:
           platforms: linux/amd64
           load: true
           provenance: false
-          tags: ${{ env.UMAMI_IMAGE }}:${{ github.sha }}
+          tags: |
+            ${{ env.UMAMI_IMAGE }}:${{ github.sha }}
+            ${{ env.UMAMI_IMAGE }}:${{ github.sha }}-rust
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
           cache-from: type=registry,ref=${{ env.UMAMI_IMAGE }}:buildcache
           cache-to: ${{ github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && format('type=registry,ref={0}:buildcache,mode=max', env.UMAMI_IMAGE) || '' }}
+      - name: Build migration and Node rollback companion
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: node-runtime
+          platforms: linux/amd64
+          load: true
+          provenance: false
+          tags: ${{ env.UMAMI_IMAGE }}:${{ github.sha }}-node
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=registry,ref=${{ env.UMAMI_IMAGE }}:buildcache
       - name: Exercise the default standalone Rust runtime with PostgreSQL
         run: |
           APP_SECRET="$(openssl rand -hex 32)"
@@ -91,10 +111,47 @@ jobs:
           POSTGRES_PASSWORD="$(openssl rand -hex 32)"
           export APP_SECRET TWO_FACTOR_ENCRYPTION_KEY POSTGRES_PASSWORD
           unset MAAP_SERVER MAAP_NODE_FALLBACK
+          docker run --rm "$UMAMI_IMAGE:$GITHUB_SHA" sh -ec '
+            test "$(id -u)" != 0
+            if command -v node || command -v prisma; then exit 1; fi
+            test ! -e node_modules
+            test ! -e prisma
+            test ! -e server.js
+            test -s /etc/ssl/certs/ca-certificates.crt
+            test ! -e public/fonts/satoshi-variable.woff2
+            test -w public/fonts
+          '
+          export COLLECT_API_ENDPOINT=/ci-collect
           trap 'docker compose down --volumes' EXIT
           docker compose config --quiet
           docker compose pull db
+          docker compose up --wait --pull never db
+          # Start at the pre-split schema; Playwright separately starts from empty volumes.
+          mkdir "$RUNNER_TEMP/migrations"
+          cp -R prisma/migrations/{0*,1*,2*,3[0-5]_*,migration_lock.toml} "$RUNNER_TEMP/migrations/"
+          docker compose run --rm --no-deps -v "$RUNNER_TEMP/migrations:/app/prisma/migrations:ro" migrate
+          docker compose exec -T db psql -X -v ON_ERROR_STOP=1 -U umami -d umami \
+            -v app=00000000-0000-4000-8000-000000000001 -v users=1 < tests/maap/platform-seed.sql
+          # Exercise the actual dependency gate before permitting the upgrade.
+          if docker compose -f "$COMPOSE_FILE" -f - up --wait --wait-timeout 90 --pull never umami <<'YAML'
+          services:
+            migrate:
+              command: ["sh", "-c", "exit 42"]
+          YAML
+          then
+            echo "::error::App started despite migration failure"
+            exit 1
+          fi
+          test "$(docker inspect -f '{{.State.ExitCode}}' "$(docker compose ps -aq migrate)")" = 42
+          test -z "$(docker compose ps -q --status running umami)"
           docker compose up --wait --wait-timeout 240 --pull never db umami
+          docker compose run --rm --no-deps migrate
+          docker compose exec -T db psql -XAt -v ON_ERROR_STOP=1 -U umami -d umami \
+            -c "SELECT count(*) FROM _prisma_migrations WHERE migration_name IN ('36_event_dimensions', '37_daily_event_counts') AND finished_at IS NOT NULL" |
+            grep -x 2
+          docker compose exec -T db psql -XAt -v ON_ERROR_STOP=1 -U umami -d umami \
+            -c 'SELECT count(*), (SELECT count(*) FROM daily_event_counts) FROM website_event;' |
+            grep -x '10|1'
           docker compose exec -T db psql -XAt -v ON_ERROR_STOP=1 -U umami -d umami \
             -c 'SELECT calls, total_exec_time, mean_exec_time, shared_blks_hit, shared_blks_read, temp_blks_read, temp_blks_written FROM pg_stat_statements(false) WHERE calls > 0 LIMIT 1;' |
             grep -E '^[1-9][0-9]*\|'
@@ -104,11 +161,23 @@ jobs:
               and .rss_mib > 0 and .peak_rss_mib >= .rss_mib and .swap_mib >= 0
               and .container_working_set_mib > 0 and .container_limit_mib == 320 and .host_available_mib > 0'
           test "$(docker inspect --format '{{.HostConfig.Memory}}' "$(docker compose ps -q db)")" -eq $((320 * 1024 * 1024))
-          docker compose exec -T umami node --input-type=module < tests/maap-image/smoke.mjs
+          docker run --rm -i --network "container:$(docker compose ps -q umami)" \
+            -e COLLECT_API_ENDPOINT "$UMAMI_IMAGE:$GITHUB_SHA-node" node --input-type=module < tests/maap-image/smoke.mjs
           BACKUP_DIR="$(mktemp -d "$RUNNER_TEMP/maap-backup.XXXXXXXX")"
           export BACKUP_DIR
           bash deploy/maap/backup.sh
           bash deploy/maap/restore-drill.sh "$BACKUP_DIR"/maap-*.dump
+          # A compatible rollback must leave the upgraded data and schema intact.
+          count_events() {
+            docker compose exec -T db psql -XAt -v ON_ERROR_STOP=1 -U umami -d umami \
+              -c 'SELECT count(*) FROM website_event;'
+          }
+          events=$(count_events)
+          docker compose run --rm --no-deps -v "$RUNNER_TEMP/migrations:/app/prisma/migrations:ro" migrate
+          MAAP_SERVER=node docker compose up --wait --wait-timeout 240 --pull never umami
+          docker compose exec -T umami sh scripts/container-health.sh |
+            jq -e '.ok and .server == "node" and .node_processes > 0'
+          test "$(count_events)" = "$events"
       - name: Gate release on Playwright suites
         # PRs and manual runs gate both Rust and Node parity; pushes to the default branch rely on the PR gate + smoke/restore drill above.
         if: github.event_name != 'push'
@@ -145,9 +214,12 @@ jobs:
             fi
           done
           exit "$status"
-      - name: Push tested SHA image to GHCR
-        if: success() && github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && github.actor == github.repository_owner
-        run: docker push "$UMAMI_IMAGE:$GITHUB_SHA"
+      - name: Push tested SHA images to GHCR
+        if: success() && !inputs.rollback_sha && github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && github.actor == github.repository_owner
+        run: |
+          docker push "$UMAMI_IMAGE:$GITHUB_SHA-node"
+          docker push "$UMAMI_IMAGE:$GITHUB_SHA-rust"
+          docker push "$UMAMI_IMAGE:$GITHUB_SHA"
 
   deploy:
     needs: [checks, image]
@@ -162,14 +234,17 @@ jobs:
         with:
           persist-credentials: false
       - name: Tag tested image as latest in GHCR
+        if: ${{ !inputs.rollback_sha }}
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/umami-td"
           printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker buildx imagetools create -t "$image:latest-node" "$image:$GITHUB_SHA-node"
           docker buildx imagetools create -t "$image:latest" "$image:$GITHUB_SHA"
       - name: Deploy published image to GCP e2-micro over IAP
         env:
+          RELEASE_SHA: ${{ inputs.rollback_sha || github.sha }}
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TUNNEL_TOKEN: ${{ secrets.TUNNEL_TOKEN }}
           GCP_PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
@@ -178,6 +253,7 @@ jobs:
           GCP_SERVICE_ACCOUNT: ${{ secrets.GCP_SERVICE_ACCOUNT }}
           GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
         run: |
+          [[ $RELEASE_SHA =~ ^[0-9a-f]{40}$ ]] || { echo 'Expected a full release SHA' >&2; exit 2; }
           audience="https://iam.googleapis.com/${GCP_WORKLOAD_IDENTITY_PROVIDER}"
           curl -fsSL -H "Authorization: Bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
             "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=${audience}" | jq -r .value > "$RUNNER_TEMP/oidc.jwt"
@@ -204,5 +280,5 @@ jobs:
               install -d -m 0755 -o root -g root /opt/maap
               install -m 0644 -o root -g root \"\$stage/docker-compose.yml\" \"\$stage/.env.example\" /opt/maap/
               install -m 0755 -o root -g root \"\$stage/backup.sh\" \"\$stage/restore-drill.sh\" \"\$stage/deploy.sh\" /opt/maap/
-              /opt/maap/deploy.sh \"$GITHUB_SHA\"
+              /opt/maap/deploy.sh \"$RELEASE_SHA\"
             '"

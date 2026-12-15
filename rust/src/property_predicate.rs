@@ -130,7 +130,35 @@ impl PropertyPredicates {
             "WITH website_event AS NOT MATERIALIZED (SELECT * FROM website_event e WHERE TRUE",
             args,
         );
-        self.push_for_event(&mut query, "e");
+        // Only unwindowed reports can use the projection. Pageviews may also
+        // match a synthetic "web" row, and legacy events still need raw data.
+        let platform = self.event.iter().find(|p| {
+            p.property_name == "platform"
+                && p.data_type == DataType::String
+                && p.operator == Operator::Equals
+        });
+        if let Some(platform) = platform {
+            query
+                .push(
+                    " AND (CASE WHEN e.dimensions_ready AND e.event_type <> 1 THEN e.platforms && ",
+                )
+                .push_bind(
+                    platform
+                        .value
+                        .split(',')
+                        .filter(|v| !v.is_empty())
+                        .map(str::to_owned)
+                        .collect::<Vec<_>>(),
+                )
+                .push("::varchar[] ELSE TRUE");
+            if self.event.len() == 1 {
+                self.push_for_event(&mut query, "e");
+            }
+            query.push(" END)");
+        }
+        if self.event.len() != 1 || platform.is_none() {
+            self.push_for_event(&mut query, "e");
+        }
         query
             .push(") SELECT * FROM (")
             .push(report.sql())

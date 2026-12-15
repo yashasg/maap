@@ -1,8 +1,9 @@
-// Run inside the disposable CI Umami container; never point this at a deployed instance.
+// Run in the companion sharing the disposable app's network namespace, never against production.
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 
 const origin = process.env.MAAP_SMOKE_ORIGIN || 'http://127.0.0.1:3000';
+const endpoint = process.env.COLLECT_API_ENDPOINT || '/api/send';
 const unmatched = await fetch(`${origin}/api/maap-smoke-unmatched`, { redirect: 'manual' });
 assert.equal(unmatched.status, 404);
 assert.equal(unmatched.headers.get('x-maap-server'), 'rust', 'Unmatched routes must not fall through to Next.js');
@@ -124,14 +125,17 @@ await request(`/api/websites/${appID}/browser-origins`, {
   token,
   body: { origins: ['https://tracker.example'] },
 });
-const preflight = await fetch(`${origin}/api/send`, {
-  method: 'OPTIONS',
-  headers: { origin: 'https://tracker.example', 'access-control-request-method': 'POST',
-    'access-control-request-headers': 'content-type,x-umami-website-id' },
-});
-assert.ok(preflight.ok);
-assert.equal(preflight.headers.get('access-control-allow-origin'), 'https://tracker.example');
-assert.match(preflight.headers.get('access-control-allow-methods') || '', /POST/);
+assert.ok((await (await request('/script.js')).text()).includes(endpoint));
+for (const path of new Set(['/api/send', endpoint])) {
+  const preflight = await fetch(origin + path, {
+    method: 'OPTIONS',
+    headers: { origin: 'https://tracker.example', 'access-control-request-method': 'POST',
+      'access-control-request-headers': 'content-type,x-umami-website-id' },
+  });
+  assert.ok(preflight.ok);
+  assert.equal(preflight.headers.get('access-control-allow-origin'), 'https://tracker.example');
+  assert.match(preflight.headers.get('access-control-allow-methods') || '', /POST/);
+}
 // The stateless MCP transport can reply with JSON or an SSE message.
 const version = '2026-07-28';
 const rpc = await request('/mcp', {
@@ -201,6 +205,13 @@ for (const appRoute of [
   const chunk = await request(chunkMatch[0]);
   assert.equal(chunk.headers.get('x-maap-server'), 'rust');
   assert.match(chunk.headers.get('cache-control') || '', /immutable/);
+  if (appRoute === '/login') {
+    for (const encoding of ['br', 'gzip']) {
+      const asset = await request(chunkMatch[0], { headers: { 'accept-encoding': encoding } });
+      assert.equal(asset.headers.get('content-encoding'), encoding);
+      assert.ok((await asset.arrayBuffer()).byteLength);
+    }
+  }
 }
 for (const apiPath of [
   '/api/auth/verify',

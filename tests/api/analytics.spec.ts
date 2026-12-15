@@ -458,6 +458,20 @@ test.describe('Analytics', () => {
       });
       expect(web.data).toHaveLength(1);
       expect(await read(`event-data/${web.data[0].id}`)).toEqual([]);
+      for (const scope of [
+        { epf0: '1.eq.platform.web' },
+        { testMode: 'true' },
+        { epf0: '1.eq.platform.missing' },
+      ]) {
+        const params = { ...scope, timezone: 'America/Los_Angeles' };
+        const full = await read('app-reports/overview', params);
+        const prior = await read('app-reports/overview', { ...params, comparison: 'true' });
+        expect(prior.summary).toEqual({ ...full.summary, mostUsedSdk: null });
+        expect(prior.range).toEqual(full.range);
+        expect(prior.dailyUsers).toEqual(full.dailyUsers);
+        expect(prior.retention).toEqual([]);
+        expect(Object.values(prior.dimensions)).toEqual([[], [], [], [], []]);
+      }
       for (const [scope, pageviews, events, ready] of [
         [{}, 2, 5, 2],
         [{ epf0: '1.eq.platform.iOS' }, 0, 1, 1],

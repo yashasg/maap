@@ -14998,6 +14998,8 @@ export interface operations {
         cohort?: string;
         /** @description Comparison period: prev for the previous period or yoy for the same period last year. */
         compare?: 'prev' | 'yoy';
+        /** @description When `true`, returns totals and daily users with empty dimensions and retention and null `mostUsedSdk`. `summaryOnly` takes precedence. */
+        comparison?: 'true' | 'false';
         /** @description Country code of the visitor. */
         country?: string;
         /** @description Device category used by the visitor. */

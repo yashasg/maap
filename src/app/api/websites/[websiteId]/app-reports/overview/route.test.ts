@@ -169,6 +169,33 @@ test('summaryOnly=true skips daily users, retention, and non-sdkName dimensions 
   });
 });
 
+test('comparison reuses the daily query without loading dimensions or retention', async () => {
+  const read = async () =>
+    (
+      await GET(new Request('http://localhost/'), {
+        params: Promise.resolve({ websiteId: '00000000-0000-0000-0000-000000000001' }),
+      })
+    ).json();
+  const full = await read();
+  vi.mocked(parseRequest).mockResolvedValue({
+    auth: { user: { id: 'user-1' } },
+    query: { comparison: 'true' },
+  });
+  const comparison = await read();
+  expect(rawQuery.mock.calls.map(([, , name]) => name)).toEqual([
+    'getAppOverviewSummaryAndDaily',
+    'getAppOverviewDimensions',
+    'getAppOverviewRetention',
+    'getAppOverviewSummaryAndDaily',
+  ]);
+  expect(appOverviewResponseSchema.parse(comparison)).toEqual({
+    ...full,
+    summary: { ...full.summary, mostUsedSdk: null },
+    dimensions: { sdkName: [], sdkVersion: [], appVersion: [], buildNumber: [], systemVersion: [] },
+    retention: [],
+  });
+});
+
 test('does not expose app identity dimensions through a share token', async () => {
   vi.mocked(parseRequest).mockResolvedValue({
     auth: { shareToken: { websiteId: '00000000-0000-0000-0000-000000000001' } },
@@ -238,4 +265,6 @@ test('overviewQuerySchema validates optional summaryOnly flag', () => {
   expect(overviewQuerySchema.safeParse({ period: '7d', summaryOnly: 'true' }).success).toBe(true);
   expect(overviewQuerySchema.safeParse({ period: '7d', summaryOnly: 'false' }).success).toBe(true);
   expect(overviewQuerySchema.safeParse({ period: '7d', summaryOnly: 'maybe' }).success).toBe(false);
+  expect(overviewQuerySchema.safeParse({ period: '7d', comparison: 'true' }).success).toBe(true);
+  expect(overviewQuerySchema.safeParse({ period: '7d', comparison: 'maybe' }).success).toBe(false);
 });

@@ -642,6 +642,7 @@ export default function Screen({ websiteId }: { websiteId: string }) {
     'app-reports/overview',
     {
       websiteId,
+      comparison: 'true',
       startDate: dateCompare.startDate,
       endDate: dateCompare.endDate,
     },

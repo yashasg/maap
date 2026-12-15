@@ -4,13 +4,13 @@ use aes_gcm::{
     AesGcm, Nonce,
 };
 use axum::{
-    body::{to_bytes, Body},
+    body::{to_bytes, Body, HttpBody},
     extract::{MatchedPath, Path, Query, Request, State},
     http::{header, HeaderMap, HeaderValue, StatusCode},
     middleware::{self, Next},
     response::{IntoResponse, Response},
     routing::{any, get, post},
-    Json, Router,
+    Extension, Json, Router,
 };
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
 use chrono::{DateTime, Datelike, TimeZone, Timelike, Utc};
@@ -23,7 +23,7 @@ use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha512};
-use sqlx::{postgres::PgPoolOptions, PgPool, Row};
+use sqlx::{PgPool, Row};
 use std::{
     collections::{HashMap, HashSet},
     env,
@@ -33,7 +33,8 @@ use std::{
     sync::{Arc, LazyLock, Mutex, OnceLock},
     time::{Instant, SystemTime, UNIX_EPOCH},
 };
-use tokio::sync::RwLock;
+use tokio::sync::{RwLock, Semaphore};
+use tokio_stream::{wrappers::ReceiverStream, StreamExt};
 use url::Url;
 use uuid::Uuid;
 
@@ -71,6 +72,7 @@ mod properties;
 mod property_predicate;
 mod retention_report;
 mod shares;
+mod startup;
 mod website_ops;
 mod workspace_card_metrics;
 mod workspace_folders;
@@ -83,6 +85,7 @@ const ICON_CACHE_TTL_SECS: u64 = 7 * 24 * 60 * 60;
 const ICON_CACHE_CONTROL: &str = "public, max-age=86400, s-maxage=604800";
 const GZIP_MIN_BYTES: usize = 1024;
 const GZIP_MAX_BYTES: usize = 16 * 1024 * 1024;
+const TRACKER_CACHE: &str = "public, max-age=86400, must-revalidate";
 const DEFAULT_SLOW_REQUEST_MS: u64 = 200;
 pub(crate) const SERVER_TIMING_HEADER: &str = "server-timing";
 
@@ -199,6 +202,45 @@ pub fn with_rust_header(mut res: Response) -> Response {
 
 pub fn json_response(value: Value) -> Response {
     with_rust_header(Json(value).into_response())
+}
+
+const CHUNK_BYTES: usize = 32 * 1024;
+type JsonChunks = tokio::sync::mpsc::Sender<std::io::Result<Vec<u8>>>;
+
+async fn stream_json<F>(produce: impl FnOnce(JsonChunks) -> F + Send + 'static) -> Response
+where
+    F: std::future::Future<Output = std::io::Result<()>> + Send,
+{
+    let (tx, mut rx) = tokio::sync::mpsc::channel(2);
+    tokio::spawn(async move {
+        tokio::select! {
+            _ = tx.closed() => (),
+            result = produce(tx.clone()) => if let Err(error) = result {
+                let _ = tx.send_timeout(Err(error), std::time::Duration::from_secs(30)).await;
+            }
+        }
+    });
+    // Reject initial query failures before committing the status. A later error
+    // aborts the body rather than closing a partial JSON document successfully.
+    let first = match rx.recv().await {
+        Some(Ok(bytes)) => bytes,
+        Some(Err(error)) => {
+            return error_response(StatusCode::INTERNAL_SERVER_ERROR, error.to_string())
+        }
+        None => return status_response(StatusCode::INTERNAL_SERVER_ERROR),
+    };
+    let body = if rx.is_closed() && rx.is_empty() {
+        Body::from(first)
+    } else {
+        Body::from_stream(tokio_stream::once(Ok(first)).chain(ReceiverStream::new(rx)))
+    };
+    with_rust_header(([(header::CONTENT_TYPE, "application/json")], body).into_response())
+}
+
+async fn send_chunk(tx: &JsonChunks, chunk: Vec<u8>) -> std::io::Result<()> {
+    tx.send_timeout(Ok(chunk), std::time::Duration::from_secs(30))
+        .await
+        .map_err(std::io::Error::other)
 }
 
 pub fn status_response(status: StatusCode) -> Response {
@@ -645,7 +687,11 @@ async fn serve_file_bytes(
         return None;
     }
     let bytes = tokio::fs::read(file_path).await.ok()?;
-    let mut res = Response::new(Body::from(bytes));
+    Some(file_response(file_path, Body::from(bytes), cache_control))
+}
+
+fn file_response(file_path: &FsPath, body: Body, cache_control: Option<&'static str>) -> Response {
+    let mut res = Response::new(body);
     res.headers_mut().insert(
         header::CONTENT_TYPE,
         HeaderValue::from_static(content_type_for_path(file_path)),
@@ -654,14 +700,21 @@ async fn serve_file_bytes(
         res.headers_mut()
             .insert(header::CACHE_CONTROL, HeaderValue::from_static(cc));
     }
-    Some(with_rust_header(res))
+    with_rust_header(res)
+}
+
+fn precompressed_asset(path: &FsPath) -> bool {
+    matches!(
+        path.extension().and_then(|x| x.to_str()),
+        Some("js" | "mjs" | "css")
+    )
 }
 
 async fn try_serve_static_or_spa(
     static_root: &FsPath,
     method: &axum::http::Method,
     uri_path: &str,
-    has_rsc_header: bool,
+    headers: &HeaderMap,
     severed: bool,
 ) -> Option<Response> {
     if *method != axum::http::Method::GET && *method != axum::http::Method::HEAD {
@@ -682,14 +735,51 @@ async fn try_serve_static_or_spa(
             return None;
         }
         let target = static_root.join(".next/static").join(rel);
-        return serve_file_bytes(&target, Some("public, max-age=31536000, immutable")).await;
+        let cache = Some("public, max-age=31536000, immutable");
+        if !precompressed_asset(&target) {
+            return serve_file_bytes(&target, cache).await;
+        }
+        if !tokio::fs::metadata(&target).await.ok()?.is_file() {
+            return None;
+        }
+        let mut choices = [
+            ("br", "br", encoding_quality(headers, "br")),
+            ("gzip", "gz", encoding_quality(headers, "gzip")),
+            ("identity", "", encoding_quality(headers, "identity")),
+        ];
+        choices.sort_by(|a, b| b.2.total_cmp(&a.2));
+        for (coding, extension, quality) in choices {
+            if quality <= 0.0 {
+                break;
+            }
+            let file = if extension.is_empty() {
+                target.clone()
+            } else {
+                target.with_added_extension(extension)
+            };
+            if let Some(mut res) = serve_file_bytes(&file, cache).await {
+                if coding != "identity" {
+                    res.headers_mut()
+                        .insert(header::CONTENT_ENCODING, HeaderValue::from_static(coding));
+                    res.headers_mut().insert(
+                        header::CONTENT_TYPE,
+                        HeaderValue::from_static(content_type_for_path(&target)),
+                    );
+                }
+                append_vary_accept_encoding(res.headers_mut());
+                return Some(res);
+            }
+        }
+        let mut res = status_response(StatusCode::NOT_ACCEPTABLE);
+        append_vary_accept_encoding(res.headers_mut());
+        return Some(res);
     }
 
     let rel = sanitize_rel_path(uri_path)?;
     if !rel.is_empty() {
         let pub_file = static_root.join("public").join(&rel);
         let cache = if rel == "script.js" || rel == "recorder.js" {
-            Some("public, max-age=86400, must-revalidate")
+            Some(TRACKER_CACHE)
         } else {
             None
         };
@@ -722,7 +812,7 @@ async fn try_serve_static_or_spa(
     }
 
     // Never serve full HTML documents to Next.js RSC / segment-prefetch requests.
-    if has_rsc_header {
+    if headers.contains_key("rsc") {
         return None;
     }
 
@@ -779,9 +869,14 @@ async fn fallback_proxy(State(state): State<AppState>, req: Request) -> Response
     let severed = state.node_upstream.is_none();
     let req_method = req.method().clone();
     let req_path = req.uri().path().to_string();
-    let has_rsc = req.headers().contains_key("rsc");
-    if let Some(static_res) =
-        try_serve_static_or_spa(&state.static_root, &req_method, &req_path, has_rsc, severed).await
+    if let Some(static_res) = try_serve_static_or_spa(
+        &state.static_root,
+        &req_method,
+        &req_path,
+        req.headers(),
+        severed,
+    )
+    .await
     {
         return static_res;
     }
@@ -823,28 +918,33 @@ async fn fallback_proxy(State(state): State<AppState>, req: Request) -> Response
     }
 }
 
-fn accepts_gzip(headers: &HeaderMap) -> bool {
-    headers.get_all(header::ACCEPT_ENCODING).iter().any(|val| {
-        val.to_str().ok().is_some_and(|raw| {
-            raw.split(',').any(|entry| {
-                let mut parts = entry.split(';').map(str::trim);
-                let Some(coding) = parts.next() else {
-                    return false;
-                };
-                if !coding.eq_ignore_ascii_case("gzip") {
-                    return false;
-                }
-                for param in parts {
-                    if let Some((k, v)) = param.split_once('=') {
-                        if k.trim().eq_ignore_ascii_case("q") {
-                            return v.trim().parse::<f32>().ok().is_some_and(|q| q > 0.0);
-                        }
-                    }
-                }
-                true
-            })
-        })
-    })
+fn encoding_quality(headers: &HeaderMap, coding: &str) -> f32 {
+    let mut wildcard = None;
+    for value in headers.get_all(header::ACCEPT_ENCODING) {
+        for entry in value.to_str().unwrap_or_default().split(',') {
+            let mut parts = entry.split(';').map(str::trim);
+            let name = parts.next().unwrap_or_default();
+            let quality = parts.next().map_or(1.0, |param| {
+                param
+                    .split_once('=')
+                    .filter(|(key, _)| key.trim().eq_ignore_ascii_case("q"))
+                    .and_then(|(_, value)| value.trim().parse::<f32>().ok())
+                    .filter(|v| (0.0..=1.0).contains(v))
+                    .unwrap_or(0.0)
+            });
+            if name.eq_ignore_ascii_case(coding) {
+                return quality;
+            }
+            if name == "*" {
+                wildcard = Some(quality);
+            }
+        }
+    }
+    // Implicit identity is the fallback, unless explicitly excluded by *;q=0.
+    if coding == "identity" && wildcard != Some(0.0) {
+        return f32::MIN_POSITIVE;
+    }
+    wildcard.unwrap_or_default()
 }
 
 fn is_compressible_content_type(headers: &HeaderMap) -> bool {
@@ -880,7 +980,12 @@ fn append_vary_accept_encoding(headers: &mut HeaderMap) {
 
 async fn compress_response(req: Request, next: Next) -> Response {
     let is_head = *req.method() == axum::http::Method::HEAD;
-    let client_accepts_gzip = accepts_gzip(req.headers());
+    let path = req.uri().path();
+    let gzip = encoding_quality(req.headers(), "gzip");
+    let client_accepts_gzip = !(path.starts_with("/_next/static/")
+        && precompressed_asset(FsPath::new(path)))
+        && gzip > 0.0
+        && gzip >= encoding_quality(req.headers(), "identity");
     let mut res = next.run(req).await;
 
     let status = res.status();
@@ -910,6 +1015,27 @@ async fn compress_response(req: Request, next: Next) -> Response {
     }
 
     let (mut parts, body) = res.into_parts();
+    if body.size_hint().upper().is_none() {
+        let mut encoder = GzEncoder::new(Vec::new(), Compression::fast());
+        let compressed = body
+            .into_data_stream()
+            .map(Some)
+            .chain(tokio_stream::once(None))
+            .map(move |chunk| -> std::io::Result<Vec<u8>> {
+                if let Some(bytes) = chunk {
+                    encoder.write_all(&bytes.map_err(std::io::Error::other)?)?;
+                    encoder.flush()?;
+                } else {
+                    encoder.try_finish()?;
+                }
+                Ok(std::mem::take(encoder.get_mut()))
+            });
+        parts
+            .headers
+            .insert(header::CONTENT_ENCODING, HeaderValue::from_static("gzip"));
+        parts.headers.remove(header::CONTENT_LENGTH);
+        return Response::from_parts(parts, Body::from_stream(compressed));
+    }
     let Ok(bytes) = to_bytes(body, GZIP_MAX_BYTES).await else {
         return status_response(StatusCode::INTERNAL_SERVER_ERROR);
     };
@@ -1052,12 +1178,57 @@ fn build_csp() -> String {
     )
 }
 
-pub fn build_router(state: AppState) -> Router {
-    let collection = Router::new()
-        .route(
-            "/api/send",
-            post(handle_send).options(|| async { StatusCode::NO_CONTENT }),
-        )
+fn analytics_slots(pool_size: u32) -> Arc<Semaphore> {
+    // Leave room for concurrent writes without requiring a separate pool.
+    Arc::new(Semaphore::new(pool_size.saturating_sub(3).max(1) as usize))
+}
+
+type AnalyticsSlot = Extension<Arc<tokio::sync::OwnedSemaphorePermit>>;
+
+async fn limit_analytics(
+    State(slots): State<Arc<Semaphore>>,
+    mut req: Request,
+    next: Next,
+) -> Response {
+    if matches!(
+        *req.method(),
+        axum::http::Method::DELETE | axum::http::Method::PATCH
+    ) {
+        return next.run(req).await;
+    }
+    let slot = slots
+        .acquire_owned()
+        .await
+        .expect("analytics semaphore stays open");
+    let slot = Arc::new(slot);
+    req.extensions_mut().insert(slot.clone());
+    next.run(req).await
+}
+
+#[cfg(test)]
+fn build_router(state: AppState) -> Router {
+    router_with_tracker(state, None)
+}
+
+fn router_with_tracker(state: AppState, tracker: Option<(String, String)>) -> Router {
+    let send = post(handle_send).options(|| async { StatusCode::NO_CONTENT });
+    let mut collection = Router::new().route("/api/send", send.clone());
+    let mut router = Router::new();
+    if let Some((path, script)) = tracker {
+        collection = collection.route(&path, send);
+        let bytes = axum::body::Bytes::from(script);
+        router = router.route(
+            "/script.js",
+            get(move || async move {
+                file_response(
+                    FsPath::new("script.js"),
+                    Body::from(bytes),
+                    Some(TRACKER_CACHE),
+                )
+            }),
+        );
+    }
+    let collection = collection
         .route(
             "/api/batch",
             post(handle_batch).options(|| async { StatusCode::NO_CONTENT }),
@@ -1082,11 +1253,13 @@ pub fn build_router(state: AppState) -> Router {
             state.clone(),
             collection_cors,
         ));
-    let router = Router::new()
-        .merge(collection)
-        .route("/api/heartbeat", get(heartbeat))
-        .route("/app-icon", get(handle_app_icon))
-        .route("/api/auth/login", post(handle_login))
+    let slots = analytics_slots(
+        state
+            .db
+            .as_ref()
+            .map_or(1, |db| db.options().get_max_connections()),
+    );
+    let router = router
         .route(
             "/api/websites/{website_id}/metrics",
             get(handle_website_metrics),
@@ -1095,20 +1268,39 @@ pub fn build_router(state: AppState) -> Router {
             "/api/websites/{website_id}/stats",
             get(handle_website_stats),
         );
-    let router = dashboard_api::register_dashboard_routes(router);
     let router = analytics_api::register_analytics_routes(router);
-    let router = router.route(
-        "/api/websites/{website_id}/app-reports/overview",
-        get(app_overview::get_app_overview),
-    );
+    let router = properties::register_routes(router);
+    let router = reports::register_analytics_routes(router);
     let router = acquisition_report::register_routes(router);
     let router = activation_report::register_routes(router);
     let router = retention_report::register_routes(router);
     let router = app_reports_versions::register_versions_routes(router);
     let router = app_reports_devices::register_devices_routes(router);
-    let router = app_settings::register_routes(router);
     let router = app_reports_accessibility::register_accessibility_routes(router);
     let router = event_types::register_event_type_routes(router);
+    let router = error_reports::register_routes(router);
+    let router = insights::register_routes(router);
+    let router = workspace_card_metrics::register_routes(router);
+    let router = router
+        .route(
+            "/api/websites/{website_id}/export",
+            get(website_ops::export),
+        )
+        .route_layer(middleware::from_fn_with_state(
+            slots.clone(),
+            limit_analytics,
+        ))
+        .route(
+            "/api/websites/{website_id}/app-reports/overview",
+            get(app_overview::get_app_overview)
+                .layer(Extension((slots, app_overview::OverviewReads::default()))),
+        )
+        .merge(collection)
+        .route("/api/heartbeat", get(heartbeat))
+        .route("/app-icon", get(handle_app_icon))
+        .route("/api/auth/login", post(handle_login));
+    let router = dashboard_api::register_dashboard_routes(router);
+    let router = app_settings::register_routes(router);
     let router = notebooks::register_routes(router);
     let router = auth::register_routes(router);
     let router = reports::register_routes(router);
@@ -1117,11 +1309,7 @@ pub fn build_router(state: AppState) -> Router {
     let router = trackables::register_routes(router);
     let router = boards::register_routes(router);
     let router = shares::register_routes(router);
-    let router = error_reports::register_routes(router);
-    let router = insights::register_routes(router);
-    let router = properties::register_routes(router);
     let router = website_ops::register_routes(router);
-    let router = workspace_card_metrics::register_routes(router);
     let router = workspace_folders::register_routes(router);
     let router = workspace_poll::register_routes(router);
     let api: Router = router.with_state(state.clone());
@@ -1179,20 +1367,25 @@ fn db_max_connections(raw: Option<&std::ffi::OsStr>) -> Result<u32, &'static str
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    if env::args().nth(1).as_deref() == Some("--check-db") {
+        startup::database(1).await?.close().await;
+        return Ok(());
+    }
     for key in ["CLICKHOUSE_URL", "REDIS_URL", "CLOUD_MODE"] {
         if env::var_os(key).is_some_and(|value| !value.is_empty()) {
             return Err(format!("{key} requires the Node runtime; set MAAP_SERVER=node").into());
         }
     }
     let _ = app_secret();
-    let db = Some(
-        PgPoolOptions::new()
-            .max_connections(db_max_connections(
-                env::var_os("MAAP_DB_MAX_CONNECTIONS").as_deref(),
-            )?)
-            .connect(&env::var("DATABASE_URL")?)
-            .await?,
-    );
+    let max_connections = db_max_connections(env::var_os("MAAP_DB_MAX_CONNECTIONS").as_deref())?;
+    let db = startup::database(max_connections).await?;
+    // A direct launch or container restart can bypass Compose's migration dependency.
+    sqlx::query(
+        "SELECT dimensions_ready, counts FROM website_event CROSS JOIN daily_event_counts LIMIT 0",
+    )
+    .execute(&db)
+    .await
+    .map_err(|error| format!("Database schema not ready; run the migration job: {error}"))?;
 
     let allowed_keys: HashSet<String> = env::var("TD_ALLOWED_KEYS")
         .unwrap_or_default()
@@ -1228,8 +1421,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .map(PathBuf::from)
         .unwrap_or_else(|_| PathBuf::from("."));
 
+    let tracker = startup::tracker(
+        &static_root,
+        &env::var("COLLECT_API_ENDPOINT").unwrap_or_default(),
+    )?;
+    if !env::var_os("DISABLE_UI").is_some_and(|v| !v.is_empty()) {
+        if let Err(error) = startup::ensure_font(&static_root, &http).await {
+            eprintln!("Satoshi unavailable; using system font: {error}");
+        }
+    }
     let state = AppState {
-        db,
+        db: Some(db),
         http,
         td_options,
         node_upstream,
@@ -1243,12 +1445,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .and_then(|p| p.parse().ok())
         .unwrap_or(3000);
     let addr = format!("{host}:{port}");
+    let router = router_with_tracker(state.clone(), tracker);
     let listener = tokio::net::TcpListener::bind(&addr)
         .await
         .expect("bind listener");
     println!("maap-server (rust) listening on http://{addr}");
     tokio::spawn(log_latencies());
-    axum::serve(listener, build_router(state)).await?;
+    if let Some(pool) = &state.db {
+        tokio::spawn(app_overview::backfill_dimensions(pool.clone()));
+        tokio::spawn(metrics::refresh_event_days(pool.clone()));
+    }
+    axum::serve(listener, router).await?;
     Ok(())
 }
 
@@ -1266,24 +1473,57 @@ mod tests {
     use tower::ServiceExt;
 
     #[tokio::test]
+    async fn analytics_queues_before_database_work_and_recovers_after_cancellation() {
+        let slots = analytics_slots(1);
+        let router = Router::new()
+            .route("/report", get(|| async { StatusCode::OK }))
+            .route_layer(middleware::from_fn_with_state(
+                slots.clone(),
+                limit_analytics,
+            ))
+            .route("/ingest", post(|| async { StatusCode::OK }));
+        let read = || {
+            router
+                .clone()
+                .oneshot(Request::get("/report").body(Body::empty()).unwrap())
+        };
+        let held = slots.try_acquire().unwrap();
+        assert!(
+            tokio::time::timeout(std::time::Duration::from_millis(10), read())
+                .await
+                .is_err()
+        );
+        let write = router
+            .clone()
+            .oneshot(Request::post("/ingest").body(Body::empty()).unwrap());
+        assert_eq!(write.await.unwrap().status(), StatusCode::OK);
+        drop(held);
+        assert_eq!(read().await.unwrap().status(), StatusCode::OK);
+    }
+
+    #[tokio::test]
     async fn browser_ingestion_cors_fails_closed_without_a_database() {
-        let router = build_router(AppState {
-            db: None,
-            http: reqwest::Client::new(),
-            td_options: TdOptions::default(),
-            node_upstream: None,
-            static_root: PathBuf::from("."),
-            icon_cache: Arc::new(RwLock::new(HashMap::new())),
-        });
+        let router = router_with_tracker(
+            AppState {
+                db: None,
+                http: reqwest::Client::new(),
+                td_options: TdOptions::default(),
+                node_upstream: None,
+                static_root: PathBuf::from("."),
+                icon_cache: Arc::new(RwLock::new(HashMap::new())),
+            },
+            Some(("/custom".into(), "tracker".into())),
+        );
         for path in [
             "/api/send",
+            "/custom",
             "/api/batch",
             "/v2",
             "/v2/",
             "/v2/namespace/browser",
             "/v2/namespace/browser/",
         ] {
-            let valid_body = if path == "/api/send" {
+            let valid_body = if matches!(path, "/api/send" | "/custom") {
                 r#"{"type":"event","payload":{"website":"11111111-1111-4111-8111-111111111111","url":"/"}}"#
             } else {
                 "[]"
@@ -2142,7 +2382,7 @@ mod tests {
         tokio::fs::create_dir_all(dir.join("public/images"))
             .await
             .unwrap();
-        tokio::fs::write(dir.join(".next/static/chunks/bundle.js"), &large_js)
+        tokio::fs::write(dir.join("public/script.js"), &large_js)
             .await
             .unwrap();
         tokio::fs::write(dir.join("public/images/large.png"), &large_png)
@@ -2158,12 +2398,12 @@ mod tests {
             icon_cache: Arc::new(RwLock::new(HashMap::new())),
         });
 
-        // >=1KB JS asset served through build_router is gzipped and decompresses identically
+        // Configurable trackers still use runtime gzip.
         let js_res = app_router
             .clone()
             .oneshot(
                 Request::builder()
-                    .uri("/_next/static/chunks/bundle.js")
+                    .uri("/script.js")
                     .header(header::ACCEPT_ENCODING, "br, gzip")
                     .body(Body::empty())
                     .unwrap(),
@@ -2180,6 +2420,73 @@ mod tests {
             .read_to_string(&mut js_decoded)
             .unwrap();
         assert_eq!(js_decoded, large_js);
+
+        tokio::fs::write(dir.join(".next/static/chunks/bundle.js"), &large_js)
+            .await
+            .unwrap();
+        for (accept, status) in [
+            ("br, gzip", StatusCode::OK),
+            ("*;q=0", StatusCode::NOT_ACCEPTABLE),
+        ] {
+            let res = app_router
+                .clone()
+                .oneshot(
+                    Request::get("/_next/static/chunks/bundle.js")
+                        .header(header::ACCEPT_ENCODING, accept)
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(res.status(), status);
+            assert!(!res.headers().contains_key(header::CONTENT_ENCODING));
+            if status == StatusCode::OK {
+                assert_eq!(to_bytes(res.into_body(), 10000).await.unwrap(), large_js);
+            }
+        }
+
+        let css = dir.join(".next/static/chunks/bundle.css");
+        tokio::fs::write(&css, "original").await.unwrap();
+        tokio::fs::write(css.with_added_extension("br"), "brotli")
+            .await
+            .unwrap();
+        tokio::fs::write(css.with_added_extension("gz"), "gzipped")
+            .await
+            .unwrap();
+        for (accept, coding, expected) in [
+            ("br, gzip", Some("br"), "brotli"),
+            ("GZip;q=0.8, br;q=0.2", Some("gzip"), "gzipped"),
+            ("br;q=0, *", Some("gzip"), "gzipped"),
+            ("gzip;q=0.2, identity;q=1", None, "original"),
+            ("br;q=0, gzip;q=0", None, "original"),
+        ] {
+            let res = app_router
+                .clone()
+                .oneshot(
+                    Request::get("/_next/static/chunks/bundle.css")
+                        .header(header::ACCEPT_ENCODING, accept)
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(
+                res.headers()[header::CONTENT_TYPE],
+                "text/css; charset=utf-8"
+            );
+            assert_eq!(res.headers()[header::VARY], "Accept-Encoding");
+            assert_eq!(
+                res.headers()[header::CACHE_CONTROL],
+                "public, max-age=31536000, immutable"
+            );
+            assert_eq!(
+                res.headers()
+                    .get(header::CONTENT_ENCODING)
+                    .map(|v| v.to_str().unwrap()),
+                coding
+            );
+            assert_eq!(to_bytes(res.into_body(), 100).await.unwrap(), expected);
+        }
 
         // Small (<1KB) JSON response is not compressed but still carries Vary
         let small_res = app_router
@@ -2232,7 +2539,7 @@ mod tests {
             Some("gzip;q=0"),
             Some("gzip; q=0.000"),
         ] {
-            let mut req = Request::builder().uri("/_next/static/chunks/bundle.js");
+            let mut req = Request::builder().uri("/script.js");
             if let Some(val) = accept {
                 req = req.header(header::ACCEPT_ENCODING, val);
             }
@@ -2314,6 +2621,82 @@ mod tests {
         assert_eq!(head_res.headers().get_all(header::VARY).iter().count(), 1);
 
         let _ = tokio::fs::remove_dir_all(dir).await;
+    }
+
+    #[tokio::test]
+    async fn gzip_stream_delivers_first_chunk_before_completion_and_propagates_errors() {
+        use flate2::read::GzDecoder;
+        use std::io::Read;
+        let gate = Arc::new(tokio::sync::Notify::new());
+        let ready = gate.clone();
+        let router = Router::new()
+            .route(
+                "/rows",
+                get(move || async move {
+                    stream_json(move |tx| async move {
+                        send_chunk(&tx, b"[1".to_vec()).await?;
+                        ready.notified().await;
+                        send_chunk(&tx, b",2]".to_vec()).await
+                    })
+                    .await
+                }),
+            )
+            .layer(middleware::from_fn(compress_response));
+        let req = Request::get("/rows")
+            .header(header::ACCEPT_ENCODING, "gzip")
+            .body(Body::empty())
+            .unwrap();
+        let (mut body, mut compressed) =
+            tokio::time::timeout(std::time::Duration::from_secs(2), async {
+                let res = router.oneshot(req).await.unwrap();
+                assert_eq!(res.headers()[header::CONTENT_ENCODING], "gzip");
+                let mut body = res.into_body().into_data_stream();
+                let bytes = body.next().await.unwrap().unwrap().to_vec();
+                (body, bytes)
+            })
+            .await
+            .unwrap();
+        gate.notify_one();
+        while let Some(chunk) = body.next().await {
+            compressed.extend(chunk.unwrap());
+        }
+        let mut decoded = String::new();
+        GzDecoder::new(&compressed[..])
+            .read_to_string(&mut decoded)
+            .unwrap();
+        assert_eq!(decoded, "[1,2]");
+        let res = stream_json(|_| async { Err(std::io::Error::other("initial")) }).await;
+        assert_eq!(res.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        let res = stream_json(|tx| async move {
+            send_chunk(&tx, vec![b'[']).await?;
+            Err(std::io::Error::other("late"))
+        })
+        .await;
+        assert!(to_bytes(res.into_body(), 64).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn dropping_stream_releases_analytics_slot() {
+        let slots = analytics_slots(1);
+        let router = Router::new()
+            .route("/rows", get(|Extension(slot): Extension<Arc<tokio::sync::OwnedSemaphorePermit>>| async move {
+                stream_json(move |tx| async move {
+                    let _slot = slot;
+                    send_chunk(&tx, vec![b'[']).await?;
+                    std::future::pending().await
+                }).await
+            }))
+            .route_layer(middleware::from_fn_with_state(slots.clone(), limit_analytics));
+        let res = router
+            .oneshot(Request::get("/rows").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(slots.available_permits(), 0);
+        drop(res);
+        let _slot = tokio::time::timeout(std::time::Duration::from_secs(2), slots.acquire())
+            .await
+            .unwrap()
+            .unwrap();
     }
 
     #[test]

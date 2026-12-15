@@ -63,10 +63,10 @@ a `platform` value when Maap verified the app's allowed origin at collection.
 This does not rewrite event metadata or infer a platform for older pageviews.
 
 **Build and release.** The **Maap image** GitHub Actions workflow runs the adapter
-tests on Linux, builds the upstream Dockerfile for `linux/amd64`, and exercises
-the image against disposable Postgres before publishing. Pull requests do not
+tests on Linux, builds the Rust image and its Node companion for `linux/amd64`, and exercises
+both against disposable Postgres before publishing. Pull requests do not
 publish. Successful default-branch runs publish `ghcr.io/yashasg/umami-td`
-tagged with the full Git SHA and `latest`, then deploy that exact SHA to the
+tagged with the full Git SHA and `latest` (append `-node` for the companion), then deploy that exact SHA to the
 GCP `e2-micro` VM (`maap-vm` in `us-west1-b`) over IAP SSH using keyless GCP
 Workload Identity Federation (`deploy/maap/deploy.sh`).
 
@@ -78,5 +78,7 @@ Workload Identity Federation (`deploy/maap/deploy.sh`).
 
 ## Server Runtime (`MAAP_SERVER`)
 
-- **`MAAP_SERVER=rust` (default):** Rust serves the API and dashboard on `:3000` with `MAAP_NODE_FALLBACK=0`. Node runs the startup checks and migrations, then exits; no Next.js server stays running. Reports can combine a saved cohort with event and session property filters. The cohort's own date range selects visitors; the report's date range selects their activity.
-- **`MAAP_SERVER=node`:** Explicit rollback to the reference Next.js server. Use this for `CLICKHOUSE_URL`, `REDIS_URL`, or `CLOUD_MODE`; Rust refuses to start with those settings. `MAAP_NODE_FALLBACK=1` is not a rollback: it starts Next.js only for routes Rust does not handle. The release workflow tests both runtimes against disposable Postgres.
+- **`MAAP_SERVER=rust` (default):** Rust serves the API and dashboard on `:3000` with `MAAP_NODE_FALLBACK=0`. Compose waits for the one-shot Prisma migration job. Rust checks PostgreSQL readiness, prepares the font, and serves `COLLECT_API_ENDPOINT` as an alias of `/api/send` without editing the tracker on disk. Reports can combine a saved cohort with event and session property filters. The cohort's own date range selects visitors; the report's date range selects their activity.
+- **`MAAP_SERVER=node`:** Maap Compose selects the matching `-node` companion for explicit rollback to Next.js. Use it for `CLICKHOUSE_URL`, `REDIS_URL`, or `CLOUD_MODE`; Rust refuses those settings. Hybrid mode (`MAAP_SERVER=rust MAAP_NODE_FALLBACK=1`) requires running the companion image, not the Rust-only image. It proxies only routes Rust does not handle.
+
+`docker build .` produces the Rust-only image; `docker build --target node-runtime .` produces the companion. Outside Compose, run `sh scripts/migrate.sh` in the companion with `DATABASE_URL` before starting either server. `DIRECT_DATABASE_URL` overrides the migration connection only. The Rust image contains just the server, public assets, HTML shells, precompressed Next static files and system tools for startup and health checks.

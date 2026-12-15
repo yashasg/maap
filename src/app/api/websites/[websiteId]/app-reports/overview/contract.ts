@@ -11,6 +11,10 @@ import { analyticsQuerySchema } from '../../analytics-schema';
 import { appOverviewResponseSchema } from '../schemas';
 
 export const overviewQuerySchema = analyticsQuerySchema.extend({
+  comparison: z.enum(['true', 'false']).optional().meta({
+    description:
+      'When `true`, returns totals and daily users with empty dimensions and retention and null `mostUsedSdk`. `summaryOnly` takes precedence.',
+  }),
   summaryOnly: z.enum(['true', 'false']).optional().meta({
     description:
       'When `true`, skips daily user series, retention, and non-`sdkName` dimensions, returning only summary totals and `dimensions.sdkName`.',

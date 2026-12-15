@@ -1,5 +1,5 @@
 use axum::{
-    body::{to_bytes, Body},
+    body::{to_bytes, Body, Bytes},
     http::{header, HeaderMap, Method, Request, StatusCode},
     Router,
 };
@@ -1095,6 +1095,18 @@ async fn send(
     query: Vec<(String, String)>,
     body: Option<Value>,
 ) -> Result<Value, Value> {
+    let bytes = send_bytes(api, headers, method, path, query, body).await?;
+    serde_json::from_slice(&bytes).map_err(|_| api_error("Invalid API response"))
+}
+
+async fn send_bytes(
+    api: &Router,
+    headers: &HeaderMap,
+    method: Method,
+    path: String,
+    query: Vec<(String, String)>,
+    body: Option<Value>,
+) -> Result<Bytes, Value> {
     let authorization = headers.get(header::AUTHORIZATION).cloned().ok_or_else(
         || json!({"code":"access_denied","status":401,"message":"Missing bearer token"}),
     )?;
@@ -1140,8 +1152,8 @@ async fn send(
     let bytes = to_bytes(response.into_body(), MAX_RESPONSE_BODY)
         .await
         .map_err(|_| api_error("API response was too large"))?;
-    let body = serde_json::from_slice::<Value>(&bytes).ok();
     if !status.is_success() {
+        let body = serde_json::from_slice::<Value>(&bytes).ok();
         let code = match status {
             StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => "access_denied",
             StatusCode::BAD_REQUEST | StatusCode::UNPROCESSABLE_ENTITY => "invalid_input",
@@ -1156,9 +1168,9 @@ async fn send(
         return Err(json!({"code":code,"status":status.as_u16(),"message":message}));
     }
     if bytes.is_empty() {
-        return Ok(json!({"ok":true}));
+        return Ok(Bytes::from_static(br#"{"ok":true}"#));
     }
-    body.ok_or_else(|| api_error("Invalid API response"))
+    Ok(bytes)
 }
 
 async fn get(
@@ -1209,12 +1221,33 @@ fn format_session(row: &Map<String, Value>) -> Value {
     })
 }
 
+#[derive(Debug)]
+pub(super) enum Output {
+    Transformed(Value),
+    Report(Bytes),
+}
+
 pub(super) async fn invoke(
     api: &Router,
     headers: &HeaderMap,
     name: &str,
     args: &Map<String, Value>,
-) -> Result<Value, Value> {
+) -> Result<Output, Value> {
+    let report = match name {
+        "get_app_overview" => Some(("overview", true, false)),
+        "get_app_versions" => Some(("versions", false, true)),
+        "get_app_devices" => Some(("devices", false, false)),
+        "get_app_retention" => Some(("retention", true, false)),
+        "get_app_event_types" => Some(("event-types", false, false)),
+        "get_app_accessibility" => Some(("accessibility", false, false)),
+        "get_app_acquisition" => Some(("acquisition", true, false)),
+        _ => None,
+    };
+    if let Some((name, timezone, dimension)) = report {
+        return get_app_report(api, headers, args, name, timezone, dimension)
+            .await
+            .map(Output::Report);
+    }
     match name {
         "list_boards" => list_boards(api, headers, args).await,
         "create_board" => create_board(api, headers, args).await,
@@ -1222,19 +1255,6 @@ pub(super) async fn invoke(
         "delete_board" => delete_board(api, headers, args).await,
         "create_goal" => create_goal(api, headers, args).await,
         "create_funnel" => create_funnel(api, headers, args).await,
-        "get_app_overview" => get_app_report(api, headers, args, "overview", true, false).await,
-        "get_app_versions" => get_app_report(api, headers, args, "versions", false, true).await,
-        "get_app_devices" => get_app_report(api, headers, args, "devices", false, false).await,
-        "get_app_retention" => get_app_report(api, headers, args, "retention", true, false).await,
-        "get_app_event_types" => {
-            get_app_report(api, headers, args, "event-types", false, false).await
-        }
-        "get_app_accessibility" => {
-            get_app_report(api, headers, args, "accessibility", false, false).await
-        }
-        "get_app_acquisition" => {
-            get_app_report(api, headers, args, "acquisition", true, false).await
-        }
         "get_website_daterange" => get_website_daterange(api, headers, args).await,
         "get_website_traffic" => get_website_traffic(api, headers, args).await,
         "get_website_metrics" => get_website_metrics(api, headers, args).await,
@@ -1258,6 +1278,7 @@ pub(super) async fn invoke(
         "get_performance" => get_performance(api, headers, args).await,
         _ => Err(json!({"code":"unknown_tool","message":format!("Unknown tool: {name}")})),
     }
+    .map(Output::Transformed)
 }
 
 fn limited_string<'a>(
@@ -1568,7 +1589,7 @@ async fn get_app_report(
     report: &str,
     timezone: bool,
     dimension: bool,
-) -> Result<Value, Value> {
+) -> Result<Bytes, Value> {
     let allowed = match (timezone, dimension) {
         (true, false) => &["websiteId", "startAt", "endAt", "timezone", "testMode"][..],
         (false, true) => &["websiteId", "startAt", "endAt", "dimension", "testMode"][..],
@@ -1603,7 +1624,7 @@ async fn get_app_report(
     if let Some(test_mode) = input.optional_bool("testMode")? {
         query.push(("testMode".into(), test_mode.to_string()));
     }
-    send(
+    send_bytes(
         api,
         headers,
         Method::GET,
@@ -3285,17 +3306,17 @@ mod tests {
         )
         .await
         .unwrap();
-        assert_eq!(
-            invoke(
-                &api,
-                &headers,
-                "delete_board",
-                &args(json!({"boardId":board_id}))
-            )
-            .await
-            .unwrap(),
-            json!({"deleted":true,"boardId":board_id})
-        );
+        let Output::Transformed(deleted) = invoke(
+            &api,
+            &headers,
+            "delete_board",
+            &args(json!({"boardId":board_id})),
+        )
+        .await
+        .unwrap() else {
+            panic!("expected transformed board response")
+        };
+        assert_eq!(deleted, json!({"deleted":true,"boardId":board_id}));
         invoke(
             &api,
             &headers,
@@ -3427,7 +3448,10 @@ mod tests {
         for (tool, _, extra) in &cases {
             let mut input = range.as_object().unwrap().clone();
             input.extend(extra.as_object().unwrap().clone());
-            invoke(&api, &headers, tool, &input).await.unwrap();
+            let Output::Report(bytes) = invoke(&api, &headers, tool, &input).await.unwrap() else {
+                panic!("expected an untransformed report");
+            };
+            assert_eq!(bytes, r#"{"ok":true}"#);
         }
 
         let records = records.lock().unwrap();
@@ -3448,6 +3472,63 @@ mod tests {
         assert_eq!(query(&records[1].uri)["testMode"], "false");
         assert_eq!(query(&records[3].uri)["timezone"], "UTC");
         assert_eq!(query(&records[6].uri)["timezone"], "Europe/London");
+    }
+
+    #[tokio::test]
+    async fn reports_preserve_bounded_authorized_json_and_both_result_representations() {
+        let mut headers = HeaderMap::new();
+        headers.insert(header::AUTHORIZATION, "Bearer test".parse().unwrap());
+        headers.insert("x-umami-share-token", "scoped".parse().unwrap());
+        let input = args(
+            json!({"websiteId":"11111111-1111-1111-1111-111111111111","startAt":"2026-01-01"}),
+        );
+        for (status, content, code) in [
+            (
+                StatusCode::FORBIDDEN,
+                r#"{"message":"Denied"}"#.to_string(),
+                "access_denied",
+            ),
+            (
+                StatusCode::OK,
+                "x".repeat(MAX_RESPONSE_BODY + 1),
+                "api_error",
+            ),
+        ] {
+            let api = Router::new().fallback(move |req: Request<Body>| async move {
+                assert_eq!(req.headers()["x-umami-share-token"], "scoped");
+                assert_eq!(req.headers()[header::AUTHORIZATION], "Bearer test");
+                (status, content)
+            });
+            let error = invoke(&api, &headers, "get_app_overview", &input)
+                .await
+                .unwrap_err();
+            assert_eq!(error["code"], code);
+            if status == StatusCode::FORBIDDEN {
+                assert_eq!(error["status"], 403);
+                assert_eq!(error["message"], "Denied");
+            } else {
+                assert_eq!(error["message"], "API response was too large");
+            }
+        }
+        let report = json!({"rows":[{"x":"quoted \"line\"\n","y":3},null]});
+        for (bytes, failed) in [(report.to_string(), false), ("{".to_string(), true)] {
+            let res = super::super::report_result(&json!(7), bytes.as_bytes());
+            let body: Value =
+                serde_json::from_slice(&to_bytes(res.into_body(), 4096).await.unwrap()).unwrap();
+            assert_eq!(body["id"], 7);
+            let result = &body["result"];
+            assert_eq!(result["isError"], failed);
+            assert_eq!(result["content"][0]["type"], "text");
+            assert_eq!(
+                result["content"][0]["text"],
+                result["structuredContent"].to_string()
+            );
+            if failed {
+                assert_eq!(result["structuredContent"]["error"]["code"], "api_error");
+            } else {
+                assert_eq!(result["structuredContent"], report);
+            }
+        }
     }
 
     #[tokio::test]

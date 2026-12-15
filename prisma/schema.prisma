@@ -179,6 +179,13 @@ model WebsiteEvent {
   cls            Decimal?  @db.Decimal(10, 4)
   fcp            Decimal?  @db.Decimal(10, 1)
   ttfb           Decimal?  @db.Decimal(10, 1)
+  dimensionsReady Boolean  @default(true) @map("dimensions_ready")
+  sdkName        String?   @map("sdk_name") @db.VarChar(500)
+  sdkVersion     String?   @map("sdk_version") @db.VarChar(500)
+  appVersion     String?   @map("app_version") @db.VarChar(500)
+  buildNumber    String?   @map("build_number") @db.VarChar(500)
+  systemVersion  String?   @map("system_version") @db.VarChar(500)
+  platforms      String[]  @default([]) @db.VarChar(500)
 
   eventData EventData[]
   session   Session     @relation(fields: [sessionId], references: [id])
@@ -198,6 +205,16 @@ model WebsiteEvent {
   @@index([websiteId, visitId, createdAt])
   @@index([websiteId, createdAt, hostname])
   @@map("website_event")
+}
+
+model DailyEventCounts {
+  websiteId String   @map("website_id") @db.Uuid
+  day       DateTime @db.Timestamptz(6)
+  revision  String   @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  counts    Json?
+
+  @@id([websiteId, day])
+  @@map("daily_event_counts")
 }
 
 model EventData {

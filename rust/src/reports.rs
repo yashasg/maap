@@ -97,11 +97,28 @@ struct DateRange {
     end: DateTime<Utc>,
 }
 
+pub(super) fn register_analytics_routes(router: Router<AppState>) -> Router<AppState> {
+    router
+        .route("/api/reports/goal", post(compat_goal))
+        .route("/api/reports/funnel", post(compat_funnel))
+        .route("/api/websites/{website_id}/goals/stats", get(goal_stats))
+        .route(
+            "/api/websites/{website_id}/goals/{report_id}/stats",
+            get(saved_goal_stats),
+        )
+        .route(
+            "/api/websites/{website_id}/funnels/stats",
+            get(funnel_stats),
+        )
+        .route(
+            "/api/websites/{website_id}/funnels/{report_id}/stats",
+            get(saved_funnel_stats),
+        )
+}
+
 pub(super) fn register_routes(router: Router<AppState>) -> Router<AppState> {
     router
         .route("/api/reports", get(compat_list).post(compat_create))
-        .route("/api/reports/goal", post(compat_goal))
-        .route("/api/reports/funnel", post(compat_funnel))
         .route(
             "/api/reports/{report_id}",
             get(compat_get).post(compat_update).delete(compat_delete),
@@ -114,30 +131,17 @@ pub(super) fn register_routes(router: Router<AppState>) -> Router<AppState> {
             "/api/websites/{website_id}/goals",
             get(list_goals).post(create_goal),
         )
-        .route("/api/websites/{website_id}/goals/stats", get(goal_stats))
         .route(
             "/api/websites/{website_id}/goals/{report_id}",
             get(get_goal).post(update_goal).delete(delete_goal),
-        )
-        .route(
-            "/api/websites/{website_id}/goals/{report_id}/stats",
-            get(saved_goal_stats),
         )
         .route(
             "/api/websites/{website_id}/funnels",
             get(list_funnels).post(create_funnel),
         )
         .route(
-            "/api/websites/{website_id}/funnels/stats",
-            get(funnel_stats),
-        )
-        .route(
             "/api/websites/{website_id}/funnels/{report_id}",
             get(get_funnel).post(update_funnel).delete(delete_funnel),
-        )
-        .route(
-            "/api/websites/{website_id}/funnels/{report_id}/stats",
-            get(saved_funnel_stats),
         )
 }
 

@@ -100,8 +100,8 @@ jobs:
             DOCKER_TAGS="umamisoftware/umami:${REF_NAME}"
           fi
 
-          echo "ghcr_tags=$GHCR_TAGS" >> $GITHUB_OUTPUT
-          echo "docker_tags=$DOCKER_TAGS" >> $GITHUB_OUTPUT
+          echo "ghcr_tags=$GHCR_TAGS" >> "$GITHUB_OUTPUT"
+          echo "docker_tags=$DOCKER_TAGS" >> "$GITHUB_OUTPUT"
           echo "Computed GHCR tags: $GHCR_TAGS"
           echo "Computed Docker Hub tags: $DOCKER_TAGS"
 
@@ -109,6 +109,7 @@ jobs:
         uses: docker/build-push-action@v5
         with:
           context: .
+          target: upstream
           platforms: linux/amd64,linux/arm64
           push: true
           tags: ${{ steps.compute.outputs.ghcr_tags }}
@@ -120,6 +121,7 @@ jobs:
         uses: docker/build-push-action@v5
         with:
           context: .
+          target: upstream
           platforms: linux/amd64,linux/arm64
           push: true
           tags: ${{ steps.compute.outputs.docker_tags }}

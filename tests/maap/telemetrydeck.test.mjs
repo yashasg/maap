@@ -385,10 +385,15 @@ test('deploy.sh validates 40-hex SHA tags and updates .env atomically while pres
     await copyFile(new URL('../../deploy/maap/deploy.sh', import.meta.url), script);
     await chmod(script, 0o755);
 
-    const bin = join(dir, 'bin');
     await writeFile(
       join(dir, 'docker'),
-      '#!/bin/bash\nprintf "%s\\n" "$*" >> docker.log\nexit 0\n',
+      `#!/bin/bash
+printf "%s\\n" "$*" >> docker.log
+if [[ "$*" == "compose config --images" ]]; then echo "example/maap:$MAAP_LEGACY_TAG"; fi
+if [[ "$*" == "image inspect "* && ! -f legacy ]]; then echo rust; fi
+if [[ "$*" == "compose exec -T db psql "* ]]; then echo t; fi
+if [[ "$*" == "compose up "*umami && -f fail-migration ]]; then exit 1; fi
+`,
       { mode: 0o755 },
     );
     await writeFile(
@@ -408,12 +413,26 @@ test('deploy.sh validates 40-hex SHA tags and updates .env atomically while pres
     }
 
     const sha = 'f335d2b06f275c3c6fa9552bfbb3cf546f4e95cd';
-    const out = execFileSync('bash', [script, sha], {
-      cwd: dir,
-      env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, TUNNEL_TOKEN: 'eyJ-live-tunnel' },
-      encoding: 'utf8',
-    });
-    assert.match(out, new RegExp(`Deployed ${sha}`));
+    await writeFile(join(dir, 'backup.sh'), 'echo backup >> docker.log\n');
+    const deploy = () =>
+      execFileSync('bash', [script, sha], {
+        cwd: dir,
+        env: {
+          ...process.env,
+          PATH: `${dir}:${process.env.PATH}`,
+          BACKUP_DIR: dir,
+          TUNNEL_TOKEN: 'eyJ-live-tunnel',
+        },
+        encoding: 'utf8',
+      });
+    await writeFile(join(dir, 'fail-migration'), '');
+    assert.throws(deploy);
+    assert.doesNotMatch(
+      await readFile(join(dir, 'docker.log'), 'utf8'),
+      /heartbeat|up .*cloudflared/,
+    );
+    await rm(join(dir, 'fail-migration'));
+    assert.match(deploy(), new RegExp(`Deployed ${sha}`));
     const envText = await readFile(join(dir, '.env'), 'utf8');
     assert.match(envText, new RegExp(`^UMAMI_IMAGE_TAG=${sha}$`, 'm'));
     assert.match(envText, /^TUNNEL_TOKEN=eyJ-live-tunnel$/m);
@@ -422,8 +441,18 @@ test('deploy.sh validates 40-hex SHA tags and updates .env atomically while pres
     assert.match(envText, /^TWO_FACTOR_ENCRYPTION_KEY=keep-2fa$/m);
     assert.equal((await stat(join(dir, '.env'))).mode & 0o777, 0o600);
     const dockerLog = await readFile(join(dir, 'docker.log'), 'utf8');
+    assert.match(dockerLog, /backup\ncompose up .*db umami/);
     assert.match(dockerLog, /compose exec -T umami curl .*\/api\/heartbeat/);
     assert.doesNotMatch(dockerLog, /find \.next -type f/);
+    await writeFile(join(dir, 'legacy'), '');
+    deploy();
+    assert.match(
+      await readFile(join(dir, '.env'), 'utf8'),
+      new RegExp(`^MAAP_LEGACY_TAG=${sha}$`, 'm'),
+    );
+    await rm(join(dir, 'legacy'));
+    deploy();
+    assert.doesNotMatch(await readFile(join(dir, '.env'), 'utf8'), /MAAP_LEGACY_TAG/);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

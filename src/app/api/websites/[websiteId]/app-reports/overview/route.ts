@@ -146,6 +146,7 @@ export async function GET(
     const { startDate, endDate, minimumDate, timezone = 'UTC' } = filters;
     const isTest = filters.tag === 'test' || filters.tag === 'eq.test';
     const summaryOnly = query.summaryOnly === 'true';
+    const comparison = query.comparison === 'true';
     const now = new Date();
     const rollingHourStart = new Date(now.getTime() - 60 * 60 * 1000);
     const lastHourStart =
@@ -254,13 +255,17 @@ export async function GET(
             { ...queryParams, lastHourStart, now },
             'getAppOverviewSummaryAndDaily',
           ) as Promise<SummaryRow[]>,
-          prisma.rawQuery(
-            dimensionsSql(eventMode, false),
-            queryParams,
-            'getAppOverviewDimensions',
-          ) as Promise<DimensionRow[]>,
-          prisma.rawQuery(
-            `
+          comparison
+            ? []
+            : (prisma.rawQuery(
+                dimensionsSql(eventMode, false),
+                queryParams,
+                'getAppOverviewDimensions',
+              ) as Promise<DimensionRow[]>),
+          comparison
+            ? []
+            : (prisma.rawQuery(
+                `
             with bounds as (
               select
                 ({{startDate}}::timestamptz at time zone {{timezone}})::date as start_day,
@@ -348,9 +353,9 @@ export async function GET(
             from counts
             order by day
             `,
-            { ...queryParams, minimumDate },
-            'getAppOverviewRetention',
-          ) as Promise<RetentionRow[]>,
+                { ...queryParams, minimumDate },
+                'getAppOverviewRetention',
+              ) as Promise<RetentionRow[]>),
         ]);
 
     const summary = summaryRows[0] ?? { events: 0, totalUsers: 0, errors: 0, usersLastHour: 0 };

@@ -37,8 +37,21 @@ fn tools() -> Vec<Value> {
     list
 }
 
-fn rpc(id: &Value, result: Value) -> Response {
-    json_response(json!({"jsonrpc":"2.0","id":id,"result":result}))
+fn rpc(id: &Value, result: impl Serialize) -> Response {
+    #[derive(Serialize)]
+    struct Rpc<'a, T> {
+        jsonrpc: &'static str,
+        id: &'a Value,
+        result: T,
+    }
+    with_rust_header(
+        Json(Rpc {
+            jsonrpc: "2.0",
+            id,
+            result,
+        })
+        .into_response(),
+    )
 }
 
 fn rpc_error(id: &Value, code: i32, message: &str) -> Response {
@@ -46,13 +59,46 @@ fn rpc_error(id: &Value, code: i32, message: &str) -> Response {
 }
 
 fn tool_result(id: &Value, value: Value, failed: bool) -> Response {
+    result_body(id, &value, &value.to_string(), failed)
+}
+
+fn result_body(id: &Value, value: impl Serialize, text: &str, failed: bool) -> Response {
+    #[derive(Serialize)]
+    struct Text<'a> {
+        r#type: &'static str,
+        text: &'a str,
+    }
+    #[derive(Serialize)]
+    #[serde(rename_all = "camelCase")]
+    struct ResultBody<'a, T> {
+        content: [Text<'a>; 1],
+        structured_content: T,
+        is_error: bool,
+    }
     rpc(
         id,
-        json!({
-            "content":[{"type":"text","text":value.to_string()}],
-            "structuredContent":value, "isError":failed
-        }),
+        ResultBody {
+            content: [Text {
+                r#type: "text",
+                text,
+            }],
+            structured_content: value,
+            is_error: failed,
+        },
     )
+}
+
+fn report_result(id: &Value, bytes: &[u8]) -> Response {
+    // The authorized handler's JSON is already the required tool shape. Validate
+    // it once without constructing a second owned tree of all the report rows.
+    match serde_json::from_slice::<&serde_json::value::RawValue>(bytes) {
+        Ok(report) => result_body(id, report, report.get(), false),
+        Err(_) => tool_result(
+            id,
+            json!({"error":{"code":"api_error","message":"Invalid API response"}}),
+            true,
+        ),
+    }
 }
 
 fn parse_date(value: &Value) -> Option<DateTime<Utc>> {
@@ -275,12 +321,15 @@ pub(super) async fn handle(state: AppState, api: Router, req: Request) -> Respon
                 _ => return rpc_error(id, -32602, "Invalid arguments"),
             };
             let result = if matches!(name, "list_websites" | "get_website_stats") {
-                call(state, headers, name, args).await
+                call(state, headers, name, args)
+                    .await
+                    .map(tools::Output::Transformed)
             } else {
                 tools::invoke(&api, &headers, name, args).await
             };
             match result {
-                Ok(v) => tool_result(id, v, false),
+                Ok(tools::Output::Transformed(v)) => tool_result(id, v, false),
+                Ok(tools::Output::Report(bytes)) => report_result(id, &bytes),
                 Err(e) if e["code"] == "unknown_tool" => rpc_error(id, -32602, "Unknown tool"),
                 Err(e) => tool_result(id, json!({"error":e}), true),
             }
