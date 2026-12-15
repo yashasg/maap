@@ -19,8 +19,8 @@ test.describe('Website tests', () => {
   }) => {
     const site = {
       id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
-      name: 'Docs',
-      domain: 'docs.northwind.example.com',
+      name: 'NorthwindDocumentationForDevelopers',
+      domain: 'documentation.northwind-developers.example.com',
     };
     await page.route('**/api/**', route => {
       const path = new URL(route.request().url()).pathname;
@@ -33,13 +33,41 @@ test.describe('Website tests', () => {
     await page.goto('/websites');
     const apps = page.getByRole('region', { name: 'Apps' });
     const name = apps.getByRole('link', { name: site.name, exact: true });
-    for (const width of [1440, 960, 320]) {
-      await page.setViewportSize({ width, height: 900 });
-      await expect(name).toBeVisible();
+    await expect(name).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    for (const width of [1440, 960, 390, 320]) {
+      await page.setViewportSize({ width, height: 844 });
+      if (width === 320) {
+        await page.evaluate(() => {
+          document.documentElement.dir = 'rtl';
+        });
+      }
       expect(await apps.evaluate(el => el.clientWidth)).toBe(
         await page.locator('main header').evaluate(el => el.clientWidth),
       );
-      expect(await name.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+      for (const text of [name, apps.getByText(site.domain, { exact: true })]) {
+        expect(await text.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+      }
+      expect(await page.locator('main').evaluate(el => el.scrollWidth)).toBeLessThanOrEqual(width);
+      if (width === 390) {
+        await expect(page.getByRole('heading', { level: 1, name: 'reader' })).toBeAttached();
+        expect(
+          await websiteCard(page, site.name).evaluate(el => el.getBoundingClientRect().top),
+        ).toBeLessThan(400);
+        const targets = page
+          .locator(
+            'main button, select, article a[data-test], button[data-slot], input[type=search]',
+          )
+          .filter({ visible: true });
+        expect(
+          await targets.evaluateAll(els =>
+            els.every(el => {
+              const { width, height } = el.getBoundingClientRect();
+              return width >= 44 && height >= 44;
+            }),
+          ),
+        ).toBe(true);
+      }
     }
   });
 
