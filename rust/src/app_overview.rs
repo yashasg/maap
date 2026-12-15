@@ -490,6 +490,7 @@ pub async fn get_app_overview(
     let test_mode = is_test_mode(&params);
     let properties = PropertyPredicates::event_only(&params);
     let summary_only = is_summary_only(&params);
+    let comparison = params.get("comparison").is_some_and(|v| v == "true");
     let now = Utc::now();
 
     let (mut summary, daily_users, dimensions, retention, timing) = if summary_only {
@@ -550,12 +551,18 @@ pub async fn get_app_overview(
                 Ok::<_, sqlx::Error>((res, started.elapsed()))
             },
             async {
+                if comparison {
+                    return Ok((empty_dimensions(), std::time::Duration::ZERO));
+                }
                 let started = Instant::now();
                 let res = dimensions(&pool, website_id, start, end, test_mode, false, &properties)
                     .await?;
                 Ok::<_, sqlx::Error>((res, started.elapsed()))
             },
             async {
+                if comparison {
+                    return Ok((Vec::new(), std::time::Duration::ZERO));
+                }
                 let started = Instant::now();
                 let res = retention(
                     &pool,
@@ -582,12 +589,16 @@ pub async fn get_app_overview(
                     daily_users,
                     dimensions,
                     retention,
-                    format_server_timing(&[
-                        ("auth", auth_dur),
-                        ("summary", summary_dur),
-                        ("dims", dims_dur),
-                        ("retention", retention_dur),
-                    ]),
+                    if comparison {
+                        format_server_timing(&[("auth", auth_dur), ("summary", summary_dur)])
+                    } else {
+                        format_server_timing(&[
+                            ("auth", auth_dur),
+                            ("summary", summary_dur),
+                            ("dims", dims_dur),
+                            ("retention", retention_dur),
+                        ])
+                    },
                 )
             }
             Err(error) => {

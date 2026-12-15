@@ -59,13 +59,13 @@ vi.mock('@/components/hooks/queries/useWebsiteAnnotationsQuery', () => ({
 vi.mock('@/components/hooks/queries/useAnalyticsQuery', () => ({
   useAnalyticsQuery: (
     _path: string,
-    params: { startDate?: Date; endDate?: Date },
+    params: { startDate?: Date; endDate?: Date; comparison?: string },
     options?: { enabled?: boolean },
   ) => {
     if (options?.enabled === false) {
       return { data: undefined, error: null, isLoading: false, isFetching: false, refetch };
     }
-    if (params.startDate && params.endDate) {
+    if (params.comparison === 'true' && params.startDate && params.endDate) {
       if (overviewState.compareError) {
         return {
           data: undefined,
