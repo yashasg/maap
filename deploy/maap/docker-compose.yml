@@ -23,7 +23,7 @@ services:
       - "pg_stat_statements.max=500"
       - "-c"
       - "log_min_duration_statement=100"
-    mem_limit: "200m"
+    mem_limit: "320m"
     environment:
       POSTGRES_DB: "umami"
       POSTGRES_USER: "umami"
@@ -41,7 +41,7 @@ services:
 
   umami:
     image: "${UMAMI_IMAGE:-ghcr.io/yashasg/umami-td}:${UMAMI_IMAGE_TAG:?Set the approved release SHA tag}"
-    mem_limit: "450m"
+    mem_limit: "320m"
     environment:
       DATABASE_URL: "postgresql://umami:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@db:5432/umami"
       APP_SECRET: "${APP_SECRET:?Set APP_SECRET}"

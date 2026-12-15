@@ -49,16 +49,16 @@ export function EventStatCard({
   denominatorFilters,
   denominatorLabel,
 }: EventStatCardProps) {
-  const numerator = useEventCount(websiteId, 'numerator', eventName, filters, true);
+  const configured = mode !== 'ratio' || !!denominatorEventName;
+  const numerator = useEventCount(websiteId, eventName, filters, configured);
   const denominator = useEventCount(
     websiteId,
-    'denominator',
     denominatorEventName,
     denominatorFilters,
-    mode === 'ratio' && !!denominatorEventName,
+    mode === 'ratio' && configured,
   );
 
-  if (mode === 'ratio' && !denominatorEventName) {
+  if (!configured) {
     return (
       <EmptyPlaceholder
         minHeight="180px"
@@ -169,10 +169,9 @@ export function EventStatCard({
 
 function useEventCount(
   websiteId: string,
-  role: 'numerator' | 'denominator',
-  eventName?: string,
-  filters?: EventFilterSpec[],
-  enabled = true,
+  eventName: string | undefined,
+  filters: EventFilterSpec[] | undefined,
+  enabled: boolean,
 ) {
   const { get, useQuery } = useApi();
   const { startAt, endAt, timezone } = useDateParameters();
@@ -185,7 +184,7 @@ function useEventCount(
   };
 
   return useQuery<EventStatsResponse, Error, EventStatsResponse['data']>({
-    queryKey: ['board:event-stat', role, { websiteId, ...params }],
+    queryKey: ['board:event-stat', { websiteId, ...params }],
     queryFn: () => get(`/websites/${websiteId}/events/stats`, params),
     select: response => response.data,
     enabled: enabled && !!websiteId,

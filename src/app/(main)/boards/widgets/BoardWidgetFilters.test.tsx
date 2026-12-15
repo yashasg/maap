@@ -88,6 +88,43 @@ test('combines sparse dashboard filters with each side of a ratio, series and br
   }
 });
 
+test('shares a count with a ratio denominator but keeps filtered counts separate', async () => {
+  get.mockImplementation((_, params) => ({
+    data: { events: params.epf1 ? 2 : 5 },
+  }));
+  const count = { eventName: 'start' };
+  render(
+    <>
+      <BoardComponentRenderer websiteId="w" config={{ type: 'EventStatCard', props: count }} />
+      <BoardComponentRenderer
+        websiteId="w"
+        config={{
+          type: 'EventStatCard',
+          props: {
+            ...count,
+            mode: 'ratio',
+            filters: [{ property: 'trial', operator: 'eq', value: 'true' }],
+            denominatorEventName: 'start',
+          },
+        }}
+      />
+    </>,
+  );
+  expect(await screen.findByText('40.0%')).toBeVisible();
+  expect(get).toHaveBeenCalledTimes(2);
+});
+
+test('does not fetch counts while a ratio is missing its denominator', () => {
+  render(
+    <BoardComponentRenderer
+      websiteId="w"
+      config={{ type: 'EventStatCard', props: { mode: 'ratio', eventName: 'finish' } }}
+    />,
+  );
+  expect(screen.getByText('Configure ratio')).toBeVisible();
+  expect(get).not.toHaveBeenCalled();
+});
+
 test('hides the previous audience while a filtered metrics table loads', async () => {
   filters = {};
   get.mockResolvedValueOnce([{ x: 'Unfiltered row', y: 42 }]);

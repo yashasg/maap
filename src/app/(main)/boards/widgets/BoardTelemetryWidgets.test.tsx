@@ -72,7 +72,10 @@ vi.mock('@/components/hooks/useApi', () => ({
       }
 
       if (options.queryKey[0] === 'board:event-stat') {
-        const data = mocks.eventCounts[options.queryKey[1] as 'numerator' | 'denominator'];
+        const data =
+          mocks.eventCounts[
+            options.queryKey[1].event === 'eq.started' ? 'denominator' : 'numerator'
+          ];
         return { data, error: null, isLoading: false };
       }
 
