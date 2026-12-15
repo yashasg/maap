@@ -46,8 +46,14 @@ export function useAppSettingsQuery(
 
   return useQuery({
     queryKey: ['app-settings', { websiteId, modified }],
-    queryFn: async () => {
-      const data = await get<AppSettingsResponse>(`/websites/${websiteId}/app-settings`);
+    queryFn: async ({ signal }) => {
+      const data: AppSettingsResponse = await get(
+        `/websites/${websiteId}/app-settings`,
+        undefined,
+        undefined,
+        signal,
+      );
+      signal.throwIfAborted();
       if (data) {
         writeCachedAppSettings(websiteId, {
           overviewLayout: data.overviewLayout,

@@ -17,6 +17,15 @@ jobs:
   build:
     if: github.actor == github.repository_owner && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: disposable
+          POSTGRES_DB: maap_test
+        ports:
+          - 5432/tcp
+        options: --health-cmd="pg_isready -U postgres -d maap_test" --health-interval=5s --health-timeout=5s --health-retries=10
 
     steps:
       - uses: actions/checkout@v4
@@ -53,3 +62,6 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-cargo-
       - run: cargo test --manifest-path rust/Cargo.toml --locked
+        env:
+          MAAP_PROPERTIES_TEST_DATABASE_URL: postgresql://postgres:disposable@localhost:${{ job.services.postgres.ports['5432'] }}/maap_test
+          MAAP_INGESTION_TEST_DATABASE_URL: postgresql://postgres:disposable@localhost:${{ job.services.postgres.ports['5432'] }}/maap_test

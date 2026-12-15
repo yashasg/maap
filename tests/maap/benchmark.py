@@ -141,7 +141,8 @@ def benchmark(tmp, args):
                    input=query, env=env)
 
     run("initdb", "-D", tmp, "-U", "bench", "-A", "trust", "-E", "UTF8", env=env)
-    options = "-c listen_addresses='' -k . -c shared_buffers=64MB -c max_connections=20"
+    options = ("-c listen_addresses='' -k . -c shared_buffers=64MB -c max_connections=20 "
+               "-c shared_preload_libraries=pg_stat_statements -c pg_stat_statements.max=500")
     ctl = ["pg_ctl", "-D", tmp, "-w"]
     run(*ctl, "-l", f"{tmp}/server.log", "-o", options, "start", env=env)
     try:
@@ -152,15 +153,15 @@ def benchmark(tmp, args):
         jit_available = sql("SELECT pg_jit_available()") == "t"
         print(f"{sql('SHOW server_version')} jit_available={jit_available} "
               f"events={events} properties={properties} concurrency=6", flush=True)
-        profiles = [(4, "on", 2, 10)]
+        profiles = [(4, "on", 0, 10)]
         if args.matrix:
-            profiles.extend([(2, "on", 2, 10), (4, "on", 0, 10)])
+            profiles.extend([(2, "on", 0, 10), (4, "on", 2, 10)])
             if jit_available:
-                profiles.append((4, "off", 2, 10))
+                profiles.append((4, "off", 0, 10))
             else:
                 print("Skipping JIT comparison: PostgreSQL lacks a JIT provider")
             if "MAAP_DB_MAX_CONNECTIONS" in (ROOT / "rust/src/main.rs").read_text():
-                profiles.append((4, "on", 2, 5))
+                profiles.append((4, "on", 0, 5))
             else:
                 print("Skipping pool=5: baseline does not support MAAP_DB_MAX_CONNECTIONS")
         for mem, jit, parallel, pool in profiles:
@@ -168,6 +169,7 @@ def benchmark(tmp, args):
                     ALTER DATABASE trial SET work_mem = '{mem}MB';
                     ALTER DATABASE trial SET jit = {jit};
                     ALTER DATABASE trial SET max_parallel_workers_per_gather = {parallel};""")
+            sql("CREATE EXTENSION IF NOT EXISTS pg_stat_statements", "trial")
             print(f"work_mem={mem}MB jit={jit} parallel={parallel} pool={pool}", flush=True)
             with socket.socket() as sock:
                 sock.bind((HOST, 0))
@@ -191,6 +193,9 @@ def benchmark(tmp, args):
                             FROM website_event e LEFT JOIN event_data d ON e.event_id = d.website_event_id
                             WHERE e.event_name = 'Bench'""", "trial")
                         require(counts, f"{expected}|{expected * 39}|{expected}")
+                        require(sql("""SELECT EXISTS (SELECT 1 FROM pg_stat_statements(false)
+                            WHERE dbid = (SELECT oid FROM pg_database WHERE datname = current_database())
+                            AND calls >= 2)""", "trial"), "t")
                         before = perf_counter()
                         run("pg_dump", "-Fc", "-f", os.devnull, "trial", env=env)
                         print(f"persisted={expected} pg_dump_seconds={perf_counter()-before:.2f}")
