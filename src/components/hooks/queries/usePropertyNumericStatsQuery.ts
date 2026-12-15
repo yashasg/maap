@@ -28,12 +28,14 @@ export function usePropertyNumericStatsQuery(
 
   return useQuery<EventDataNumericStats>({
     queryKey: [`websites:${source}-data:numeric-stats`, { websiteId, ...params }],
-    queryFn: () =>
+    queryFn: ({ signal }) =>
       get(
         source === 'event'
           ? `/websites/${websiteId}/event-data-pivot/numeric-stats`
           : `/websites/${websiteId}/session-data/numeric-stats`,
         params,
+        undefined,
+        signal,
       ),
     enabled: !!(websiteId && propertyName && (source === 'session' || eventName)),
     ...options,

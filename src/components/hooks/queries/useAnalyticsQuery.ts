@@ -33,7 +33,7 @@ export function useAnalyticsQuery<T>(
   );
   return useQuery<T>({
     queryKey: [`websites:${path}`, { websiteId: params.websiteId, ...query, modified }],
-    queryFn: () => get(`/websites/${params.websiteId}/${path}`, query),
+    queryFn: ({ signal }) => get(`/websites/${params.websiteId}/${path}`, query, undefined, signal),
     enabled: !!params.websiteId,
     ...options,
   });

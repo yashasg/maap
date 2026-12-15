@@ -33,6 +33,7 @@ test('sends the current auth token from callbacks created before it changed', as
     expect.any(String),
     {},
     expect.objectContaining({ authorization: 'Bearer new-token' }),
+    undefined,
   );
 });
 

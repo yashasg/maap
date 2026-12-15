@@ -20,9 +20,11 @@ export async function request(
   url: string,
   body?: string,
   headers: object = {},
+  signal?: AbortSignal,
 ): Promise<FetchResponse> {
   return fetch(url, {
     method,
+    signal,
     cache: 'no-cache',
     headers: {
       Accept: 'application/json',
@@ -31,7 +33,10 @@ export async function request(
     },
     body,
   }).then(async res => {
-    const data = await res.json().catch(() => undefined);
+    const data = await res.json().catch(() => {
+      signal?.throwIfAborted();
+      return undefined;
+    });
 
     return {
       ok: res.ok,
@@ -41,8 +46,13 @@ export async function request(
   });
 }
 
-export async function httpGet(path: string, params: object = {}, headers: object = {}) {
-  return request('GET', buildPath(path, params), undefined, headers);
+export async function httpGet(
+  path: string,
+  params: object = {},
+  headers: object = {},
+  signal?: AbortSignal,
+) {
+  return request('GET', buildPath(path, params), undefined, headers, signal);
 }
 
 export async function httpDelete(path: string, params: object = {}, headers: object = {}) {

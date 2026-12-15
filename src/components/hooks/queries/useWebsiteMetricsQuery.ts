@@ -18,24 +18,10 @@ export function useWebsiteMetricsQuery(
   const { startAt, endAt } = useDateParameters();
   const filters = useFilterParameters();
 
+  const query = { startAt, endAt, ...filters, ...params };
   return useQuery<WebsiteMetricsData>({
-    queryKey: [
-      'websites:metrics',
-      {
-        websiteId,
-        startAt,
-        endAt,
-        ...filters,
-        ...params,
-      },
-    ],
-    queryFn: async () =>
-      get(`/websites/${websiteId}/metrics`, {
-        startAt,
-        endAt,
-        ...filters,
-        ...params,
-      }),
+    queryKey: ['websites:metrics', { websiteId, ...query }],
+    queryFn: ({ signal }) => get(`/websites/${websiteId}/metrics`, query, undefined, signal),
     enabled: !!websiteId,
     placeholderData: keepPreviousData,
     ...options,

@@ -20,25 +20,12 @@ export function useRevenueMetricsQuery(
   const { get, useQuery } = useApi();
   const { startAt, endAt } = useDateParameters();
   const filters = useFilterParameters({ includePagination: false });
+  const query = { startAt, endAt, ...filters, ...params };
 
   return useQuery<RevenueMetricsData>({
-    queryKey: [
-      'websites:revenue:metrics',
-      {
-        websiteId,
-        startAt,
-        endAt,
-        ...filters,
-        ...params,
-      },
-    ],
-    queryFn: async () =>
-      get(`/websites/${websiteId}/revenue/metrics`, {
-        startAt,
-        endAt,
-        ...filters,
-        ...params,
-      }),
+    queryKey: ['websites:revenue:metrics', { websiteId, ...query }],
+    queryFn: ({ signal }) =>
+      get(`/websites/${websiteId}/revenue/metrics`, query, undefined, signal),
     enabled: !!(websiteId && params.currency && params.type),
     placeholderData: keepPreviousData,
     ...options,

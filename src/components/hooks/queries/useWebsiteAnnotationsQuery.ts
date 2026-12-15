@@ -13,7 +13,7 @@ export function useWebsiteAnnotationsQuery(
 
   return useQuery({
     queryKey: ['website:annotations', { websiteId, modified, ...params }],
-    queryFn: () => get(`/websites/${websiteId}/annotations`, params),
+    queryFn: ({ signal }) => get(`/websites/${websiteId}/annotations`, params, undefined, signal),
     enabled: !!websiteId,
     placeholderData: keepPreviousData,
     ...options,

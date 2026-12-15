@@ -52,7 +52,8 @@ export function EventPropertyBreakdown({
   };
   const query = useQuery<Array<{ value: string | null; total: number }>>({
     queryKey: ['board:event-property-breakdown', { websiteId, ...params }],
-    queryFn: () => get(`/websites/${websiteId}/event-data/values`, params),
+    queryFn: ({ signal }) =>
+      get(`/websites/${websiteId}/event-data/values`, params, undefined, signal),
     enabled: !!(websiteId && eventName && propertyName),
     staleTime: 30_000,
   });

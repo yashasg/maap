@@ -16,29 +16,11 @@ export function useRevenueChartQuery(
   const { get, useQuery } = useApi();
   const { startAt, endAt, timezone, unit } = useDateParameters();
   const filters = useFilterParameters({ includePagination: false });
+  const params = { currency, startAt, endAt, timezone, unit, ...filters };
 
   return useQuery<RevenueChartData>({
-    queryKey: [
-      'websites:revenue:chart',
-      {
-        websiteId,
-        currency,
-        startAt,
-        endAt,
-        timezone,
-        unit,
-        ...filters,
-      },
-    ],
-    queryFn: async () =>
-      get(`/websites/${websiteId}/revenue/chart`, {
-        currency,
-        startAt,
-        endAt,
-        timezone,
-        unit,
-        ...filters,
-      }),
+    queryKey: ['websites:revenue:chart', { websiteId, ...params }],
+    queryFn: ({ signal }) => get(`/websites/${websiteId}/revenue/chart`, params, undefined, signal),
     enabled: !!(websiteId && currency),
     placeholderData: keepPreviousData,
     ...options,

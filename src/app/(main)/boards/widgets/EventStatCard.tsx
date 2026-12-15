@@ -185,7 +185,7 @@ function useEventCount(
 
   return useQuery<EventStatsResponse, Error, EventStatsResponse['data']>({
     queryKey: ['board:event-stat', { websiteId, ...params }],
-    queryFn: () => get(`/websites/${websiteId}/events/stats`, params),
+    queryFn: ({ signal }) => get(`/websites/${websiteId}/events/stats`, params, undefined, signal),
     select: response => response.data,
     enabled: enabled && !!websiteId,
     staleTime: 30_000,
