@@ -126,6 +126,7 @@ model Website {
   sessionReplaysSaved SessionReplaySaved[]
   heatmapEvents       HeatmapEvent[]
   appReportSettings   AppReportSettings?
+  browserOrigins      WebsiteBrowserOrigin[]
   notebooks           Notebook[]
   folderAssignment    WebsiteFolderAssignment?
 
@@ -134,6 +135,16 @@ model Website {
   @@index([createdAt])
   @@index([createdBy])
   @@map("website")
+}
+
+model WebsiteBrowserOrigin {
+  websiteId String  @map("website_id") @db.Uuid
+  origin    String  @db.Text
+  website   Website @relation(fields: [websiteId], references: [id], onDelete: Cascade)
+
+  @@id([websiteId, origin])
+  @@index([origin])
+  @@map("website_browser_origin")
 }
 
 model WebsiteEvent {

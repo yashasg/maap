@@ -12,7 +12,45 @@ use axum::{
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sqlx::Row;
+use url::Url;
 use uuid::Uuid;
+
+pub(crate) fn normalize_browser_origin(value: &str) -> Option<String> {
+    // Reject raw paths and credentials before the URL parser can discard them.
+    let input = value.trim();
+    let (scheme, rest) = input.split_once("://")?;
+    if !scheme.eq_ignore_ascii_case("http") && !scheme.eq_ignore_ascii_case("https") {
+        return None;
+    }
+    let authority = rest.strip_suffix('/').unwrap_or(rest);
+    if authority.is_empty()
+        || authority.ends_with(':')
+        || authority.contains(['/', '?', '#', '@', '\\', '*', '%'])
+        || authority
+            .chars()
+            .any(|c| c.is_whitespace() || c.is_control())
+    {
+        return None;
+    }
+    let url = Url::parse(input).ok()?;
+    if let Some(host) = url.domain() {
+        let domain = host.strip_suffix('.').unwrap_or(host);
+        if domain.len() > 253
+            || domain.split('.').any(|label| {
+                label.is_empty()
+                    || label.len() > 63
+                    || label.starts_with('-')
+                    || label.ends_with('-')
+                    || !label
+                        .bytes()
+                        .all(|c| c.is_ascii_alphanumeric() || c == b'-')
+            })
+        {
+            return None;
+        }
+    }
+    Some(url.origin().ascii_serialization())
+}
 
 const SELECT_SQL: &str = r#"
     SELECT overview_layout, color_scheme, revenue_display_mode
@@ -264,6 +302,40 @@ async fn update_app_settings(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn normalizes_only_exact_browser_origins() {
+        for (input, expected) in [
+            (" HTTPS://Chaal.Example:443/ ", "https://chaal.example"),
+            ("http://example.com:80", "http://example.com"),
+            ("https://example.com:8443", "https://example.com:8443"),
+            ("http://[::1]:3000/", "http://[::1]:3000"),
+            ("https://bücher.de", "https://xn--bcher-kva.de"),
+        ] {
+            assert_eq!(normalize_browser_origin(input).as_deref(), Some(expected));
+        }
+        for input in [
+            "null",
+            "*",
+            "example.com",
+            "ftp://example.com",
+            "https:///example.com",
+            "https://*.example.com",
+            "https://%2a.example.com",
+            "https://example.com/path/..",
+            "https://example.com?",
+            "https://example.com/#",
+            "https://user:pass@example.com",
+            "https://@example.com",
+            "https://example.com:",
+            "https://example.com:65536",
+            "https://example..com",
+            "https://bad\\host",
+            "https://ex\nample.com",
+        ] {
+            assert!(normalize_browser_origin(input).is_none(), "{input}");
+        }
+    }
 
     #[test]
     fn accepts_only_the_documented_finite_options() {
