@@ -1,3 +1,4 @@
+import { useMutation, useQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { expect, test, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@/test/render';
@@ -13,6 +14,8 @@ const useUpdateQuery = vi.fn();
 const useWebsite = vi.fn();
 const useAppSettingsQuery = vi.fn();
 const useAppSettingsMutation = vi.fn();
+const get = vi.fn();
+const post = vi.fn();
 
 const translations = new Proxy({}, { get: (_, key) => String(key) });
 
@@ -50,6 +53,7 @@ vi.mock('@umami/react-zen', async importOriginal => {
 });
 
 vi.mock('@/components/hooks', () => ({
+  useApi: () => ({ get, post, useMutation, useQuery }),
   useAppSettingsMutation: () => useAppSettingsMutation(),
   useAppSettingsQuery: () => useAppSettingsQuery(),
   useDeleteQuery: () => ({
@@ -73,6 +77,7 @@ vi.mock('@/components/hooks', () => ({
 }));
 
 function mockSettings(canWrite: boolean) {
+  get.mockResolvedValue({ origins: [] });
   useAppSettingsQuery.mockReturnValue({
     data: {
       websiteId: 'app-1',
@@ -93,6 +98,49 @@ function mockSettings(canWrite: boolean) {
     touch,
   });
 }
+
+test('stages exact origins, cancels removals and preserves the draft on save failure', async () => {
+  mockSettings(true);
+  useWebsite.mockReturnValue({ id: 'app-1', name: 'Example', domain: 'app.ios' });
+  useUpdateQuery.mockReturnValue({ isPending: false });
+  get.mockResolvedValue({ origins: ['https://example.org'] });
+  post.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ origins: [] });
+  const { user } = render(<Screen websiteId="app-1" />);
+  const field = await screen.findByRole('textbox', { name: 'Browser origin' });
+  const remove = () => screen.getByRole('button', { name: 'Remove https://example.org' });
+  await user.type(field, 'https://example.org/path{Enter}');
+  expect(screen.getByRole('alert')).toHaveTextContent('https://example.com:8443');
+  await user.clear(field);
+  await user.type(field, 'HTTPS://EXAMPLE.ORG:443/{Enter}');
+  expect(screen.getByRole('alert')).toHaveTextContent('already listed');
+  await user.clear(field);
+  await user.type(field, 'https://other.org:443/{Enter}');
+  expect(screen.getByText('https://other.org')).toBeVisible();
+  await user.click(remove());
+  const editor = screen.getByRole('form', { name: 'Allowed browser origins' });
+  await user.click(within(editor).getByRole('button', { name: 'cancel' }));
+  expect(screen.queryByText('https://other.org')).not.toBeInTheDocument();
+  expect(post).not.toHaveBeenCalled();
+  await user.click(remove());
+  const save = screen.getByRole('button', { name: 'Save origins' });
+  await user.click(save);
+  expect(await screen.findByRole('alert')).toHaveTextContent('Could not save');
+  expect(screen.getByText('No browser origins listed.')).toBeVisible();
+  await user.click(save);
+  expect(post).toHaveBeenCalledWith('/websites/app-1/browser-origins', { origins: [] });
+  await waitFor(() => expect(save).toBeDisabled());
+});
+
+test('a writer without ownership cannot edit browser origins', async () => {
+  mockSettings(true);
+  useWebsite.mockReturnValue({ id: 'app-1', domain: 'app.ios' });
+  useUpdateQuery.mockReturnValue({ isPending: false });
+  get.mockRejectedValueOnce({ code: 'forbidden' });
+  render(<Screen websiteId="app-1" />);
+  expect(await screen.findByText(/Only the app or team owner/)).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Save origins' })).not.toBeInTheDocument();
+  expect(screen.getByTestId('settings-save-info')).toBeEnabled();
+});
 
 test('persists finite report preferences and keeps delete behind confirmation', async () => {
   useWebsite.mockReturnValue({

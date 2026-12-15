@@ -1,9 +1,9 @@
 use crate::{
     access::{website_pool, Access},
-    error_response, json_response, AppState,
+    check_bearer_auth, error_response, json_response, status_response, AppState,
 };
 use axum::{
-    extract::{Path, State},
+    extract::{rejection::JsonRejection, Path, State},
     http::{HeaderMap, StatusCode},
     response::Response,
     routing::get,
@@ -12,6 +12,7 @@ use axum::{
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sqlx::Row;
+use std::collections::BTreeSet;
 use url::Url;
 use uuid::Uuid;
 
@@ -193,10 +194,114 @@ impl AppSettingsInput {
 }
 
 pub(super) fn register_routes(router: Router<AppState>) -> Router<AppState> {
-    router.route(
-        "/api/websites/{website_id}/app-settings",
-        get(get_app_settings).post(update_app_settings),
+    router
+        .route(
+            "/api/websites/{website_id}/app-settings",
+            get(get_app_settings).post(update_app_settings),
+        )
+        .route(
+            "/api/websites/{website_id}/browser-origins",
+            get(get_browser_origins).post(update_browser_origins),
+        )
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct BrowserOrigins {
+    origins: Vec<String>,
+}
+
+async fn get_browser_origins(
+    State(state): State<AppState>,
+    Path(website_id): Path<String>,
+    headers: HeaderMap,
+) -> Result<Response, Response> {
+    browser_origins(state, parse_uuid(&website_id)?, headers, None).await
+}
+
+async fn update_browser_origins(
+    State(state): State<AppState>,
+    Path(website_id): Path<String>,
+    headers: HeaderMap,
+    body: Result<Json<BrowserOrigins>, JsonRejection>,
+) -> Result<Response, Response> {
+    let Json(input) = body.map_err(|_| status_response(StatusCode::BAD_REQUEST))?;
+    let mut origins = BTreeSet::new();
+    for value in input.origins {
+        let origin = normalize_browser_origin(&value)
+            .ok_or_else(|| status_response(StatusCode::BAD_REQUEST))?;
+        if !origins.insert(origin) {
+            return Err(status_response(StatusCode::BAD_REQUEST));
+        }
+    }
+    browser_origins(
+        state,
+        parse_uuid(&website_id)?,
+        headers,
+        Some(origins.into_iter().collect()),
     )
+    .await
+}
+
+async fn browser_origins(
+    state: AppState,
+    website_id: Uuid,
+    headers: HeaderMap,
+    replacement: Option<Vec<String>>,
+) -> Result<Response, Response> {
+    let pool = website_pool(&state, &headers, website_id, Access::Write).await?;
+    let (user_id, _) = check_bearer_auth(&pool, &headers, "/api/websites")
+        .await
+        .ok_or_else(|| status_response(StatusCode::UNAUTHORIZED))?;
+    let db_error = |_: sqlx::Error| {
+        error_response(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Unable to access browser origins",
+        )
+    };
+    let mut tx = pool.begin().await.map_err(db_error)?;
+    // Lock the property even for an empty list so concurrent replacements cannot merge.
+    sqlx::query(
+        r#"SELECT w.website_id FROM website w
+           WHERE w.website_id = $1 AND w.deleted_at IS NULL
+             AND ((w.team_id IS NULL AND w.user_id = $2) OR EXISTS (
+               SELECT 1 FROM team t JOIN team_user tu ON tu.team_id = t.team_id
+               WHERE t.team_id = w.team_id AND t.deleted_at IS NULL
+                 AND tu.user_id = $2 AND tu.role = 'team-owner'
+             ))
+           FOR UPDATE"#,
+    )
+    .bind(website_id)
+    .bind(user_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(db_error)?
+    .ok_or_else(|| status_response(StatusCode::FORBIDDEN))?;
+
+    if let Some(origins) = replacement {
+        sqlx::query("DELETE FROM website_browser_origin WHERE website_id = $1")
+            .bind(website_id)
+            .execute(&mut *tx)
+            .await
+            .map_err(db_error)?;
+        sqlx::query(
+            "INSERT INTO website_browser_origin (website_id, origin) SELECT $1, unnest($2::text[])",
+        )
+        .bind(website_id)
+        .bind(origins)
+        .execute(&mut *tx)
+        .await
+        .map_err(db_error)?;
+    }
+    let origins = sqlx::query_scalar::<_, String>(
+        "SELECT origin FROM website_browser_origin WHERE website_id = $1 ORDER BY origin",
+    )
+    .bind(website_id)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(db_error)?;
+    tx.commit().await.map_err(db_error)?;
+    Ok(json_response(json!({ "origins": origins })))
 }
 
 fn parse_uuid(value: &str) -> Result<Uuid, Response> {
