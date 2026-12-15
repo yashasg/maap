@@ -11,11 +11,13 @@ use axum::{
     extract::{Path, Query, State},
     http::{HeaderMap, HeaderValue, StatusCode},
     response::Response,
+    Extension,
 };
 use chrono::{DateTime, Duration, Utc};
 use serde_json::{json, Map, Value};
 use sqlx::{PgPool, Row};
-use std::{collections::HashMap, time::Instant};
+use std::{collections::HashMap, sync::Arc, time::Instant};
+use tokio::sync::Semaphore;
 use uuid::Uuid;
 
 const DIMENSIONS: [(&str, &str); 5] = [
@@ -464,6 +466,7 @@ fn format_server_timing(phases: &[(&str, std::time::Duration)]) -> String {
 
 pub async fn get_app_overview(
     State(state): State<AppState>,
+    Extension(slots): Extension<Arc<Semaphore>>,
     Path(website_id): Path<Uuid>,
     Query(params): Query<HashMap<String, String>>,
     headers: HeaderMap,
@@ -492,10 +495,18 @@ pub async fn get_app_overview(
     let summary_only = is_summary_only(&params);
     let comparison = params.get("comparison").is_some_and(|v| v == "true");
     let now = Utc::now();
+    // Each parallel query releases its own permit, even with a one-connection pool.
+    let acquire = || async {
+        slots
+            .acquire()
+            .await
+            .expect("analytics semaphore stays open")
+    };
 
     let (mut summary, daily_users, dimensions, retention, timing) = if summary_only {
         match tokio::try_join!(
             async {
+                let _slot = acquire().await;
                 let started = Instant::now();
                 let res = summary(
                     &pool,
@@ -511,6 +522,7 @@ pub async fn get_app_overview(
                 Ok::<_, sqlx::Error>((res, started.elapsed()))
             },
             async {
+                let _slot = acquire().await;
                 let started = Instant::now();
                 let res =
                     dimensions(&pool, website_id, start, end, test_mode, true, &properties).await?;
@@ -535,6 +547,7 @@ pub async fn get_app_overview(
     } else {
         match tokio::try_join!(
             async {
+                let _slot = acquire().await;
                 let started = Instant::now();
                 let res = summary_and_daily(
                     &pool,
@@ -554,6 +567,7 @@ pub async fn get_app_overview(
                 if comparison {
                     return Ok((empty_dimensions(), std::time::Duration::ZERO));
                 }
+                let _slot = acquire().await;
                 let started = Instant::now();
                 let res = dimensions(&pool, website_id, start, end, test_mode, false, &properties)
                     .await?;
@@ -563,6 +577,7 @@ pub async fn get_app_overview(
                 if comparison {
                     return Ok((Vec::new(), std::time::Duration::ZERO));
                 }
+                let _slot = acquire().await;
                 let started = Instant::now();
                 let res = retention(
                     &pool,

@@ -10,7 +10,7 @@ use axum::{
     middleware::{self, Next},
     response::{IntoResponse, Response},
     routing::{any, get, post},
-    Json, Router,
+    Extension, Json, Router,
 };
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
 use chrono::{DateTime, Datelike, TimeZone, Timelike, Utc};
@@ -33,7 +33,7 @@ use std::{
     sync::{Arc, LazyLock, Mutex, OnceLock},
     time::{Instant, SystemTime, UNIX_EPOCH},
 };
-use tokio::sync::RwLock;
+use tokio::sync::{RwLock, Semaphore};
 use url::Url;
 use uuid::Uuid;
 
@@ -1052,6 +1052,29 @@ fn build_csp() -> String {
     )
 }
 
+fn analytics_slots(pool_size: u32) -> Arc<Semaphore> {
+    // Leave room for concurrent writes without requiring a separate pool.
+    Arc::new(Semaphore::new(pool_size.saturating_sub(3).max(1) as usize))
+}
+
+async fn limit_analytics(
+    State(slots): State<Arc<Semaphore>>,
+    req: Request,
+    next: Next,
+) -> Response {
+    if matches!(
+        *req.method(),
+        axum::http::Method::DELETE | axum::http::Method::PATCH
+    ) {
+        return next.run(req).await;
+    }
+    let _slot = slots
+        .acquire()
+        .await
+        .expect("analytics semaphore stays open");
+    next.run(req).await
+}
+
 pub fn build_router(state: AppState) -> Router {
     let collection = Router::new()
         .route(
@@ -1082,11 +1105,13 @@ pub fn build_router(state: AppState) -> Router {
             state.clone(),
             collection_cors,
         ));
+    let slots = analytics_slots(
+        state
+            .db
+            .as_ref()
+            .map_or(1, |db| db.options().get_max_connections()),
+    );
     let router = Router::new()
-        .merge(collection)
-        .route("/api/heartbeat", get(heartbeat))
-        .route("/app-icon", get(handle_app_icon))
-        .route("/api/auth/login", post(handle_login))
         .route(
             "/api/websites/{website_id}/metrics",
             get(handle_website_metrics),
@@ -1095,20 +1120,34 @@ pub fn build_router(state: AppState) -> Router {
             "/api/websites/{website_id}/stats",
             get(handle_website_stats),
         );
-    let router = dashboard_api::register_dashboard_routes(router);
     let router = analytics_api::register_analytics_routes(router);
-    let router = router.route(
-        "/api/websites/{website_id}/app-reports/overview",
-        get(app_overview::get_app_overview),
-    );
+    let router = properties::register_routes(router);
+    let router = reports::register_analytics_routes(router);
     let router = acquisition_report::register_routes(router);
     let router = activation_report::register_routes(router);
     let router = retention_report::register_routes(router);
     let router = app_reports_versions::register_versions_routes(router);
     let router = app_reports_devices::register_devices_routes(router);
-    let router = app_settings::register_routes(router);
     let router = app_reports_accessibility::register_accessibility_routes(router);
     let router = event_types::register_event_type_routes(router);
+    let router = error_reports::register_routes(router);
+    let router = insights::register_routes(router);
+    let router = workspace_card_metrics::register_routes(router);
+    let router = router
+        .route_layer(middleware::from_fn_with_state(
+            slots.clone(),
+            limit_analytics,
+        ))
+        .route(
+            "/api/websites/{website_id}/app-reports/overview",
+            get(app_overview::get_app_overview).layer(Extension(slots)),
+        )
+        .merge(collection)
+        .route("/api/heartbeat", get(heartbeat))
+        .route("/app-icon", get(handle_app_icon))
+        .route("/api/auth/login", post(handle_login));
+    let router = dashboard_api::register_dashboard_routes(router);
+    let router = app_settings::register_routes(router);
     let router = notebooks::register_routes(router);
     let router = auth::register_routes(router);
     let router = reports::register_routes(router);
@@ -1117,11 +1156,7 @@ pub fn build_router(state: AppState) -> Router {
     let router = trackables::register_routes(router);
     let router = boards::register_routes(router);
     let router = shares::register_routes(router);
-    let router = error_reports::register_routes(router);
-    let router = insights::register_routes(router);
-    let router = properties::register_routes(router);
     let router = website_ops::register_routes(router);
-    let router = workspace_card_metrics::register_routes(router);
     let router = workspace_folders::register_routes(router);
     let router = workspace_poll::register_routes(router);
     let api: Router = router.with_state(state.clone());
@@ -1264,6 +1299,35 @@ fn node_client() -> Result<reqwest::Client, reqwest::Error> {
 mod tests {
     use super::*;
     use tower::ServiceExt;
+
+    #[tokio::test]
+    async fn analytics_queues_before_database_work_and_recovers_after_cancellation() {
+        let slots = analytics_slots(1);
+        let router = Router::new()
+            .route("/report", get(|| async { StatusCode::OK }))
+            .route_layer(middleware::from_fn_with_state(
+                slots.clone(),
+                limit_analytics,
+            ))
+            .route("/ingest", post(|| async { StatusCode::OK }));
+        let read = || {
+            router
+                .clone()
+                .oneshot(Request::get("/report").body(Body::empty()).unwrap())
+        };
+        let held = slots.try_acquire().unwrap();
+        assert!(
+            tokio::time::timeout(std::time::Duration::from_millis(10), read())
+                .await
+                .is_err()
+        );
+        let write = router
+            .clone()
+            .oneshot(Request::post("/ingest").body(Body::empty()).unwrap());
+        assert_eq!(write.await.unwrap().status(), StatusCode::OK);
+        drop(held);
+        assert_eq!(read().await.unwrap().status(), StatusCode::OK);
+    }
 
     #[tokio::test]
     async fn browser_ingestion_cors_fails_closed_without_a_database() {
