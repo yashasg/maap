@@ -12,14 +12,13 @@ set -e
 export PATH="$PWD/node_modules/.bin:$PATH"
 
 node scripts/check-db.js
-node scripts/update-tracker.js
 node scripts/fetch-font.mjs
 
 # Next's standalone server binds to $HOSTNAME. Some runtimes (e.g. Podman pods)
 # overwrite it with the container hostname, which binds only to the pod IP and
 # breaks localhost healthchecks, so force all interfaces here.
 case "${MAAP_SERVER:-rust}" in
-  node) export HOSTNAME=0.0.0.0; exec node server.js ;;
+  node) node scripts/update-tracker.js; export HOSTNAME=0.0.0.0; exec node server.js ;;
   rust) ;;
   *) echo "MAAP_SERVER must be node or rust" >&2; exit 2 ;;
 esac

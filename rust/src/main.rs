@@ -72,6 +72,7 @@ mod properties;
 mod property_predicate;
 mod retention_report;
 mod shares;
+mod startup;
 mod website_ops;
 mod workspace_card_metrics;
 mod workspace_folders;
@@ -84,6 +85,7 @@ const ICON_CACHE_TTL_SECS: u64 = 7 * 24 * 60 * 60;
 const ICON_CACHE_CONTROL: &str = "public, max-age=86400, s-maxage=604800";
 const GZIP_MIN_BYTES: usize = 1024;
 const GZIP_MAX_BYTES: usize = 16 * 1024 * 1024;
+const TRACKER_CACHE: &str = "public, max-age=86400, must-revalidate";
 const DEFAULT_SLOW_REQUEST_MS: u64 = 200;
 pub(crate) const SERVER_TIMING_HEADER: &str = "server-timing";
 
@@ -685,7 +687,11 @@ async fn serve_file_bytes(
         return None;
     }
     let bytes = tokio::fs::read(file_path).await.ok()?;
-    let mut res = Response::new(Body::from(bytes));
+    Some(file_response(file_path, Body::from(bytes), cache_control))
+}
+
+fn file_response(file_path: &FsPath, body: Body, cache_control: Option<&'static str>) -> Response {
+    let mut res = Response::new(body);
     res.headers_mut().insert(
         header::CONTENT_TYPE,
         HeaderValue::from_static(content_type_for_path(file_path)),
@@ -694,7 +700,7 @@ async fn serve_file_bytes(
         res.headers_mut()
             .insert(header::CACHE_CONTROL, HeaderValue::from_static(cc));
     }
-    Some(with_rust_header(res))
+    with_rust_header(res)
 }
 
 fn precompressed_asset(path: &FsPath) -> bool {
@@ -773,7 +779,7 @@ async fn try_serve_static_or_spa(
     if !rel.is_empty() {
         let pub_file = static_root.join("public").join(&rel);
         let cache = if rel == "script.js" || rel == "recorder.js" {
-            Some("public, max-age=86400, must-revalidate")
+            Some(TRACKER_CACHE)
         } else {
             None
         };
@@ -1199,12 +1205,30 @@ async fn limit_analytics(
     next.run(req).await
 }
 
-pub fn build_router(state: AppState) -> Router {
-    let collection = Router::new()
-        .route(
-            "/api/send",
-            post(handle_send).options(|| async { StatusCode::NO_CONTENT }),
-        )
+#[cfg(test)]
+fn build_router(state: AppState) -> Router {
+    router_with_tracker(state, None)
+}
+
+fn router_with_tracker(state: AppState, tracker: Option<(String, String)>) -> Router {
+    let send = post(handle_send).options(|| async { StatusCode::NO_CONTENT });
+    let mut collection = Router::new().route("/api/send", send.clone());
+    let mut router = Router::new();
+    if let Some((path, script)) = tracker {
+        collection = collection.route(&path, send);
+        let bytes = axum::body::Bytes::from(script);
+        router = router.route(
+            "/script.js",
+            get(move || async move {
+                file_response(
+                    FsPath::new("script.js"),
+                    Body::from(bytes),
+                    Some(TRACKER_CACHE),
+                )
+            }),
+        );
+    }
+    let collection = collection
         .route(
             "/api/batch",
             post(handle_batch).options(|| async { StatusCode::NO_CONTENT }),
@@ -1235,7 +1259,7 @@ pub fn build_router(state: AppState) -> Router {
             .as_ref()
             .map_or(1, |db| db.options().get_max_connections()),
     );
-    let router = Router::new()
+    let router = router
         .route(
             "/api/websites/{website_id}/metrics",
             get(handle_website_metrics),
@@ -1392,6 +1416,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .map(PathBuf::from)
         .unwrap_or_else(|_| PathBuf::from("."));
 
+    let tracker = startup::tracker(
+        &static_root,
+        &env::var("COLLECT_API_ENDPOINT").unwrap_or_default(),
+    )?;
     let state = AppState {
         db,
         http,
@@ -1407,6 +1435,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .and_then(|p| p.parse().ok())
         .unwrap_or(3000);
     let addr = format!("{host}:{port}");
+    let router = router_with_tracker(state.clone(), tracker);
     let listener = tokio::net::TcpListener::bind(&addr)
         .await
         .expect("bind listener");
@@ -1416,7 +1445,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         tokio::spawn(app_overview::backfill_dimensions(pool.clone()));
         tokio::spawn(metrics::refresh_event_days(pool.clone()));
     }
-    axum::serve(listener, build_router(state)).await?;
+    axum::serve(listener, router).await?;
     Ok(())
 }
 
@@ -1464,23 +1493,27 @@ mod tests {
 
     #[tokio::test]
     async fn browser_ingestion_cors_fails_closed_without_a_database() {
-        let router = build_router(AppState {
-            db: None,
-            http: reqwest::Client::new(),
-            td_options: TdOptions::default(),
-            node_upstream: None,
-            static_root: PathBuf::from("."),
-            icon_cache: Arc::new(RwLock::new(HashMap::new())),
-        });
+        let router = router_with_tracker(
+            AppState {
+                db: None,
+                http: reqwest::Client::new(),
+                td_options: TdOptions::default(),
+                node_upstream: None,
+                static_root: PathBuf::from("."),
+                icon_cache: Arc::new(RwLock::new(HashMap::new())),
+            },
+            Some(("/custom".into(), "tracker".into())),
+        );
         for path in [
             "/api/send",
+            "/custom",
             "/api/batch",
             "/v2",
             "/v2/",
             "/v2/namespace/browser",
             "/v2/namespace/browser/",
         ] {
-            let valid_body = if path == "/api/send" {
+            let valid_body = if matches!(path, "/api/send" | "/custom") {
                 r#"{"type":"event","payload":{"website":"11111111-1111-4111-8111-111111111111","url":"/"}}"#
             } else {
                 "[]"
