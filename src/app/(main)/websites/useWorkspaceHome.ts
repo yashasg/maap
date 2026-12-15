@@ -2,6 +2,7 @@
 
 import { useQueryClient } from '@tanstack/react-query';
 import { useApi } from '@/components/hooks/useApi';
+import { useModified } from '@/components/hooks/useModified';
 
 const CARD_METRICS_BATCH_SIZE = 20;
 
@@ -20,6 +21,21 @@ export type WorkspaceCardMetric = {
   users: number | null;
   errors: number | null;
 };
+
+// The paged app list includes the URL search in both its results and its count.
+export function useWorkspaceAppCount(userId: string, teamId: string | undefined, enabled: boolean) {
+  const { get, useQuery } = useApi();
+  const { modified } = useModified('websites');
+
+  return useQuery<number>({
+    queryKey: ['workspace-app-count', { userId, teamId, modified }],
+    queryFn: async () => {
+      const path = teamId ? `/teams/${teamId}/websites` : `/users/${userId}/websites`;
+      return (await get(path, { pageSize: 1 })).count;
+    },
+    enabled,
+  });
+}
 
 export function useWorkspaceFolders(teamId?: string) {
   const { get, post, put, useMutation, useQuery } = useApi();
@@ -42,22 +58,26 @@ export function useWorkspaceFolders(teamId?: string) {
     onSuccess: () => queryClient.invalidateQueries({ queryKey }),
   });
 
-  const moveWebsite = useMutation({
-    mutationFn: ({ websiteId, folderId }: { websiteId: string; folderId: string | null }) =>
-      put('/workspace-folders', {
-        ...(teamId ? { teamId } : {}),
-        websiteId,
-        folderId,
-      }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey }),
-  });
+  async function moveWebsites(websiteIds: string[], folderId: string | null) {
+    const failed: string[] = [];
+    // ponytail: one PUT at a time and one refresh until the API supports bulk moves.
+    for (const websiteId of websiteIds) {
+      try {
+        await put('/workspace-folders', { ...(teamId ? { teamId } : {}), websiteId, folderId });
+      } catch {
+        failed.push(websiteId);
+      }
+    }
+    await queryClient.invalidateQueries({ queryKey });
+    return failed;
+  }
 
   return {
     ...query,
     folders: query.data?.folders ?? [],
     assignments: query.data?.assignments ?? [],
     createFolder,
-    moveWebsite,
+    moveWebsites,
   };
 }
 

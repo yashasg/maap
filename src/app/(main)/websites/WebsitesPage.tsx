@@ -2,21 +2,19 @@
 
 import { Button, Icon, ListItem, Select } from '@umami/react-zen';
 import { useTranslations } from 'next-intl';
-import { type FormEvent, useMemo, useState } from 'react';
+import { type FormEvent, type ReactNode, useMemo, useState } from 'react';
 import Link from '@/components/common/Link';
 import { LinkButton } from '@/components/common/LinkButton';
 import {
   useDateParameters,
   useLoginQuery,
   useNavigation,
-  useTeamMembersQuery,
   useTeamQuery,
   useTimezone,
   useUserWebsitesQuery,
 } from '@/components/hooks';
 import {
   Apple,
-  ArrowRight,
   ChevronDown,
   CircleAlert,
   FolderPlus,
@@ -28,12 +26,15 @@ import {
 import { DialogButton } from '@/components/input/DialogButton';
 import { WebsiteDateFilter } from '@/components/input/WebsiteDateFilter';
 import type { Website } from '@/generated/prisma/client';
-import { ROLES } from '@/lib/constants';
+import { ROLES, TEAM_ROLE_RANK } from '@/lib/constants';
 import { decodePunycodeDomain } from '@/lib/format';
 import {
+  useWorkspaceAppCount,
   useWorkspaceCardMetrics,
   useWorkspaceFolders,
   useWorkspaceHeartbeat,
+  type WorkspaceCardMetric,
+  type WorkspaceFolder,
 } from './useWorkspaceHome';
 import { WebsiteAddButton } from './WebsiteAddButton';
 import { detectPlatform, formatPlatformDomain } from './WebsiteAddForm';
@@ -47,48 +48,65 @@ type WebsiteListResponse = {
 };
 
 function getPlatform(website: Website) {
-  const platform = detectPlatform(website.domain);
+  const platform = website.domain ? detectPlatform(website.domain.toLowerCase()) : 'website';
 
   if (platform === 'ios' || platform === 'macos') {
-    return { label: platform === 'ios' ? 'iOS' : 'macOS', icon: <Apple /> };
+    return { label: platform === 'ios' ? 'iOS' : 'macOS', icon: <Apple />, native: true };
   }
 
   if (platform === 'android') {
-    return { label: 'Android', icon: <Smartphone /> };
+    return { label: 'Android', icon: <Smartphone />, native: true };
   }
 
   return {
     label: formatPlatformDomain(website.domain) || decodePunycodeDomain(website.domain),
     icon: <Globe />,
+    native: false,
   };
 }
 
 export function WebsitesPage() {
+  const navigation = useNavigation();
+  return <WorkspaceHome key={navigation.teamId} navigation={navigation} />;
+}
+
+function WorkspaceHome({ navigation }: { navigation: ReturnType<typeof useNavigation> }) {
   const t = useTranslations('workspaceHome');
   const { user } = useLoginQuery();
-  const { teamId, query, router, updateParams, renderUrl } = useNavigation();
-  const { data: members } = useTeamMembersQuery(teamId);
-  const { data: team } = useTeamQuery(teamId);
+  const { teamId, query, router, updateParams, renderUrl } = navigation;
+  const { data: team, isError: teamError } = useTeamQuery(teamId, { placeholderData: undefined });
   const { startAt, endAt } = useDateParameters();
   const { timezone, saveTimezone } = useTimezone();
   const [timezoneSearch, setTimezoneSearch] = useState('');
+  const [selected, setSelected] = useState<string[] | null>(null);
+  const [destination, setDestination] = useState('choose');
+  const [moving, setMoving] = useState<string[]>([]);
+  const [failed, setFailed] = useState<Website[]>([]);
   const testTag = query.tag === 'test' || query.tag === 'eq.test';
   const testMode = query.testMode === 'true' || testTag;
   const search = String(query.search || '')
     .trim()
     .toLocaleLowerCase();
   const canManage =
-    user.role !== ROLES.viewOnly &&
-    (teamId
-      ? members?.data?.some(
-          member => member.userId === user.id && member.role !== ROLES.teamViewOnly,
-        )
-      : true);
+    (user.role === ROLES.admin || user.role === ROLES.user) &&
+    (!teamId ||
+      (!teamError &&
+        team?.members?.some(
+          member =>
+            member.userId === user.id &&
+            TEAM_ROLE_RANK[member.role] >= TEAM_ROLE_RANK[ROLES.teamMember],
+        )));
   const websitesQuery = useUserWebsitesQuery(
     { userId: user.id, teamId },
-    { pageSize: 1000, orderBy: 'name' },
+    { pageSize: 1000, orderBy: 'name', search: search || undefined, page: undefined },
   );
+  const countQuery = useWorkspaceAppCount(user.id, teamId, !!search);
   const response = websitesQuery.data as WebsiteListResponse | undefined;
+  const appsReady =
+    !!response &&
+    !websitesQuery.isLoading &&
+    !websitesQuery.isError &&
+    !websitesQuery.isPlaceholderData;
   const websites = response?.data ?? [];
   const visibleWebsites = useMemo(
     () =>
@@ -108,14 +126,16 @@ export function WebsitesPage() {
     teamId,
   });
   const foldersQuery = useWorkspaceFolders(teamId);
+  const canMove = canManage && !foldersQuery.isPending && !foldersQuery.isError;
+  const countError = !!search && countQuery.isError;
+  const hasDataError =
+    websitesQuery.isError ||
+    foldersQuery.isError ||
+    metricsQuery.isError ||
+    countError ||
+    teamError;
   const metrics = useMemo(
-    () =>
-      new Map(
-        (metricsQuery.data?.data ?? []).map(metric => [
-          metric.websiteId,
-          { users: metric.users, errors: metric.errors },
-        ]),
-      ),
+    () => new Map(metricsQuery.data?.data.map(metric => [metric.websiteId, metric])),
     [metricsQuery.data],
   );
   const assignments = useMemo(
@@ -127,6 +147,14 @@ export function WebsitesPage() {
     [visibleWebsites],
   );
   const unfiled = visibleWebsites.filter(website => !assignments.has(website.id));
+  const selectedIds = selected?.filter(id => visibleIds.has(id));
+  const movingSelection = selected !== null && moving.length > 0;
+  if (appsReady && selected && !movingSelection && selectedIds.length !== selected.length) {
+    setSelected(selectedIds);
+  }
+  const moveIds = selectedIds?.filter(id => (assignments.get(id) ?? '') !== destination);
+  const validDestination =
+    !destination || foldersQuery.folders.some(folder => folder.id === destination);
   const workspaceName = teamId ? team?.name || t('workspace') : user.username;
   const filteredTimezones = timezoneSearch
     ? timezones.filter(item =>
@@ -144,15 +172,59 @@ export function WebsitesPage() {
     );
   };
 
-  const handleMove = async (websiteId: string, folderId: string) => {
-    try {
-      await foldersQuery.moveWebsite.mutateAsync({
-        websiteId,
-        folderId: folderId || null,
-      });
-    } catch {
-      // The mutation error is rendered beside the workspace controls.
+  const handleMove = async (ids: string[], folderId: string) => {
+    setMoving(current => [...current, ...ids]);
+    setFailed(current => current.filter(app => !ids.includes(app.id)));
+    const failures = await foldersQuery.moveWebsites(ids, folderId || null);
+    setMoving(current => current.filter(id => !ids.includes(id)));
+    if (failures.length) {
+      setFailed(current => [...current, ...websites.filter(app => failures.includes(app.id))]);
     }
+    if (selected) {
+      setSelected(failures.length ? failures : null);
+    }
+  };
+
+  const renderCard = (website: Website) => {
+    const { id, name } = website;
+    const pending = moving.includes(id);
+    return (
+      <WebsiteCard
+        key={id}
+        website={website}
+        metric={metrics.get(id)}
+        canManage={canManage}
+        renderUrl={renderUrl}
+      >
+        {canMove &&
+          (selected ? (
+            <label className={styles.selectApp}>
+              <input
+                type="checkbox"
+                checked={selectedIds.includes(id)}
+                aria-label={t('select-app', { name })}
+                disabled={movingSelection}
+                onChange={event =>
+                  setSelected(
+                    event.target.checked
+                      ? [...selectedIds, id]
+                      : selectedIds.filter(item => item !== id),
+                  )
+                }
+              />
+              {pending ? t('moving') : t('select')}
+            </label>
+          ) : (
+            <FolderSelect
+              folders={foldersQuery.folders}
+              name={name}
+              value={assignments.get(id) ?? ''}
+              disabled={pending}
+              onChange={folderId => void handleMove([id], folderId)}
+            />
+          ))}
+      </WebsiteCard>
+    );
   };
 
   return (
@@ -166,14 +238,32 @@ export function WebsitesPage() {
       <div className={styles.container}>
         <header className={styles.header}>
           <div>
-            <h1 className={styles.title}>{workspaceName}</h1>
+            <h1 className={styles.title} dir="auto">
+              {workspaceName}
+            </h1>
             <div className={styles.meta}>
-              <span className={styles.metaItem}>
-                <Icon size="sm">
-                  <Globe />
-                </Icon>
-                {t('app-count', { count: response?.count ?? websites.length })}
-              </span>
+              {appsReady && (!search || (!countError && countQuery.data != null)) && (
+                <span className={styles.metaItem} role="status">
+                  <Icon size="sm">
+                    <Globe />
+                  </Icon>
+                  {search
+                    ? t('matching-count', {
+                        matches:
+                          response.count > websites.length
+                            ? response.count
+                            : visibleWebsites.length,
+                        count: countQuery.data,
+                      })
+                    : t('app-count', { count: response.count })}
+                </span>
+              )}
+              {appsReady && visibleWebsites.length > 0 && (
+                <details>
+                  <summary>{t('count-help')}</summary>
+                  {t('count-details')}
+                </details>
+              )}
               {metricsQuery.isFetching && <span>{t('updating-metrics')}</span>}
             </div>
           </div>
@@ -215,37 +305,76 @@ export function WebsitesPage() {
           >
             {testMode ? t('test-mode-on') : `+ ${t('test-mode')}`}
           </button>
-        </div>
-        {(foldersQuery.isError || foldersQuery.moveWebsite.error || metricsQuery.isError) && (
-          <div className={styles.errorNotice} role="alert">
-            <CircleAlert size={16} aria-hidden />
-            <span>
-              {foldersQuery.moveWebsite.error
-                ? t('move-error')
-                : foldersQuery.isError
-                  ? t('folders-error')
-                  : t('metrics-error')}
-            </span>
-            {(foldersQuery.isError || metricsQuery.isError) && (
-              <button
-                type="button"
-                onClick={() => {
-                  if (foldersQuery.isError) {
-                    void foldersQuery.refetch();
-                  }
-                  if (metricsQuery.isError) {
-                    void metricsQuery.refetch();
-                  }
+          {canMove &&
+            appsReady &&
+            visibleWebsites.length > 1 &&
+            foldersQuery.folders.length > 0 &&
+            !selected && (
+              <Button
+                isDisabled={moving.length > 0}
+                onPress={() => {
+                  setDestination('choose');
+                  setSelected([]);
                 }}
               >
-                {t('try-again')}
-              </button>
+                {t('select-apps')}
+              </Button>
             )}
+        </div>
+        {canMove && selected && (
+          <div className={styles.bulkActions}>
+            <span role="status">{t('selected', { count: selectedIds.length })}</span>
+            <FolderSelect
+              folders={foldersQuery.folders}
+              value={destination}
+              disabled={movingSelection}
+              onChange={setDestination}
+            />
+            <Button
+              variant="primary"
+              isDisabled={!appsReady || !moveIds.length || !validDestination || movingSelection}
+              onPress={() => void handleMove(moveIds, destination)}
+            >
+              {movingSelection ? t('moving') : t('move')}
+            </Button>
+            <Button isDisabled={movingSelection} onPress={() => setSelected(null)}>
+              {t('cancel')}
+            </Button>
+          </div>
+        )}
+        {failed.map(app => (
+          <div key={app.id} className={styles.errorNotice} role="alert">
+            <CircleAlert size={16} aria-hidden />
+            <span>{t('move-error', { name: app.name })}</span>
+          </div>
+        ))}
+        {(foldersQuery.isError || metricsQuery.isError || countError) && (
+          <div className={styles.errorNotice} role="alert">
+            <CircleAlert size={16} aria-hidden />
+            {foldersQuery.isError && <span>{t('folders-error')}</span>}
+            {metricsQuery.isError && <span>{t('metrics-error')}</span>}
+            {countError && <span>{t('count-error')}</span>}
+            <button
+              type="button"
+              onClick={() => {
+                if (foldersQuery.isError) {
+                  void foldersQuery.refetch();
+                }
+                if (metricsQuery.isError) {
+                  void metricsQuery.refetch();
+                }
+                if (countError) {
+                  void countQuery.refetch();
+                }
+              }}
+            >
+              {t('try-again')}
+            </button>
           </div>
         )}
 
         <section className={styles.apps} aria-label={t('apps')}>
-          {websitesQuery.isLoading ? (
+          {!appsReady && !websitesQuery.isError ? (
             <div className={styles.empty} role="status">
               {t('loading-apps')}
             </div>
@@ -258,7 +387,21 @@ export function WebsitesPage() {
             </div>
           ) : visibleWebsites.length === 0 ? (
             <div className={styles.empty}>
-              {search ? t('no-search-results', { search: query.search }) : t('no-apps')}
+              {search ? (
+                <>
+                  <p>{t('no-search-results', { search: query.search })}</p>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      router.replace(updateParams({ search: undefined, page: undefined }))
+                    }
+                  >
+                    {t('clear-search')}
+                  </button>
+                </>
+              ) : (
+                t('no-apps')
+              )}
             </div>
           ) : (
             <>
@@ -266,19 +409,12 @@ export function WebsitesPage() {
                 <FolderSection
                   label={foldersQuery.folders.length > 0 ? t('unfiled') : t('apps')}
                   websites={unfiled}
-                  folders={foldersQuery.folders}
-                  assignments={assignments}
-                  metrics={metrics}
-                  canManage={canManage}
-                  movePending={foldersQuery.moveWebsite.isPending}
-                  onMove={handleMove}
-                  renderUrl={renderUrl}
+                  renderCard={renderCard}
                 />
               )}
               {foldersQuery.folders.map(folder => {
-                const folderWebsites = websites.filter(
-                  website =>
-                    assignments.get(website.id) === folder.id && visibleIds.has(website.id),
+                const folderWebsites = visibleWebsites.filter(
+                  website => assignments.get(website.id) === folder.id,
                 );
 
                 if (search && folderWebsites.length === 0) {
@@ -290,13 +426,7 @@ export function WebsitesPage() {
                     key={folder.id}
                     label={folder.name}
                     websites={folderWebsites}
-                    folders={foldersQuery.folders}
-                    assignments={assignments}
-                    metrics={metrics}
-                    canManage={canManage}
-                    movePending={foldersQuery.moveWebsite.isPending}
-                    onMove={handleMove}
-                    renderUrl={renderUrl}
+                    renderCard={renderCard}
                     collapsible
                   />
                 );
@@ -305,7 +435,7 @@ export function WebsitesPage() {
           )}
         </section>
 
-        <WorkspaceFooter />
+        <WorkspaceFooter hasDataError={hasDataError || failed.length > 0} />
       </div>
     </main>
   );
@@ -314,43 +444,17 @@ export function WebsitesPage() {
 function FolderSection({
   label,
   websites,
-  folders,
-  assignments,
-  metrics,
-  canManage,
-  movePending,
-  onMove,
-  renderUrl,
+  renderCard,
   collapsible = false,
 }: {
   label: string;
   websites: Website[];
-  folders: { id: string; name: string }[];
-  assignments: Map<string, string>;
-  metrics: Map<string, { users: number | null; errors: number | null }>;
-  canManage: boolean;
-  movePending: boolean;
-  onMove: (websiteId: string, folderId: string) => Promise<void>;
-  renderUrl: (path: string, params?: Record<string, string | number | undefined> | false) => string;
+  renderCard: (website: Website) => ReactNode;
   collapsible?: boolean;
 }) {
   const content =
     websites.length > 0 ? (
-      <div className={styles.cardGrid}>
-        {websites.map(website => (
-          <WebsiteCard
-            key={website.id}
-            website={website}
-            folders={folders}
-            folderId={assignments.get(website.id)}
-            metric={metrics.get(website.id)}
-            canManage={canManage}
-            movePending={movePending}
-            onMove={onMove}
-            renderUrl={renderUrl}
-          />
-        ))}
-      </div>
+      <div className={styles.cardGrid}>{websites.map(renderCard)}</div>
     ) : (
       <FolderEmptyState />
     );
@@ -390,24 +494,58 @@ function FolderEmptyState() {
   return <div className={styles.empty}>{t('empty-folder')}</div>;
 }
 
+function FolderSelect({
+  folders,
+  name,
+  value,
+  disabled,
+  onChange,
+}: {
+  folders: WorkspaceFolder[];
+  name?: string;
+  value: string;
+  disabled: boolean;
+  onChange: (folderId: string) => void;
+}) {
+  const t = useTranslations('workspaceHome');
+  return (
+    <label className={styles.moveControl}>
+      <span aria-live="polite">{name && disabled ? t('moving') : t('folder')}</span>
+      <select
+        className={styles.nativeSelect}
+        aria-label={name ? t('move-app', { name }) : t('folder')}
+        value={value}
+        disabled={disabled}
+        onChange={event => onChange(event.target.value)}
+      >
+        {!name && (
+          <option value="choose" disabled>
+            {t('choose-folder')}
+          </option>
+        )}
+        <option value="">{t('unfiled')}</option>
+        {folders.map(folder => (
+          <option key={folder.id} value={folder.id} dir="auto">
+            {folder.name}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 function WebsiteCard({
   website,
-  folders,
-  folderId,
   metric,
   canManage,
-  movePending,
-  onMove,
+  children,
   renderUrl,
 }: {
   website: Website;
-  folders: { id: string; name: string }[];
-  folderId?: string;
-  metric?: { users: number | null; errors: number | null };
+  metric?: WorkspaceCardMetric;
   canManage: boolean;
-  movePending: boolean;
-  onMove: (websiteId: string, folderId: string) => Promise<void>;
-  renderUrl: (path: string, params?: Record<string, string | number | undefined> | false) => string;
+  children: ReactNode;
+  renderUrl: ReturnType<typeof useNavigation>['renderUrl'];
 }) {
   const t = useTranslations('workspaceHome');
   const platform = getPlatform(website);
@@ -427,51 +565,34 @@ function WebsiteCard({
       <div className={styles.cardHeader}>
         <div className={styles.appIdentity}>
           <Icon size="sm">{platform.icon}</Icon>
-          <Link href={appUrl} title={website.name}>
+          <Link href={appUrl} title={website.name} dir="auto">
             {website.name}
           </Link>
         </div>
-        <span className={styles.platform} title={website.domain}>
+        <span className={styles.platform} title={website.domain} dir="auto">
           {platform.label}
         </span>
       </div>
       <div className={styles.metricRow}>
         <div className={styles.metric}>
           <span className={styles.metricLabel}>
-            <Users size={13} aria-hidden />
-            {t('users')}
+            {platform.native ? <Users size={13} aria-hidden /> : <Globe size={13} aria-hidden />}
+            {platform.native ? t('users') : t('sessions')}
           </span>
           <span className={styles.metricValue}>{formatNumber(metric?.users)}</span>
         </div>
         <div className={styles.metric}>
           <span className={styles.metricLabel}>
             <CircleAlert size={13} aria-hidden />
-            {t('errors')}
+            {platform.native ? t('errors') : t('website-errors')}
           </span>
-          <span className={styles.metricValue} data-error={!!metric?.errors}>
-            {formatNumber(metric?.errors)}
-          </span>
+          <span className={styles.metricValue}>{formatNumber(metric?.errors)}</span>
         </div>
       </div>
-      <div className={styles.cardActions}>
-        {canManage && (
-          <select
-            className={styles.nativeSelect}
-            aria-label={t('move-app', { name: website.name })}
-            value={folderId || ''}
-            disabled={movePending}
-            onChange={event => void onMove(website.id, event.target.value)}
-          >
-            <option value="">{t('unfiled')}</option>
-            {folders.map(folder => (
-              <option key={folder.id} value={folder.id}>
-                {folder.name}
-              </option>
-            ))}
-          </select>
-        )}
-        <div className={styles.cardLinks}>
-          {canManage && (
+      {canManage && (
+        <div className={styles.cardActions}>
+          {children}
+          <div className={styles.cardLinks}>
             <LinkButton
               href={renderUrl(`/websites/${website.id}/settings`)}
               variant="quiet"
@@ -481,19 +602,11 @@ function WebsiteCard({
               <Icon size="sm">
                 <Pencil />
               </Icon>
+              {t('edit')}
             </LinkButton>
-          )}
-          <LinkButton
-            href={appUrl}
-            variant="quiet"
-            aria-label={t('open-app', { name: website.name })}
-          >
-            <Icon size="sm">
-              <ArrowRight />
-            </Icon>
-          </LinkButton>
+          </div>
         </div>
-      </div>
+      )}
     </article>
   );
 }
@@ -570,7 +683,7 @@ function FolderCreateButton({
   );
 }
 
-function WorkspaceFooter() {
+function WorkspaceFooter({ hasDataError }: { hasDataError: boolean }) {
   const t = useTranslations('workspaceHome');
   const heartbeat = useWorkspaceHeartbeat();
   const status = heartbeat.isError ? 'offline' : heartbeat.data?.ok ? 'online' : 'checking';
@@ -584,10 +697,12 @@ function WorkspaceFooter() {
       <a href="https://github.com/yashasg/maap/issues" target="_blank" rel="noreferrer">
         {t('issues')}
       </a>
-      <span className={styles.status}>
-        <span className={styles.statusDot} data-state={status} aria-hidden />
-        {t(`service-${status}`)}
-      </span>
+      {(!hasDataError || status === 'offline') && (
+        <span className={styles.status}>
+          <span className={styles.statusDot} data-state={status} aria-hidden />
+          {t(`service-${status}`)}
+        </span>
+      )}
     </footer>
   );
 }

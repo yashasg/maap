@@ -2,9 +2,15 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeEach, expect, test, vi } from 'vitest';
-import { useWorkspaceCardMetrics } from './useWorkspaceHome';
+import {
+  useWorkspaceAppCount,
+  useWorkspaceCardMetrics,
+  useWorkspaceFolders,
+} from './useWorkspaceHome';
 
 const mocks = vi.hoisted(() => ({
+  get: vi.fn(),
+  put: vi.fn(),
   post: vi.fn(),
 }));
 
@@ -13,6 +19,8 @@ vi.mock('@/components/hooks/useApi', async () => {
 
   return {
     useApi: () => ({
+      get: mocks.get,
+      put: mocks.put,
       post: mocks.post,
       useMutation,
       useQuery,
@@ -31,7 +39,40 @@ function createWrapper() {
 }
 
 beforeEach(() => {
+  mocks.get.mockReset();
+  mocks.put.mockReset();
   mocks.post.mockReset();
+});
+
+test('reads the unfiltered total once per search scope, including deep links', async () => {
+  mocks.get.mockResolvedValue({ count: 700 });
+  const { result, rerender } = renderHook(
+    ({ search }) => useWorkspaceAppCount('owner', 'team', !!search),
+    { wrapper: createWrapper(), initialProps: { search: 'a' } },
+  );
+  await waitFor(() => expect(result.current.data).toBe(700));
+  rerender({ search: 'alpha' });
+  expect(mocks.get).toHaveBeenCalledExactlyOnceWith('/teams/team/websites', { pageSize: 1 });
+});
+
+test('serializes scoped moves, reports only failures and refreshes the folder list once', async () => {
+  mocks.get.mockResolvedValue({ folders: [], assignments: [] });
+  const first = Promise.withResolvers<void>();
+  mocks.put.mockReturnValueOnce(first.promise).mockRejectedValueOnce(new Error('Move denied'));
+  const { result } = renderHook(() => useWorkspaceFolders('team'), { wrapper: createWrapper() });
+  await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+  const move = result.current.moveWebsites(['a', 'b', 'c'], null);
+  expect(mocks.put).toHaveBeenCalledTimes(1);
+  first.resolve();
+  await expect(move).resolves.toEqual(['b']);
+  expect(mocks.put.mock.calls).toEqual(
+    ['a', 'b', 'c'].map(websiteId => [
+      '/workspace-folders',
+      { teamId: 'team', websiteId, folderId: null },
+    ]),
+  );
+  expect(mocks.get).toHaveBeenCalledTimes(2);
 });
 
 test('loads card metrics in backend-sized batches', async () => {
