@@ -859,6 +859,70 @@ fn pagination(params: &HashMap<String, String>) -> Result<(i64, i64), String> {
     Ok((limit, offset))
 }
 
+fn daily_event_mode(filters: &Filters, audience: &Audience) -> Option<bool> {
+    if !audience.is_empty() || filters.exclude_bounce {
+        return None;
+    }
+    let [tag, event] = filters.specs.as_slice() else {
+        return None;
+    };
+    if tag.name != "tag" || event.name != "eventType" {
+        return None;
+    }
+    match &tag.value {
+        FilterValue::Text { operator, values }
+            if values == &["test"] && matches!(*operator, "eq" | "neq") =>
+        {
+            Some(*operator == "eq")
+        }
+        _ => None,
+    }
+}
+
+// Read coverage and raw gaps in one snapshot. UTC days are storage units only:
+// request_date_range already resolved the local period and clamped the reset floor.
+fn daily_event_query(
+    website_id: Uuid,
+    range: DateRange,
+    test: bool,
+) -> QueryBuilder<'static, Postgres> {
+    let mut query = QueryBuilder::new("WITH scope AS (SELECT ");
+    query
+        .push_bind(website_id)
+        .push(" AS site, ")
+        .push_bind(range.start)
+        .push(" AS lo, ")
+        .push_bind(range.end)
+        .push(" AS hi, ")
+        .push_bind(test)
+        .push(
+            r#" AS test), covered AS (
+              SELECT day, counts -> CASE WHEN test THEN 'test' ELSE 'release' END AS totals
+              FROM daily_event_counts, scope
+              WHERE website_id = site AND counts IS NOT NULL AND day >= lo
+                AND day <= least(hi + interval '1 microsecond', now()) - interval '24 hours'
+            ), gaps AS (
+              SELECT coalesce(lag(boundary) OVER (ORDER BY boundary) + interval '24 hours', lo) AS first,
+                     boundary AS stop, site, test
+              FROM scope CROSS JOIN (
+                SELECT day AS boundary FROM covered UNION ALL SELECT hi + interval '1 microsecond' FROM scope
+              ) edges
+            )
+            SELECT name AS x, sum(n)::bigint AS y FROM (
+              SELECT key AS name, value::bigint AS n FROM covered, jsonb_each_text(totals)
+              UNION ALL
+              SELECT raw.* FROM gaps CROSS JOIN LATERAL (
+                SELECT e.event_name::text, count(*)
+                FROM website_event e
+                WHERE first < stop AND e.website_id = site AND e.created_at >= first AND e.created_at < stop
+                  AND e.event_type = 2 AND e.event_name <> '' AND (coalesce(e.tag, '') = 'test') = test
+                GROUP BY 1
+              ) raw
+            ) combined GROUP BY 1"#,
+        );
+    query
+}
+
 pub(super) fn metric_query(
     website_id: Uuid,
     range: DateRange,
@@ -880,6 +944,17 @@ pub(super) fn metric_query(
         .map_err(|message| error_response(StatusCode::BAD_REQUEST, message))?;
     let (limit, offset) =
         pagination(params).map_err(|message| error_response(StatusCode::BAD_REQUEST, message))?;
+    if custom_event && range.end - range.start >= Duration::days(1) - Duration::microseconds(1) {
+        if let Some(test) = daily_event_mode(&filters, audience) {
+            let mut query = daily_event_query(website_id, range, test);
+            query
+                .push(" ORDER BY 2 DESC LIMIT ")
+                .push_bind(limit)
+                .push(" OFFSET ")
+                .push_bind(offset);
+            return Ok(query);
+        }
+    }
     let include_country = matches!(kind, "city" | "region");
 
     let mut builder = QueryBuilder::<Postgres>::new("SELECT (");
@@ -1449,6 +1524,73 @@ pub(super) async fn handle_website_stats(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn event_metrics_mix_closed_days_and_raw_gaps() {
+        let Ok(url) = std::env::var("MAAP_PROPERTIES_TEST_DATABASE_URL") else {
+            return;
+        };
+        let mut db = PgPool::connect(&url).await.unwrap().begin().await.unwrap();
+        sqlx::raw_sql(
+            r#"CREATE SCHEMA daily_test;
+            SET LOCAL search_path TO daily_test;
+            SET LOCAL timezone TO 'America/Los_Angeles';
+            CREATE TABLE website_event (website_id uuid DEFAULT md5('site')::uuid, created_at timestamptz,
+              event_name text DEFAULT 'Open', event_type int DEFAULT 2, tag text);
+            INSERT INTO website_event (created_at, tag) VALUES
+              ('2024-03-09 12:00Z', NULL), ('2024-03-09 13:00Z', NULL),
+              ('2024-03-10 00:00Z', NULL), ('2024-03-10 23:59:59.999999Z', 'beta'),
+              ('2024-03-10 12:00Z', 'test'), ('2024-03-11 00:00Z', NULL),
+              ('2024-03-11 00:00:00.000001Z', NULL);
+            INSERT INTO website_event (created_at, event_type, event_name) VALUES
+              ('2024-03-10 12:00Z', 1, 'Open'), ('2024-03-10 12:00Z', 2, '');"#,
+        ).execute(&mut *db).await.unwrap();
+        sqlx::raw_sql(include_str!(
+            "../../prisma/migrations/37_daily_event_counts/migration.sql"
+        ))
+        .execute(&mut *db)
+        .await
+        .unwrap();
+        let site = sqlx::query_scalar("SELECT md5('site')::uuid")
+            .fetch_one(&mut *db)
+            .await
+            .unwrap();
+        let range = DateRange {
+            start: "2024-03-09T13:00:00Z".parse().unwrap(),
+            end: "2024-03-11T00:00:00Z".parse().unwrap(),
+        };
+        let query =
+            |params| metric_query(site, range, "event", &params, &Audience::default()).unwrap();
+        for (change, expected) in [
+            ("SELECT 1", 4),
+            (
+                r#"UPDATE daily_event_counts SET counts = '{"release":{"Open":2},"test":{"Open":1}}' WHERE day='2024-03-10 00:00Z'"#,
+                4,
+            ),
+            (
+                "INSERT INTO website_event (created_at) VALUES ('2024-03-10 10:00Z')",
+                5,
+            ),
+            (
+                "DELETE FROM website_event WHERE created_at='2024-03-10 10:00Z'",
+                4,
+            ),
+        ] {
+            sqlx::raw_sql(change).execute(&mut *db).await.unwrap();
+            for (params, n) in [
+                (HashMap::new(), expected),
+                (HashMap::from([("tag".into(), "test".into())]), 1),
+                (HashMap::from([("event".into(), "Open".into())]), expected),
+            ] {
+                let rows = query(params)
+                    .build_query_as::<(String, i64)>()
+                    .fetch_all(&mut *db)
+                    .await
+                    .unwrap();
+                assert_eq!(rows, [("Open".into(), n)]);
+            }
+        }
+    }
 
     #[tokio::test]
     async fn metric_rows_distinguish_missing_country_from_null() {

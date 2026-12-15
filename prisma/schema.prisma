@@ -207,6 +207,16 @@ model WebsiteEvent {
   @@map("website_event")
 }
 
+model DailyEventCounts {
+  websiteId String   @map("website_id") @db.Uuid
+  day       DateTime @db.Timestamptz(6)
+  revision  String   @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  counts    Json?
+
+  @@id([websiteId, day])
+  @@map("daily_event_counts")
+}
+
 model EventData {
   id             String    @id() @map("event_data_id") @db.Uuid
   websiteId      String    @map("website_id") @db.Uuid

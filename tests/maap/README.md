@@ -4,6 +4,8 @@ Run `python3 tests/maap/benchmark.py` with Cargo and PostgreSQL (including `pg_s
 
 Migration 36 projects five Overview dimensions and string `platform` values from each `event_data` insert, including Node, Rust and synthetic batches. Existing events retain raw reads until Rust fills their columns in transactions of up to 500 events, pausing 100 ms between batches. The worker resumes unfinished rows on restart. Check progress with `SELECT count(*) FROM website_event WHERE NOT dimensions_ready;`. No properties are synthesized or removed.
 
+Migration 37 tracks custom event counts by website and UTC day. Rust `metrics?type=event` combines complete days with raw gaps after resolving the requested period and reset floor. Test and release totals are separate. Searches, other filters and distinct-user metrics keep their raw queries. Both collectors invalidate changed days in the event transaction; missing or NULL counts are never treated as zero.
+
 Run `node --test tests/maap/*.test.mjs` (Node 22.23.4+ with native TypeScript stripping). No package installation, database, or network required.
 
 **`representative-swift-batch.json` is a synthetic, hand-authored example, not a debug capture.**
