@@ -1,5 +1,34 @@
 use sha2::{Digest, Sha256};
+use sqlx::{postgres::PgPoolOptions, PgPool};
 use std::{fs, io, path::Path, time::Duration};
+
+fn check_version(version: &str) -> Result<(), &'static str> {
+    match version.parse::<u32>() {
+        Ok(90400..) => Ok(()),
+        Ok(_) => Err("Database version is not compatible. Please upgrade to 9.4.0 or greater."),
+        Err(_) => Err("Unable to determine database version."),
+    }
+}
+
+pub async fn database(max_connections: u32) -> Result<PgPool, Box<dyn std::error::Error>> {
+    let url = std::env::var("DATABASE_URL")
+        .ok()
+        .filter(|url| !url.trim().is_empty())
+        .ok_or("DATABASE_URL is not defined.")?;
+    let pool = PgPoolOptions::new()
+        .max_connections(max_connections)
+        .connect(&url)
+        .await
+        .map_err(|error| format!("Unable to connect to the database: {error}"))?;
+    if !std::env::var_os("SKIP_DB_CHECK").is_some_and(|v| !v.is_empty()) {
+        let version: String = sqlx::query_scalar("SHOW server_version_num")
+            .fetch_one(&pool)
+            .await
+            .map_err(|error| format!("Unable to determine database version: {error}"))?;
+        check_version(&version)?;
+    }
+    Ok(pool)
+}
 
 // Fontshare permits self-hosting but not redistribution in the image.
 const FONT_URL: &str = "https://cdn.fontshare.com/wf/NWBQYJIM7GCZ5XWD7D26ARB3VDY55ZRT/K63EV2KZIGKLE7RANQ2U42S6SVHU5RJ7/X6XYTKIVDUW7GZTZPZNN4EUM5KH54KHF.woff2";
@@ -66,6 +95,15 @@ pub fn tracker(root: &Path, endpoint: &str) -> io::Result<Option<(String, String
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn database_version_check_preserves_the_existing_gate() {
+        assert!(check_version("").is_err());
+        assert!(check_version("9.4").is_err());
+        assert!(check_version("90399").is_err());
+        assert!(check_version("90400").is_ok());
+        assert!(check_version("120014").is_ok());
+    }
 
     #[test]
     fn font_replacement_requires_verified_bytes() {

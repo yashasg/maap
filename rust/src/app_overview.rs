@@ -593,8 +593,9 @@ pub async fn get_app_overview(
     };
     // ponytail: the full MVCC snapshot includes in-progress transactions, not just
     // a high-water mark. Unrelated commits cost a miss; no writer needs a cache lock.
+    // The txid spelling also works on PostgreSQL 12, before pg_current_snapshot.
     let (minimum, snapshot) = match sqlx::query_as(
-        "SELECT (SELECT reset_at FROM website WHERE website_id = $1), pg_current_snapshot()::text",
+        "SELECT (SELECT reset_at FROM website WHERE website_id = $1), txid_current_snapshot()::text",
     )
     .bind(website_id)
     .fetch_one(&pool)

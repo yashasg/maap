@@ -1,17 +1,12 @@
 #!/bin/sh
-# Container startup: run the one-shot DB check/migration and tracker update, then
-# exec the long-running server so it replaces this shell as PID 1.
-#
-# This avoids `npm-run-all` keeping idle `npm`/`npm-run-all` parent processes
-# resident for the lifetime of the container (each a full Node VM holding tens
-# of MiB of anonymous memory). By default only maap-server stays running.
-#
-# PATH is extended so check-db.js's `prisma migrate deploy` resolves the prisma
-# CLI from node_modules/.bin the way `npm run` would have injected it.
 set -e
-export PATH="$PWD/node_modules/.bin:$PATH"
 
-node scripts/check-db.js
+if [ -z "${SKIP_DB_CHECK:-}" ]; then
+  ./maap-server --check-db
+  if [ -z "${SKIP_DB_MIGRATION:-}" ]; then
+    DATABASE_URL="${DIRECT_DATABASE_URL:-$DATABASE_URL}" ./node_modules/.bin/prisma migrate deploy
+  fi
+fi
 
 # Next's standalone server binds to $HOSTNAME. Some runtimes (e.g. Podman pods)
 # overwrite it with the container hostname, which binds only to the pod IP and

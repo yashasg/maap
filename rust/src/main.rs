@@ -23,7 +23,7 @@ use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha512};
-use sqlx::{postgres::PgPoolOptions, PgPool, Row};
+use sqlx::{PgPool, Row};
 use std::{
     collections::{HashMap, HashSet},
     env,
@@ -1367,20 +1367,18 @@ fn db_max_connections(raw: Option<&std::ffi::OsStr>) -> Result<u32, &'static str
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    if env::args().nth(1).as_deref() == Some("--check-db") {
+        startup::database(1).await?.close().await;
+        return Ok(());
+    }
     for key in ["CLICKHOUSE_URL", "REDIS_URL", "CLOUD_MODE"] {
         if env::var_os(key).is_some_and(|value| !value.is_empty()) {
             return Err(format!("{key} requires the Node runtime; set MAAP_SERVER=node").into());
         }
     }
     let _ = app_secret();
-    let db = Some(
-        PgPoolOptions::new()
-            .max_connections(db_max_connections(
-                env::var_os("MAAP_DB_MAX_CONNECTIONS").as_deref(),
-            )?)
-            .connect(&env::var("DATABASE_URL")?)
-            .await?,
-    );
+    let max_connections = db_max_connections(env::var_os("MAAP_DB_MAX_CONNECTIONS").as_deref())?;
+    let db = Some(startup::database(max_connections).await?);
 
     let allowed_keys: HashSet<String> = env::var("TD_ALLOWED_KEYS")
         .unwrap_or_default()

@@ -2647,6 +2647,7 @@ pub(super) async fn handle_v2(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sqlx::postgres::PgPoolOptions;
 
     async fn v2(pool: PgPool, batch: Value, drop_test: bool) -> Response {
         let state = AppState {

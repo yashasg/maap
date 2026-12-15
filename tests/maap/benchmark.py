@@ -259,7 +259,7 @@ def benchmark(tmp, args):
             with socket.socket() as sock:
                 sock.bind((HOST, 0))
                 port = sock.getsockname()[1]
-            server_env = dict(env, HOSTNAME=HOST, PORT=str(port), MCP_ENABLED="1",
+            server_env = dict(env, HOSTNAME=HOST, PORT=str(port), MCP_ENABLED="1", DISABLE_UI="1",
                               MAAP_DB_MAX_CONNECTIONS=str(pool), APP_SECRET=secrets.token_hex(32),
                               DATABASE_URL=f"postgresql://bench@localhost/trial?host={quote(tmp, safe='')}")
             stop = Event()
