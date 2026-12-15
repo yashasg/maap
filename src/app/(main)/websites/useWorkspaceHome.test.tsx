@@ -2,9 +2,15 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeEach, expect, test, vi } from 'vitest';
-import { useWorkspaceCardMetrics } from './useWorkspaceHome';
+import {
+  useWorkspaceAppCount,
+  useWorkspaceCardMetrics,
+  useWorkspaceFolders,
+} from './useWorkspaceHome';
 
 const mocks = vi.hoisted(() => ({
+  get: vi.fn(),
+  put: vi.fn(),
   post: vi.fn(),
 }));
 
@@ -13,6 +19,8 @@ vi.mock('@/components/hooks/useApi', async () => {
 
   return {
     useApi: () => ({
+      get: mocks.get,
+      put: mocks.put,
       post: mocks.post,
       useMutation,
       useQuery,
@@ -31,7 +39,68 @@ function createWrapper() {
 }
 
 beforeEach(() => {
+  mocks.get.mockReset();
+  mocks.put.mockReset();
   mocks.post.mockReset();
+});
+
+test('reads the unfiltered total once per search scope, including deep links', async () => {
+  mocks.get.mockResolvedValue({ count: 700 });
+  const { result, rerender } = renderHook(
+    ({ search }) => useWorkspaceAppCount('owner', 'team', !!search),
+    { wrapper: createWrapper(), initialProps: { search: 'a' } },
+  );
+  await waitFor(() => expect(result.current.data).toBe(700));
+  rerender({ search: 'alpha' });
+  expect(mocks.get).toHaveBeenCalledExactlyOnceWith('/teams/team/websites', { pageSize: 1 });
+});
+
+test('bounds scoped moves, reports only failures and refreshes the folder list once', async () => {
+  mocks.get.mockResolvedValue({ folders: [], assignments: [] });
+  let active = 0;
+  let maxActive = 0;
+  const pending = new Map<string, { resolve: () => void; reject: (error: Error) => void }>();
+  mocks.put.mockImplementation(
+    (_path: string, { websiteId }: { websiteId: string }) =>
+      new Promise<void>((resolve, reject) => {
+        active += 1;
+        maxActive = Math.max(maxActive, active);
+        pending.set(websiteId, {
+          resolve: () => {
+            active -= 1;
+            resolve();
+          },
+          reject: error => {
+            active -= 1;
+            reject(error);
+          },
+        });
+      }),
+  );
+  const { result } = renderHook(() => useWorkspaceFolders('team'), { wrapper: createWrapper() });
+  await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+  const moves = Array.from({ length: 6 }, (_, index) => ({
+    websiteId: String.fromCharCode(97 + index),
+    folderId: index % 2 ? 'folder' : null,
+  }));
+  const move = result.current.moveWebsites(moves);
+  await waitFor(() => expect(mocks.put).toHaveBeenCalledTimes(4));
+  pending.get('a')?.resolve();
+  pending.get('b')?.reject(new Error('Move denied'));
+  await waitFor(() => expect(mocks.put).toHaveBeenCalledTimes(6));
+  for (const websiteId of ['c', 'd', 'e', 'f']) {
+    pending.get(websiteId)?.resolve();
+  }
+  await expect(move).resolves.toEqual([moves[1]]);
+  expect(maxActive).toBe(4);
+  expect(mocks.put.mock.calls).toEqual(
+    moves.map(({ websiteId, folderId }) => [
+      '/workspace-folders',
+      { teamId: 'team', websiteId, folderId },
+    ]),
+  );
+  expect(mocks.get).toHaveBeenCalledTimes(2);
 });
 
 test('loads card metrics in backend-sized batches', async () => {

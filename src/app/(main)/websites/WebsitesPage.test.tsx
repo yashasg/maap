@@ -1,11 +1,13 @@
 import { beforeEach, expect, test, vi } from 'vitest';
-import { render, screen, within } from '@/test/render';
+import { getTestRouter, setTestUrl } from '@/test/navigation';
+import { render, screen, waitFor, within } from '@/test/render';
 import { WebsitesPage } from './WebsitesPage';
 
-const moveWebsite = vi.fn();
+const moveWebsites = vi.fn();
 const createFolder = vi.fn();
-const push = vi.fn();
-const replace = vi.fn();
+const listApps = vi.fn();
+const teamQuery = vi.fn();
+const metricsQuery = vi.fn();
 
 const websites = [
   {
@@ -22,31 +24,15 @@ const websites = [
   },
 ];
 
-vi.mock('@/components/hooks', () => ({
+vi.mock('@/components/hooks', async () => ({
+  ...(await import('@/components/hooks/useNavigation')),
   useDateParameters: () => ({ startAt: 1, endAt: 2 }),
   useLoginQuery: () => ({ user: { id: 'user-1', username: 'Acme', role: 'admin' } }),
   useLocale: () => ({ dir: 'ltr' }),
-  useNavigation: () => ({
-    teamId: undefined,
-    query: { date: '30day', testMode: 'true' },
-    router: { push, replace },
-    updateParams: (params: Record<string, unknown>) =>
-      `/websites?${new URLSearchParams(
-        Object.entries(params)
-          .filter(([, value]) => value !== undefined)
-          .map(([key, value]) => [key, String(value)]),
-      )}`,
-    renderUrl: (path: string, params?: false) =>
-      params === false ? path : `${path}?date=30day&testMode=true`,
-  }),
-  useTeamMembersQuery: () => ({ data: undefined }),
-  useTeamQuery: () => ({ data: undefined }),
+  useTeamQuery: () => teamQuery(),
   useTimezone: () => ({ timezone: 'UTC', saveTimezone: vi.fn() }),
   useMobile: () => ({ isMobile: false }),
-  useUserWebsitesQuery: () => ({
-    data: { data: websites, count: 2 },
-    isLoading: false,
-  }),
+  useUserWebsitesQuery: (_scope, params) => listApps(params),
 }));
 
 vi.mock('@/components/input/WebsiteDateFilter', () => ({
@@ -58,31 +44,37 @@ vi.mock('./WebsiteAddButton', () => ({
 }));
 
 vi.mock('./useWorkspaceHome', () => ({
-  useWorkspaceCardMetrics: () => ({
+  useWorkspaceAppCount: () => ({ data: websites.length }),
+  useWorkspaceCardMetrics: () => metricsQuery(),
+  useWorkspaceFolders: () => ({
+    folders: [
+      { id: 'folder-1', name: 'Production' },
+      { id: 'folder-2', name: 'Experiments' },
+    ],
+    assignments: [{ websiteId: websites[1].id, folderId: 'folder-1' }],
+    createFolder: { mutateAsync: createFolder, isPending: false, error: null },
+    moveWebsites,
+  }),
+  useWorkspaceHeartbeat: () => ({ data: { ok: true }, isError: false }),
+}));
+
+beforeEach(() => {
+  moveWebsites.mockReset().mockResolvedValue([]);
+  listApps.mockReset().mockImplementation(({ search }) => {
+    const data = websites.filter(app => !search || app.name.toLowerCase().includes(search));
+    return { data: { data, count: data.length } };
+  });
+  teamQuery.mockReturnValue({ data: undefined });
+  metricsQuery.mockReturnValue({
     data: {
       data: [
         { websiteId: websites[0].id, users: 12, errors: 1 },
         { websiteId: websites[1].id, users: 4, errors: 0 },
       ],
     },
-    isFetching: false,
-  }),
-  useWorkspaceFolders: () => ({
-    folders: [{ id: 'folder-1', name: 'Production' }],
-    assignments: [{ websiteId: websites[1].id, folderId: 'folder-1' }],
-    createFolder: { mutateAsync: createFolder, isPending: false, error: null },
-    moveWebsite: { mutateAsync: moveWebsite, isPending: false },
-  }),
-  useWorkspaceHeartbeat: () => ({ data: { ok: true }, isError: false }),
-}));
-
-beforeEach(() => {
-  moveWebsite.mockReset();
-  moveWebsite.mockResolvedValue({});
+  });
   createFolder.mockReset();
   createFolder.mockResolvedValue({ id: 'folder-2', name: 'Experiments' });
-  push.mockReset();
-  replace.mockReset();
 });
 
 function getWebsiteCard(name: string) {
@@ -96,14 +88,25 @@ function getWebsiteCard(name: string) {
 }
 
 test('renders grouped app cards with live metrics and preserved report controls', () => {
-  render(<WebsitesPage />);
+  render(<WebsitesPage />, { route: '/websites?date=30day&testMode=true' });
 
   expect(screen.getByRole('heading', { name: 'Acme' })).toBeVisible();
-  expect(screen.getByText('2 apps')).toBeVisible();
+  expect(screen.getByText('2 apps and websites')).toBeVisible();
   expect(screen.getByText('TEST DATA')).toBeVisible();
   expect(screen.queryByText('What brought you to Maap?')).not.toBeInTheDocument();
 
   const alpha = getWebsiteCard('Alpha');
+  expect(within(alpha).getByText('Identified users')).toBeVisible();
+  expect(within(alpha).getByText('Error events')).toBeVisible();
+  expect(within(alpha).getByText('1')).not.toHaveAttribute('data-error');
+  expect(within(alpha).getByText('Folder')).toBeVisible();
+  expect(alpha.querySelectorAll('a[href]')).toHaveLength(2);
+  expect(within(alpha).getByText('Edit').closest('a')).toHaveAttribute(
+    'href',
+    `/websites/${websites[0].id}/settings?date=30day&testMode=true`,
+  );
+  expect(within(getWebsiteCard('Beta')).getByText('Sessions')).toBeVisible();
+  expect(within(getWebsiteCard('Beta')).getByText('Error events (all modes)')).toBeVisible();
   expect(within(alpha).getByText('12')).toBeVisible();
   expect(within(alpha).getByText('1')).toBeVisible();
   expect(within(alpha).getByRole('link', { name: 'Alpha' })).toHaveAttribute(
@@ -112,9 +115,53 @@ test('renders grouped app cards with live metrics and preserved report controls'
   );
 
   expect(screen.getByText('Production', { selector: 'summary' })).toBeVisible();
+  expect(screen.getByRole('article', { name: 'Alpha app' })).toBeVisible();
+  expect(screen.getByRole('article', { name: 'Beta website' })).toBeVisible();
 });
 
-test('moves an app into a folder', async () => {
+test.each([
+  'APP.MACOS',
+  'https://play.google.com/store/apps/details?id=test',
+  'https://itunes.apple.com/app/id123',
+])('labels %s like the card metrics API', domain => {
+  listApps.mockReturnValue({ data: { data: [{ ...websites[0], domain }], count: 1 } });
+  render(<WebsitesPage />);
+  expect(screen.getByText('Identified users')).toBeVisible();
+});
+
+test('only claims zero apps after a successful empty list and hides a conflicting heartbeat', () => {
+  listApps.mockReturnValue({ isLoading: true });
+  const { rerender } = render(<WebsitesPage />);
+  expect(screen.getByText('Loading apps…')).toBeVisible();
+  expect(screen.queryByText('0 apps and websites')).not.toBeInTheDocument();
+  listApps.mockReturnValue({ isError: true, data: { data: [], count: 0 } });
+  rerender(<WebsitesPage />);
+  expect(screen.getByRole('alert')).toHaveTextContent('Apps could not be loaded');
+  expect(screen.queryByText('0 apps and websites')).not.toBeInTheDocument();
+  expect(screen.queryByText('Service is responding')).not.toBeInTheDocument();
+  listApps.mockReturnValue({ data: { data: [], count: 0 } });
+  rerender(<WebsitesPage />);
+  expect(screen.getByText('0 apps and websites')).toBeVisible();
+  expect(screen.getByText('Service is responding')).toBeVisible();
+  metricsQuery.mockReturnValue({ isError: true });
+  rerender(<WebsitesPage />);
+  expect(screen.queryByText('Service is responding')).not.toBeInTheDocument();
+});
+
+test('search reports matches against the workspace and clears only search and paging', async () => {
+  const path = '/teams/abc/websites?date=30day&testMode=true&tag=test';
+  const { user, rerender } = render(<WebsitesPage />, { route: `${path}&search=beta` });
+  expect(screen.getByText('1 of 2 apps and websites')).toBeVisible();
+  setTestUrl(`${path}&search=missing&page=2`);
+  rerender(<WebsitesPage />);
+  expect(screen.getByText('0 of 2 apps and websites')).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'Clear search' }));
+  expect(getTestRouter().replace).toHaveBeenCalledWith(path);
+});
+
+test('keeps other apps movable and identifies the failed app when moves overlap', async () => {
+  const first = Promise.withResolvers<Array<{ websiteId: string; folderId: string | null }>>();
+  moveWebsites.mockReturnValueOnce(first.promise);
   const { user } = render(<WebsitesPage />);
   const alpha = getWebsiteCard('Alpha');
 
@@ -122,10 +169,120 @@ test('moves an app into a folder', async () => {
     'folder-1',
   ]);
 
-  expect(moveWebsite).toHaveBeenCalledWith({
-    websiteId: websites[0].id,
-    folderId: 'folder-1',
-  });
+  expect(moveWebsites).toHaveBeenCalledWith([{ websiteId: websites[0].id, folderId: 'folder-1' }]);
+  expect(within(alpha).getByText('Moving…')).toBeVisible();
+  expect(within(alpha).getByRole('combobox')).toBeDisabled();
+  const beta = screen.getByRole('combobox', { name: 'Move Beta to folder' });
+  expect(beta).toBeEnabled();
+  await user.selectOptions(beta, '');
+  expect(moveWebsites).toHaveBeenCalledWith([{ websiteId: websites[1].id, folderId: null }]);
+  first.resolve([{ websiteId: websites[0].id, folderId: 'folder-1' }]);
+  expect(await screen.findByRole('alert')).toHaveTextContent('1 move failed: Alpha');
+  expect(within(alpha).getByRole('combobox')).toBeEnabled();
+  expect(screen.queryByText('Service is responding')).not.toBeInTheDocument();
+});
+
+test('bulk moves select visible apps and retry only consolidated failures', async () => {
+  const { user } = render(<WebsitesPage />);
+  await user.click(screen.getByRole('button', { name: 'Select apps' }));
+  expect(screen.getByText('0 selected')).toBeVisible();
+  expect(screen.getByText('Filtering deselects hidden items.')).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'Select all visible' }));
+  expect(screen.getByText('2 selected')).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'Deselect all' }));
+  await user.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(moveWebsites).not.toHaveBeenCalled();
+  await user.click(screen.getByRole('button', { name: 'Select apps' }));
+  await user.click(screen.getByRole('button', { name: 'Select all visible' }));
+  const move = screen.getByRole('button', { name: 'Move' });
+  expect(move).toBeDisabled();
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Folder' }), 'folder-2');
+  moveWebsites.mockResolvedValueOnce([{ websiteId: websites[1].id, folderId: 'folder-2' }]);
+  await user.click(move);
+  expect(moveWebsites).toHaveBeenCalledWith(
+    websites.map(app => ({ websiteId: app.id, folderId: 'folder-2' })),
+  );
+  expect(screen.getByRole('alert')).toHaveTextContent('1 move failed: Beta');
+  expect(screen.getByText('Moved 1 item to Experiments.')).toBeVisible();
+  expect(screen.getByRole('checkbox', { name: 'Select Alpha' })).not.toBeChecked();
+  expect(screen.getByRole('checkbox', { name: 'Select Beta' })).toBeChecked();
+  await user.click(screen.getByRole('button', { name: 'Retry failed' }));
+  expect(moveWebsites).toHaveBeenLastCalledWith([
+    { websiteId: websites[1].id, folderId: 'folder-2' },
+  ]);
+  await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+  expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+});
+
+test('undo restores each app to its own folder and failed undo retries only failures', async () => {
+  const { user } = render(<WebsitesPage />);
+  await user.click(screen.getByRole('button', { name: 'Select apps' }));
+  await user.click(screen.getByRole('button', { name: 'Select all visible' }));
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Folder' }), 'folder-2');
+  await user.click(screen.getByRole('button', { name: 'Move' }));
+
+  expect(await screen.findByText('Moved 2 items to Experiments.')).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'Undo' }));
+  expect(moveWebsites).toHaveBeenLastCalledWith([
+    { websiteId: websites[0].id, folderId: null },
+    { websiteId: websites[1].id, folderId: 'folder-1' },
+  ]);
+  expect(await screen.findByText('Restored 2 items to their previous folders.')).toBeVisible();
+
+  await user.selectOptions(
+    within(getWebsiteCard('Alpha')).getByRole('combobox', {
+      name: 'Move Alpha to folder',
+    }),
+    'folder-2',
+  );
+  expect(await screen.findByText('Moved 1 item to Experiments.')).toBeVisible();
+  moveWebsites.mockResolvedValueOnce([{ websiteId: websites[0].id, folderId: null }]);
+  await user.click(screen.getByRole('button', { name: 'Undo' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('1 move failed: Alpha');
+  moveWebsites.mockResolvedValueOnce([]);
+  await user.click(screen.getByRole('button', { name: 'Retry failed' }));
+  expect(moveWebsites).toHaveBeenLastCalledWith([{ websiteId: websites[0].id, folderId: null }]);
+});
+
+test('does not move hidden selections or carry management into a read-only workspace', async () => {
+  const { user, rerender } = render(<WebsitesPage />, { route: '/websites' });
+  await user.click(screen.getByRole('button', { name: 'Select apps' }));
+  for (const checkbox of screen.getAllByRole('checkbox')) await user.click(checkbox);
+  setTestUrl('/websites?search=beta');
+  rerender(<WebsitesPage />);
+  expect(screen.getByText('1 selected')).toBeVisible();
+  setTestUrl('/websites');
+  rerender(<WebsitesPage />);
+  expect(screen.getByRole('checkbox', { name: 'Select Alpha' })).not.toBeChecked();
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Folder' }), '');
+  await user.click(screen.getByRole('button', { name: 'Move' }));
+  expect(moveWebsites).toHaveBeenCalledExactlyOnceWith([
+    { websiteId: websites[1].id, folderId: null },
+  ]);
+  await user.click(screen.getByRole('button', { name: 'Select apps' }));
+  teamQuery.mockReturnValue({ data: { members: [{ userId: 'user-1', role: 'team-view-only' }] } });
+  setTestUrl('/teams/abc/websites');
+  rerender(<WebsitesPage />);
+  expect(screen.queryByRole('button', { name: 'Select apps' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+  expect(within(getWebsiteCard('Alpha')).queryByRole('combobox')).not.toBeInTheDocument();
+  expect(within(getWebsiteCard('Alpha')).getAllByRole('link')).toHaveLength(1);
+  teamQuery.mockReturnValue({ data: { members: [{ userId: 'user-1', role: 'team-member' }] } });
+  rerender(<WebsitesPage />);
+  expect(screen.getByRole('button', { name: 'Select apps' })).toBeEnabled();
+});
+
+test('returns focus to the new folder trigger after Escape and cancel', async () => {
+  const { user } = render(<WebsitesPage />);
+  const trigger = screen.getByRole('button', { name: 'New folder' });
+
+  await user.click(trigger);
+  await user.keyboard('{Escape}');
+  await waitFor(() => expect(trigger).toHaveFocus());
+
+  await user.click(trigger);
+  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+  await waitFor(() => expect(trigger).toHaveFocus());
 });
 
 test('creates a workspace folder', async () => {

@@ -31,7 +31,10 @@ export const PLATFORM_STORE_PLACEHOLDERS: Record<string, string> = {
 
 export function detectPlatform(domain?: string): 'ios' | 'macos' | 'android' | 'website' {
   if (!domain) return 'ios';
-  if (domain === 'app.macos' || /(?:apps|itunes)\.apple\.com\/.*(?:\bmt=12\b|\/mac-app\/)/i.test(domain)) {
+  if (
+    domain === 'app.macos' ||
+    /(?:apps|itunes)\.apple\.com\/.*(?:\bmt=12\b|\/mac-app\/)/i.test(domain)
+  ) {
     return 'macos';
   }
   if (domain === 'app.ios' || /(?:apps|itunes)\.apple\.com\//i.test(domain)) {
@@ -90,11 +93,12 @@ export function WebsiteAddForm({
       onSubmit={handleSubmit}
       error={error?.message}
       defaultValues={{ name: '', platform: 'ios', domain: '' }}
+      shouldFocusError
     >
       {({ watch, setValue }) => {
         const platform = watch('platform') || 'ios';
         const isWebsite = platform === 'website';
-        const storeLabel = platform === 'android' ? 'Google Play URL' : 'App Store URL';
+        const store = platform === 'android' ? 'Google Play' : 'App Store';
 
         const handlePlatformChange = (value: string | number | null) => {
           const next = (value as string) || 'website';
@@ -114,11 +118,7 @@ export function WebsiteAddForm({
             </FormField>
 
             <FormField label="Platform" name="platform" rules={{ required: t(labels.required) }}>
-              <Select
-                value={platform}
-                onChange={handlePlatformChange}
-                data-test="select-platform"
-              >
+              <Select value={platform} onChange={handlePlatformChange} data-test="select-platform">
                 <ListItem id="ios">iOS</ListItem>
                 <ListItem id="macos">macOS</ListItem>
                 <ListItem id="android">Android</ListItem>
@@ -127,7 +127,14 @@ export function WebsiteAddForm({
             </FormField>
 
             <FormField
-              label={isWebsite ? t(labels.domain) : storeLabel}
+              label={isWebsite ? t(labels.domain) : t('workspaceHome.store-url', { store })}
+              description={
+                isWebsite
+                  ? undefined
+                  : t('workspaceHome.store-url-hint', {
+                      platform: PLATFORM_LABELS[PLATFORM_DOMAINS[platform]],
+                    })
+              }
               data-test="input-domain"
               name="domain"
               rules={{
