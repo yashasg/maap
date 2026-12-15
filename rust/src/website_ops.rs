@@ -66,6 +66,7 @@ async fn export(
             Path(id),
             Query(query),
             headers.clone(),
+            None,
         )
         .await;
         if !response.status().is_success() {

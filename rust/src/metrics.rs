@@ -859,14 +859,13 @@ fn pagination(params: &HashMap<String, String>) -> Result<(i64, i64), String> {
     Ok((limit, offset))
 }
 
-async fn query_metric_rows(
-    pool: &PgPool,
+fn metric_query(
     website_id: Uuid,
     range: DateRange,
     kind: &str,
     params: &HashMap<String, String>,
     audience: &Audience,
-) -> Result<Vec<Value>, Response> {
+) -> Result<QueryBuilder<'static, Postgres>, Response> {
     let Some((column, session_dimension, custom_event)) = metric_dimension(kind) else {
         return Err(error_response(
             StatusCode::BAD_REQUEST,
@@ -960,23 +959,7 @@ async fn query_metric_rows(
         .push(" OFFSET ")
         .push_bind(offset);
 
-    let rows =
-        builder.build().fetch_all(pool).await.map_err(|error| {
-            error_response(StatusCode::INTERNAL_SERVER_ERROR, error.to_string())
-        })?;
-    Ok(rows
-        .into_iter()
-        .map(|row| {
-            let mut value = json!({
-                "x": row.get::<Option<String>, _>("x"),
-                "y": row.get::<i64, _>("y")
-            });
-            if include_country {
-                value["country"] = json!(row.get::<Option<String>, _>("country"));
-            }
-            value
-        })
-        .collect())
+    Ok(builder)
 }
 
 const PAID_AD_PARAMS: &[&str] = &[
@@ -1182,11 +1165,32 @@ async fn query_channel_rows(
         .collect())
 }
 
+#[derive(Serialize)]
+pub(super) struct MetricRow<'a> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    country: Option<Option<&'a str>>,
+    pub x: Option<&'a str>,
+    pub y: i64,
+}
+
+impl<'a> MetricRow<'a> {
+    pub fn read(row: &'a sqlx::postgres::PgRow) -> Result<Self, sqlx::Error> {
+        Ok(Self {
+            country: (row.len() == 3)
+                .then(|| row.try_get("country"))
+                .transpose()?,
+            x: row.try_get("x")?,
+            y: row.try_get("y")?,
+        })
+    }
+}
+
 pub(super) async fn handle_website_metrics(
     State(state): State<AppState>,
     Path(website_id): Path<Uuid>,
     Query(mut params): Query<HashMap<String, String>>,
     headers: HeaderMap,
+    slot: Option<Extension<Arc<tokio::sync::OwnedSemaphorePermit>>>,
 ) -> Response {
     let pool = match crate::access::website_section_pool(
         &state,
@@ -1219,15 +1223,37 @@ pub(super) async fn handle_website_metrics(
     let Some(kind) = params.get("type") else {
         return error_response(StatusCode::BAD_REQUEST, "Invalid metric type");
     };
-    let result = if kind == "channel" {
-        query_channel_rows(&pool, website_id, range, &params, &audience).await
-    } else {
-        query_metric_rows(&pool, website_id, range, kind, &params, &audience).await
-    };
-    match result {
-        Ok(rows) => with_rust_header(Json(rows).into_response()),
-        Err(response) => response,
+    if kind == "channel" {
+        return match query_channel_rows(&pool, website_id, range, &params, &audience).await {
+            Ok(rows) => with_rust_header(Json(rows).into_response()),
+            Err(response) => response,
+        };
     }
+    let mut query = match metric_query(website_id, range, kind, &params, &audience) {
+        Ok(query) => query,
+        Err(response) => return response,
+    };
+    stream_json(move |tx| async move {
+        let _slot = slot;
+        let mut rows = query.build().fetch(&pool);
+        let mut chunk = vec![b'['];
+        let mut first = true;
+        while let Some(row) = rows.next().await {
+            let row = row.map_err(std::io::Error::other)?;
+            let value = MetricRow::read(&row).map_err(std::io::Error::other)?;
+            if !first {
+                chunk.push(b',');
+            }
+            first = false;
+            serde_json::to_writer(&mut chunk, &value)?;
+            if chunk.len() >= CHUNK_BYTES {
+                send_chunk(&tx, std::mem::take(&mut chunk)).await?;
+            }
+        }
+        chunk.push(b']');
+        send_chunk(&tx, chunk).await
+    })
+    .await
 }
 
 async fn query_stats_filtered(
@@ -1419,6 +1445,34 @@ pub(super) async fn handle_website_stats(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn metric_rows_distinguish_missing_country_from_null() {
+        let Ok(url) = std::env::var("MAAP_PROPERTIES_TEST_DATABASE_URL") else {
+            return;
+        };
+        let pool = PgPool::connect(&url).await.unwrap();
+        for (country, expected) in [
+            ("", json!({"x":"a","y":2})),
+            (
+                ", NULL::text AS country",
+                json!({"x":"a","y":2,"country":null}),
+            ),
+            (
+                ", 'US'::text AS country",
+                json!({"x":"a","y":2,"country":"US"}),
+            ),
+        ] {
+            let row = sqlx::query(&format!("SELECT 'a'::text AS x, 2::bigint AS y{country}"))
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+            assert_eq!(
+                serde_json::to_value(MetricRow::read(&row).unwrap()).unwrap(),
+                expected
+            );
+        }
+    }
 
     #[test]
     fn previous_comparison_keeps_inclusive_window() {

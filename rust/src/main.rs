@@ -4,7 +4,7 @@ use aes_gcm::{
     AesGcm, Nonce,
 };
 use axum::{
-    body::{to_bytes, Body},
+    body::{to_bytes, Body, HttpBody},
     extract::{MatchedPath, Path, Query, Request, State},
     http::{header, HeaderMap, HeaderValue, StatusCode},
     middleware::{self, Next},
@@ -34,6 +34,7 @@ use std::{
     time::{Instant, SystemTime, UNIX_EPOCH},
 };
 use tokio::sync::{RwLock, Semaphore};
+use tokio_stream::{wrappers::ReceiverStream, StreamExt};
 use url::Url;
 use uuid::Uuid;
 
@@ -199,6 +200,45 @@ pub fn with_rust_header(mut res: Response) -> Response {
 
 pub fn json_response(value: Value) -> Response {
     with_rust_header(Json(value).into_response())
+}
+
+const CHUNK_BYTES: usize = 32 * 1024;
+type JsonChunks = tokio::sync::mpsc::Sender<std::io::Result<Vec<u8>>>;
+
+async fn stream_json<F>(produce: impl FnOnce(JsonChunks) -> F + Send + 'static) -> Response
+where
+    F: std::future::Future<Output = std::io::Result<()>> + Send,
+{
+    let (tx, mut rx) = tokio::sync::mpsc::channel(2);
+    tokio::spawn(async move {
+        tokio::select! {
+            _ = tx.closed() => (),
+            result = produce(tx.clone()) => if let Err(error) = result {
+                let _ = tx.send_timeout(Err(error), std::time::Duration::from_secs(30)).await;
+            }
+        }
+    });
+    // Reject initial query failures before committing the status. A later error
+    // aborts the body rather than closing a partial JSON document successfully.
+    let first = match rx.recv().await {
+        Some(Ok(bytes)) => bytes,
+        Some(Err(error)) => {
+            return error_response(StatusCode::INTERNAL_SERVER_ERROR, error.to_string())
+        }
+        None => return status_response(StatusCode::INTERNAL_SERVER_ERROR),
+    };
+    let body = if rx.is_closed() && rx.is_empty() {
+        Body::from(first)
+    } else {
+        Body::from_stream(tokio_stream::once(Ok(first)).chain(ReceiverStream::new(rx)))
+    };
+    with_rust_header(([(header::CONTENT_TYPE, "application/json")], body).into_response())
+}
+
+async fn send_chunk(tx: &JsonChunks, chunk: Vec<u8>) -> std::io::Result<()> {
+    tx.send_timeout(Ok(chunk), std::time::Duration::from_secs(30))
+        .await
+        .map_err(std::io::Error::other)
 }
 
 pub fn status_response(status: StatusCode) -> Response {
@@ -969,6 +1009,27 @@ async fn compress_response(req: Request, next: Next) -> Response {
     }
 
     let (mut parts, body) = res.into_parts();
+    if body.size_hint().upper().is_none() {
+        let mut encoder = GzEncoder::new(Vec::new(), Compression::fast());
+        let compressed = body
+            .into_data_stream()
+            .map(Some)
+            .chain(tokio_stream::once(None))
+            .map(move |chunk| -> std::io::Result<Vec<u8>> {
+                if let Some(bytes) = chunk {
+                    encoder.write_all(&bytes.map_err(std::io::Error::other)?)?;
+                    encoder.flush()?;
+                } else {
+                    encoder.try_finish()?;
+                }
+                Ok(std::mem::take(encoder.get_mut()))
+            });
+        parts
+            .headers
+            .insert(header::CONTENT_ENCODING, HeaderValue::from_static("gzip"));
+        parts.headers.remove(header::CONTENT_LENGTH);
+        return Response::from_parts(parts, Body::from_stream(compressed));
+    }
     let Ok(bytes) = to_bytes(body, GZIP_MAX_BYTES).await else {
         return status_response(StatusCode::INTERNAL_SERVER_ERROR);
     };
@@ -1118,7 +1179,7 @@ fn analytics_slots(pool_size: u32) -> Arc<Semaphore> {
 
 async fn limit_analytics(
     State(slots): State<Arc<Semaphore>>,
-    req: Request,
+    mut req: Request,
     next: Next,
 ) -> Response {
     if matches!(
@@ -1127,10 +1188,12 @@ async fn limit_analytics(
     ) {
         return next.run(req).await;
     }
-    let _slot = slots
-        .acquire()
+    let slot = slots
+        .acquire_owned()
         .await
         .expect("analytics semaphore stays open");
+    let slot = Arc::new(slot);
+    req.extensions_mut().insert(slot.clone());
     next.run(req).await
 }
 
@@ -2508,6 +2571,82 @@ mod tests {
         assert_eq!(head_res.headers().get_all(header::VARY).iter().count(), 1);
 
         let _ = tokio::fs::remove_dir_all(dir).await;
+    }
+
+    #[tokio::test]
+    async fn gzip_stream_delivers_first_chunk_before_completion_and_propagates_errors() {
+        use flate2::read::GzDecoder;
+        use std::io::Read;
+        let gate = Arc::new(tokio::sync::Notify::new());
+        let ready = gate.clone();
+        let router = Router::new()
+            .route(
+                "/rows",
+                get(move || async move {
+                    stream_json(move |tx| async move {
+                        send_chunk(&tx, b"[1".to_vec()).await?;
+                        ready.notified().await;
+                        send_chunk(&tx, b",2]".to_vec()).await
+                    })
+                    .await
+                }),
+            )
+            .layer(middleware::from_fn(compress_response));
+        let req = Request::get("/rows")
+            .header(header::ACCEPT_ENCODING, "gzip")
+            .body(Body::empty())
+            .unwrap();
+        let (mut body, mut compressed) =
+            tokio::time::timeout(std::time::Duration::from_secs(2), async {
+                let res = router.oneshot(req).await.unwrap();
+                assert_eq!(res.headers()[header::CONTENT_ENCODING], "gzip");
+                let mut body = res.into_body().into_data_stream();
+                let bytes = body.next().await.unwrap().unwrap().to_vec();
+                (body, bytes)
+            })
+            .await
+            .unwrap();
+        gate.notify_one();
+        while let Some(chunk) = body.next().await {
+            compressed.extend(chunk.unwrap());
+        }
+        let mut decoded = String::new();
+        GzDecoder::new(&compressed[..])
+            .read_to_string(&mut decoded)
+            .unwrap();
+        assert_eq!(decoded, "[1,2]");
+        let res = stream_json(|_| async { Err(std::io::Error::other("initial")) }).await;
+        assert_eq!(res.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        let res = stream_json(|tx| async move {
+            send_chunk(&tx, vec![b'[']).await?;
+            Err(std::io::Error::other("late"))
+        })
+        .await;
+        assert!(to_bytes(res.into_body(), 64).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn dropping_stream_releases_analytics_slot() {
+        let slots = analytics_slots(1);
+        let router = Router::new()
+            .route("/rows", get(|Extension(slot): Extension<Arc<tokio::sync::OwnedSemaphorePermit>>| async move {
+                stream_json(move |tx| async move {
+                    let _slot = slot;
+                    send_chunk(&tx, vec![b'[']).await?;
+                    std::future::pending().await
+                }).await
+            }))
+            .route_layer(middleware::from_fn_with_state(slots.clone(), limit_analytics));
+        let res = router
+            .oneshot(Request::get("/rows").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(slots.available_permits(), 0);
+        drop(res);
+        let _slot = tokio::time::timeout(std::time::Duration::from_secs(2), slots.acquire())
+            .await
+            .unwrap()
+            .unwrap();
     }
 
     #[test]

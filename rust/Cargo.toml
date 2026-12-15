@@ -24,6 +24,7 @@ serde_json = "1"
 sha2 = "0.10"
 sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "postgres", "uuid", "chrono", "rust_decimal"] }
 tokio = { version = "1", features = ["full"] }
+tokio-stream = "0.1"
 totp-rs = { version = "=5.7.0", features = ["gen_secret", "otpauth", "qr"] }
 tower = { version = "0.5", features = ["util"] }
 url = "2"
