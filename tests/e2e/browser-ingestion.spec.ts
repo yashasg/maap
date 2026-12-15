@@ -3,6 +3,21 @@ import { createServer } from 'node:http';
 import { expect, test } from '@playwright/test';
 import { authHeaders, deleteWebsite, loginViaApi } from './helpers';
 
+// Serve a real loopback document so Chromium enforces CORS without a mocked network context.
+async function servePage(html: string) {
+  const server = createServer((_req, res) => {
+    res.writeHead(200, { 'Content-Type': 'text/html' });
+    res.end(html);
+  });
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Missing browser origin port');
+  return { server, port: address.port };
+}
+
 test('cross-origin browser ingestion persists events and exposes errors', async ({
   page,
   request,
@@ -17,19 +32,9 @@ test('cross-origin browser ingestion persists events and exposes errors', async 
   });
   expect(created.status()).toBe(200);
 
-  // A real second origin lets Chromium enforce CORS, including its own preflights.
-  const server = createServer((_req, res) => {
-    res.writeHead(200, { 'Content-Type': 'text/html' });
-    res.end('<!doctype html><title>Browser ingestion</title>');
-  });
+  const { server, port } = await servePage('<!doctype html><title>Browser ingestion</title>');
   try {
-    await new Promise<void>((resolve, reject) => {
-      server.once('error', reject);
-      server.listen(0, '127.0.0.1', resolve);
-    });
-    const address = server.address();
-    if (!address || typeof address === 'string') throw new Error('Missing browser origin port');
-    const browserOrigin = `http://localhost:${address.port}`;
+    const browserOrigin = `http://localhost:${port}`;
     expect(browserOrigin).not.toBe(new URL(baseURL).origin);
     await page.goto(browserOrigin);
 
@@ -203,11 +208,7 @@ test('cross-origin browser ingestion persists events and exposes errors', async 
     const unauthorized = await request.get(metricsPath, { params });
     expect(unauthorized.status()).toBe(401);
   } finally {
-    if (server.listening) {
-      await new Promise<void>((resolve, reject) =>
-        server.close(error => (error ? reject(error) : resolve())),
-      );
-    }
+    await server[Symbol.asyncDispose]();
     await deleteWebsite(request, auth, website);
   }
 });
@@ -222,7 +223,6 @@ test('an app accepts its explicitly listed tracker origin alongside native iOS',
   const headers = authHeaders(auth);
   const website = randomUUID();
   const domain = 'https://apps.apple.com/us/app/chaal-chess-position-analyzer/id6796217523';
-  const origin = 'http://127.0.0.1:41013';
   const publicOrigin = `https://${website}.example`;
   const collector = new URL('/api/send', baseURL).href;
   const api = `/api/websites/${website}`;
@@ -254,6 +254,10 @@ test('an app accepts its explicitly listed tracker origin alongside native iOS',
     data: { id: website, name: 'Shared app', domain },
   });
   expect(created.status()).toBe(200);
+  const { server, port } = await servePage(
+    `<script defer src="${new URL('/script.js', baseURL)}" data-website-id="${website}" data-tag="webapp"></script>`,
+  );
+  const origin = `http://127.0.0.1:${port}`;
   try {
     await configure([origin, `${publicOrigin.toUpperCase()}:443/`]);
     const options = await preflight(publicOrigin);
@@ -264,13 +268,6 @@ test('an app accepts its explicitly listed tracker origin alongside native iOS',
       expect.arrayContaining(trackerHeaders),
     );
 
-    // Fulfill only the document; Chromium loads the real tracker and enforces its preflight.
-    await page.route(`${origin}/opening`, route =>
-      route.fulfill({
-        contentType: 'text/html',
-        body: `<script defer src="${new URL('/script.js', baseURL)}" data-website-id="${website}"></script>`,
-      }),
-    );
     const tracked = page.waitForResponse(
       r => r.url() === collector && r.request().method() === 'POST',
     );
@@ -284,7 +281,13 @@ test('an app accepts its explicitly listed tracker origin alongside native iOS',
     const custom = page.waitForResponse(
       r => r.url() === collector && r.request().method() === 'POST',
     );
-    await page.evaluate(() => window.umami.track('started', { platform: 'web' }));
+    await page.evaluate(() =>
+      window.umami.track('analysis_import', {
+        entryPoint: 'notation_import',
+        outcome: 'ready',
+        platform: 'web',
+      }),
+    );
     const event = await custom;
     expect(event.status()).toBe(200);
     expect(event.request().headers()['x-umami-cache']).toBe(cache);
@@ -314,7 +317,8 @@ test('an app accepts its explicitly listed tracker origin alongside native iOS',
       'null',
       '*',
       'https://apps.apple.com',
-      'http://127.0.0.1:41014',
+      'http://127.0.0.1:8080',
+      `${publicOrigin}.invalid`,
       `https://www.${website}.example`,
       `https://preview.${website}.example`,
       `http://${website}.example`,
@@ -371,7 +375,7 @@ test('an app accepts its explicitly listed tracker origin alongside native iOS',
       expect(response.status()).toBe(200);
       return response.json();
     };
-    expect(await metrics('event')).toEqual([{ x: 'started', y: 1 }]);
+    expect(await metrics('event')).toEqual([{ x: 'analysis_import', y: 1 }]);
     const paths = await metrics('path');
     expect(paths).toHaveLength(2);
     expect(paths).toEqual(
@@ -387,6 +391,7 @@ test('an app accepts its explicitly listed tracker origin alongside native iOS',
     const property = await request.get(api, { headers });
     expect(await property.json()).toMatchObject({ id: website, domain });
   } finally {
+    await server[Symbol.asyncDispose]();
     await deleteWebsite(request, auth, website);
   }
 });
