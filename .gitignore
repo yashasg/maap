@@ -23,6 +23,7 @@ next-env.d.ts
 /public/recorder.js
 /public/openapi.json
 /public/fonts/*.woff2*
+/public/grafana/img/icons/
 /geo
 /dist
 /packages/*/dist

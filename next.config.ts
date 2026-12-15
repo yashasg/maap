@@ -1,4 +1,6 @@
 import 'dotenv/config';
+import { cpSync } from 'node:fs';
+import { PHASE_DEVELOPMENT_SERVER, PHASE_PRODUCTION_BUILD } from 'next/constants';
 import createNextIntlPlugin from 'next-intl/plugin';
 import pkg from './package.json' with { type: 'json' };
 import { publicApiHeaders } from './src/lib/cors';
@@ -209,7 +211,7 @@ if (isProd && cloudMode) {
 }
 
 /** @type {import('next').NextConfig} */
-export default withNextIntl({
+const config = withNextIntl({
   skipTrailingSlashRedirect: true,
   reactStrictMode: false,
   devIndicators: {
@@ -264,3 +266,12 @@ export default withNextIntl({
     return [...redirects];
   },
 });
+
+export default function (phase: string) {
+  if (phase === PHASE_DEVELOPMENT_SERVER || phase === PHASE_PRODUCTION_BUILD) {
+    cpSync('node_modules/@grafana/ui/dist/public/img/icons', 'public/grafana/img/icons', {
+      recursive: true,
+    });
+  }
+  return config;
+}
