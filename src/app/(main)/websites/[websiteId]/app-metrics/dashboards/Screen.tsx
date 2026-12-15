@@ -344,30 +344,22 @@ export default function DashboardsScreen({ websiteId }: { websiteId: string }) {
   const boardsQuery = useQuery<PageResult<Board[]>>({
     queryKey: ['app-dashboards', { websiteId, teamId, modified }],
     enabled: !!website && !websiteError,
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       const path = teamId ? `/teams/${teamId}/boards` : '/boards';
-      const first = (await get(path, {
-        page: 1,
-        pageSize: PAGE_SIZE,
-        orderBy: 'createdAt',
-        sortDescending: true,
-      })) as PageResult<Board[]>;
+      const getPage = (page: number): Promise<PageResult<Board[]>> =>
+        get(
+          path,
+          { page, pageSize: PAGE_SIZE, orderBy: 'createdAt', sortDescending: true },
+          undefined,
+          signal,
+        );
+      const first = await getPage(1);
       const pageCount = Math.ceil(first.count / PAGE_SIZE);
-      const rest =
-        pageCount > 1
-          ? await Promise.all(
-              Array.from({ length: pageCount - 1 }, (_, index) =>
-                get(path, {
-                  page: index + 2,
-                  pageSize: PAGE_SIZE,
-                  orderBy: 'createdAt',
-                  sortDescending: true,
-                }),
-              ),
-            )
-          : [];
+      const rest = await Promise.all(
+        Array.from({ length: pageCount - 1 }, (_, index) => getPage(index + 2)),
+      );
       const data = [first, ...rest]
-        .flatMap(page => page.data as Board[])
+        .flatMap(page => page.data)
         .filter(
           board => board.type === BOARD_TYPES.website && board.parameters?.websiteId === websiteId,
         );

@@ -37,7 +37,7 @@ export function usePropertyValuesQuery(
         ...params,
       },
     ],
-    queryFn: () =>
+    queryFn: ({ signal }) =>
       get(
         source === 'event'
           ? `/websites/${websiteId}/event-data/values`
@@ -53,6 +53,8 @@ export function usePropertyValuesQuery(
           dataType,
           ...serializePropertyFilters(propertyFilters),
         },
+        undefined,
+        signal,
       ),
     enabled: !!(websiteId && propertyName),
     ...options,

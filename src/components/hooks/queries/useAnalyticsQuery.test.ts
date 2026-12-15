@@ -22,16 +22,19 @@ vi.mock('../useTimezone', () => ({
 test('saved funnels use ID stats with global dates, timezone, and filters', async () => {
   renderHook(() => useFunnelQuery({ websiteId: 'w', id: 'saved', steps: [] }));
   const options = mocks.query.mock.lastCall[0];
-  await options.queryFn();
+  const { signal } = new AbortController();
+  await options.queryFn({ signal });
   expect(mocks.get.mock.lastCall).toEqual([
     '/websites/w/funnels/saved/stats',
     { startAt: 1000, endAt: 2000, timezone: 'UTC', unit: 'day', browser1: 'eq.Chrome' },
+    undefined,
+    signal,
   ]);
 });
 
 test('UTM widgets fetch only their selected dimension', async () => {
   renderHook(() => useUTMMetricsQuery({ websiteId: 'w', type: 'utm_source' }));
-  await mocks.query.mock.lastCall[0].queryFn();
+  await mocks.query.mock.lastCall[0].queryFn({ signal: new AbortController().signal });
   expect(mocks.get.mock.lastCall[0]).toBe('/websites/w/utm/metrics');
   expect(mocks.get.mock.lastCall[1].type).toBe('utm_source');
 });

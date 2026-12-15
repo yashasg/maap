@@ -8,9 +8,7 @@ export function useRealtimeQuery(websiteId: string) {
   const params = useFilterParameters({ includePagination: false });
   const { data, isLoading, error } = useQuery<RealtimeData>({
     queryKey: ['realtime', { websiteId, ...params }],
-    queryFn: async () => {
-      return get(`/realtime/${websiteId}`, params);
-    },
+    queryFn: ({ signal }) => get(`/realtime/${websiteId}`, params, undefined, signal),
     enabled: !!websiteId,
     refetchInterval: REALTIME_INTERVAL,
   });

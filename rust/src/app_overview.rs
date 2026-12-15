@@ -275,8 +275,8 @@ async fn dimensions(
         "#
     } else {
         r#"
-        WITH scoped AS (
-          SELECT e.event_id, e.created_at, s.distinct_id
+        WITH identities AS (
+          SELECT array_agg(e.event_id ORDER BY e.created_at DESC, e.event_id DESC) AS event_ids
           FROM website_event e
           JOIN session s
             ON s.website_id = e.website_id AND s.session_id = e.session_id
@@ -284,9 +284,7 @@ async fn dimensions(
             AND e.created_at BETWEEN $2 AND $3
             AND NULLIF(s.distinct_id, '') IS NOT NULL
             AND (($4 AND e.tag = 'test') OR (NOT $4 AND COALESCE(e.tag, '') != 'test'))
-        ),
-        identities AS (
-          SELECT DISTINCT distinct_id FROM scoped
+          GROUP BY s.distinct_id
         ),
         keys(data_key, dimension) AS (
           VALUES
@@ -295,25 +293,6 @@ async fn dimensions(
             ('TelemetryDeck.AppInfo.version', 'appVersion'),
             ('TelemetryDeck.AppInfo.buildNumber', 'buildNumber'),
             ('TelemetryDeck.Device.systemVersion', 'systemVersion')
-        ),
-        latest AS (
-          SELECT DISTINCT ON (scoped.distinct_id, keys.dimension)
-            scoped.distinct_id,
-            keys.dimension,
-            d.string_value
-          FROM scoped
-          JOIN event_data d
-            ON d.website_id = $1
-           AND d.website_event_id = scoped.event_id
-           AND d.data_key IN (
-             'TelemetryDeck.SDK.name',
-             'TelemetryDeck.SDK.version',
-             'TelemetryDeck.AppInfo.version',
-             'TelemetryDeck.AppInfo.buildNumber',
-             'TelemetryDeck.Device.systemVersion'
-           )
-          JOIN keys ON keys.data_key = d.data_key
-          ORDER BY scoped.distinct_id, keys.dimension, scoped.created_at DESC, scoped.event_id DESC
         )
         SELECT
           keys.dimension,
@@ -321,9 +300,17 @@ async fn dimensions(
           count(*)::bigint AS users
         FROM identities
         CROSS JOIN keys
-        LEFT JOIN latest
-          ON latest.distinct_id = identities.distinct_id
-         AND latest.dimension = keys.dimension
+        -- Stop at the first event carrying each key, even if its value is empty.
+        LEFT JOIN LATERAL (
+          SELECT d.string_value
+          FROM unnest(identities.event_ids) WITH ORDINALITY AS x(event_id, ord)
+          JOIN event_data d
+            ON d.website_id = $1
+           AND d.website_event_id = x.event_id
+           AND d.data_key = keys.data_key
+          ORDER BY x.ord
+          LIMIT 1
+        ) latest ON true
         GROUP BY keys.dimension, COALESCE(NULLIF(latest.string_value, ''), 'Unknown')
         ORDER BY keys.dimension, users DESC, value
         "#
@@ -676,6 +663,53 @@ mod tests {
         assert_eq!(most_used_sdk(&dims), json!("TelemetryDeckSwift"));
         for key in ["sdkVersion", "appVersion", "buildNumber", "systemVersion"] {
             assert_eq!(dims.get(key), Some(&json!([])));
+        }
+    }
+
+    #[tokio::test]
+    async fn dimensions_use_latest_event_carrying_each_key() {
+        let Ok(url) = std::env::var("MAAP_PROPERTIES_TEST_DATABASE_URL") else {
+            return;
+        };
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .max_connections(1)
+            .connect(&url)
+            .await
+            .unwrap();
+        sqlx::raw_sql(
+            r#"
+            CREATE TEMP TABLE session AS
+              SELECT '00000000-0000-0000-0000-000000000000'::uuid AS website_id, 1 AS session_id, 'a' AS distinct_id;
+            CREATE TEMP TABLE website_event AS
+              SELECT website_id, session_id, id AS event_id, '2026-01-01'::timestamptz AS created_at, tag
+              FROM session CROSS JOIN (VALUES (1, NULL), (2, NULL), (3, 'test')) e(id, tag);
+            CREATE TEMP TABLE event_data AS
+              SELECT website_id, id AS website_event_id, key AS data_key, val AS string_value
+              FROM session CROSS JOIN (VALUES
+                (1, 'TelemetryDeck.SDK.name', 'Swift'),
+                (1, 'TelemetryDeck.SDK.version', 'old'),
+                (2, 'TelemetryDeck.SDK.version', ''),
+                (3, 'TelemetryDeck.SDK.name', 'test-only')
+              ) d(id, key, val);
+            "#,
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        let dims = dimensions(
+            &pool,
+            Uuid::nil(),
+            DateTime::UNIX_EPOCH,
+            DateTime::<Utc>::MAX_UTC,
+            false,
+            false,
+            &PropertyPredicates::default(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(dims["sdkName"], json!([{"value":"Swift","users":1}]));
+        for key in ["sdkVersion", "appVersion"] {
+            assert_eq!(dims[key], json!([{"value":"Unknown","users":1}]));
         }
     }
 

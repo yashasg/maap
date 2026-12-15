@@ -43,19 +43,32 @@ For manual setup or inspection on the host:
 
    ### Performance diagnostics
 
-   `/api/*` responses include a `Server-Timing` header (visible in browser DevTools → Network → Timing or via `curl -i`), with per-phase durations (`auth`, `summary`, `dims`, `retention`) on `/api/websites/<id>/app-reports/overview` and `total` including gzip compression. Requests at or above `MAAP_SLOW_REQUEST_MS` (default `200`, set `0` to disable) log one line to `umami` stderr without query strings or headers; PostgreSQL logs queries `>= 100ms` to `db` logs and tracks aggregates via `pg_stat_statements`:
+   Run `python3 tests/maap/benchmark.py --matrix` from the repository root with Cargo and PostgreSQL tools (including `pg_stat_statements`) on PATH. This creates a disposable local cluster, not a production load test. Use `--smoke` for a small correctness check. The first profile matches the managed defaults: 4 MiB work memory, 10 pooled connections, no parallel workers per gather. This bounds per-query worker memory while concurrent requests still run independently. Compare p95s and correctness under the same host load before changing these settings.
+
+   Rust reports `Server-Timing` on `/api/*` only, including Overview phases and `total` through compression, not network transfer. Every 60 seconds it logs a histogram per active route template (including `/mcp` and namespace ingestion; unmatched requests share `fallback`). All completed responses count, including errors and fast requests. Slow lines (`MAAP_SLOW_REQUEST_MS`, default 200, 0 disables only these lines) include internal ingestion phases when available, never added to headers.
 
    ```sh
-   docker compose logs --tail=200 umami | grep 'slow request:'
-   docker compose logs --tail=200 db | grep 'duration:'
-   docker compose exec -T db psql -U umami -d umami -c "CREATE EXTENSION IF NOT EXISTS pg_stat_statements;"
-   docker compose exec -T db psql -U umami -d umami -c "
-     SELECT calls, round(total_exec_time::numeric, 1) AS total_ms, round(mean_exec_time::numeric, 1) AS mean_ms, rows, left(query, 120) AS query
-     FROM pg_stat_statements
-     ORDER BY total_exec_time DESC
-     LIMIT 15;
-   "
+   docker compose logs --timestamps --since 24h umami | grep -E 'request latency:|slow request:'
    ```
+
+   Compare matching 24-hour windows before and after a release. Collect logs before rotation or container replacement; a restart loses the unfinished minute. Sum `counts` elementwise **per route**. The disjoint buckets have inclusive upper bounds in ms of `1,5,10,25,50,100,200,300,500,750,1000,2000,5000,10000,30000,+Inf`. Report volume and the first cumulative bucket reaching 50%, 95% and 99% of that volume (last bucket means >30s). Don't average percentiles or infer a distribution from slow lines. Flag gaps and changes in traffic mix.
+
+   Compose runs `db-stats` after database readiness on new and existing volumes. It installs `pg_stat_statements` if missing and checks the preloaded module before app startup. Exit 0 is expected. The restore drill preloads the module too and supports older dumps without the extension. Counters are not restored. At **both ends** of each window, save this snapshot privately; it omits SQL text and parameters:
+
+   ```sh
+   docker compose exec -T db psql -X -v ON_ERROR_STOP=1 -U umami -d umami --csv -c "
+     SELECT now() AS captured, stats_reset, dealloc, queryid, toplevel,
+            calls, total_exec_time AS total_ms, mean_exec_time AS mean_ms,
+            shared_blks_hit, shared_blks_read, temp_blks_read, temp_blks_written
+     FROM pg_stat_statements(false) CROSS JOIN pg_stat_statements_info
+     WHERE dbid = (SELECT oid FROM pg_database WHERE datname = current_database())
+       AND userid = (SELECT oid FROM pg_roles WHERE rolname = current_user)
+     ORDER BY queryid, toplevel;"
+   ```
+
+   Match `(queryid, toplevel)` within the same cluster. Subtract start from end for calls, total ms, shared hits/reads and temp reads/writes. Compute interval mean as `delta total_ms / delta calls` for positive calls, **not** a difference of means. Rank by interval total and compare per-call cost and blocks at similar volumes. Do not reset shared counters. If `stats_reset` or `dealloc` changed, counters decreased, or entries disappeared, repeat the window rather than assuming zero. Treat new entries separately.
+
+   Compare container peaks, swap, host available RAM and restarts alongside latency under concurrent ingestion, reports and vacuum. PostgreSQL 16 defaults allow three autovacuum workers to inherit 64 MiB `maintenance_work_mem` each (up to 192 MiB of vacuum work, not reserved RSS) alongside 64 MiB shared buffers under the 320 MiB cap. Check `SHOW autovacuum_max_workers`, `SHOW autovacuum_work_mem`, `SHOW maintenance_work_mem` and dead-tuple trends before tuning. For controlled pool comparisons only, Rust accepts `MAAP_DB_MAX_CONNECTIONS` from 1 through 10 (unset: 10; invalid values stop startup).
 
    Record the SHA and pulled image digest. The app runs DB migrations at startup. For subsequent releases, take and validate a backup first; change **only** the SHA in `.env`, `docker compose pull umami`, then `docker compose up -d --wait --wait-timeout 240 umami`. If unhealthy, check `docker compose logs --tail=80 umami db` privately and inspect memory/restart counts. Revert to the last healthy SHA only if the schema is compatible; otherwise plan recovery into a **fresh** volume from the pre-release backup. Never run `down -v` on production. Changing `POSTGRES_PASSWORD` in `.env` alone does not rotate a password in an existing volume.
 
@@ -96,7 +109,7 @@ by these collection changes.
 
 Use the supplied protected URL, not a direct origin or a public port. These checks are **not yet performed**:
 
-- [ ] `db` and `umami` healthy, connector running; no published ports. Confirm configured memory limits (`umami` 450 MiB, `db` 200 MiB, `cloudflared` 64 MiB) and observe available headroom under representative load. The Node heap limit (256 MiB) is not its total process memory.
+- [ ] `db` and `umami` healthy, connector running; no published ports. Confirm configured memory limits (`umami` 320 MiB, `db` 320 MiB, `cloudflared` 64 MiB). Check container peaks during startup and concurrent ingestion and reporting, not just Rust RSS: startup runs Node and Prisma migrations before launching Rust.
 - [ ] After the stack settles, idle host RAM usage is **below 85%** (use `100 × (1 − MemAvailable/MemTotal)` from `/proc/meminfo`). After an approved host reboot, confirm all three services return without manual intervention, the heartbeat succeeds, and existing website data is still visible.
 - [ ] On first install sign in as the seeded `admin` / `umami` and immediately replace the default password with **at least 24 random characters**. In **Settings → Security**, enroll an authenticator and test a fresh login. Store the TOTP secret and recovery codes in the approved password manager; share with authorized operators **only through that manager**. To require 2FA for everyone, turn on **Admin → Security** and verify another user is prompted to enroll; configuring the encryption key alone does **not** enforce 2FA. Keep its value stable across deployments/restores.
 - [ ] In **Websites → Add website**, create separate production and test websites for the app with domain `app.ios` (or your chosen `TD_HOSTNAME`). Copy their actual website UUIDs from website settings. Give the production UUID to the SDK owner as `appID`. Set `TD_TEST_WEBSITE_ID` to the **test** UUID and run `docker compose up -d --wait umami` to apply the change. Website IDs identify projects; they are not credentials.

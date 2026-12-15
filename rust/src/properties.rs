@@ -1164,7 +1164,7 @@ fn push_event_scope(
     website_id: Uuid,
     event_name: &str,
 ) {
-    builder.push("SELECT e.event_id FROM website_event e ");
+    builder.push("SELECT e.event_id, e.created_at FROM website_event e ");
     if context.filters.needs_session {
         builder
             .push("JOIN session s ON s.session_id = e.session_id AND s.website_id = e.website_id ");
@@ -1258,23 +1258,6 @@ async fn event_pivot_query(
     offset: i64,
     max_results: Option<i64>,
 ) -> Result<Value, sqlx::Error> {
-    let mut count = QueryBuilder::<Postgres>::new("WITH filtered_events AS (");
-    push_event_scope(&mut count, context, website_id, event_name);
-    count.push(
-        " AND EXISTS (SELECT 1 FROM event_data d WHERE d.website_id = e.website_id AND d.website_event_id = e.event_id AND d.created_at BETWEEN ",
-    )
-    .push_bind(context.range.start)
-    .push(" AND ")
-    .push_bind(context.range.end)
-    .push(")) SELECT count(*)::bigint FROM filtered_events");
-    let actual_count = count
-        .build_query_scalar::<i64>()
-        .fetch_one(&context.pool)
-        .await?;
-    let result_count = max_results
-        .map(|limit| actual_count.min(limit))
-        .unwrap_or(actual_count);
-
     let mut query = QueryBuilder::<Postgres>::new("WITH filtered_events AS (");
     push_event_scope(&mut query, context, website_id, event_name);
     query.push(
@@ -1284,27 +1267,32 @@ async fn event_pivot_query(
     .push(" AND ")
     .push_bind(context.range.end)
     .push(
-        ")), paged_events AS (SELECT e.event_id, e.session_id, e.event_name, e.url_path, e.created_at FROM website_event e JOIN filtered_events f ON f.event_id = e.event_id ORDER BY e.created_at DESC LIMIT ",
+        ")), paged_events AS (SELECT event_id FROM filtered_events ORDER BY created_at DESC LIMIT ",
     )
     .push_bind(page_size)
     .push(" OFFSET ")
     .push_bind(offset)
     .push(
-        ") SELECT p.event_id, p.session_id, p.event_name, p.url_path, p.created_at, array_agg(d.data_key ORDER BY d.data_key), array_agg(COALESCE(CASE WHEN d.data_type IN (1, 3, 5) THEN d.string_value END, CASE WHEN d.data_type = 2 THEN d.number_value::varchar END, CASE WHEN d.data_type = 4 THEN to_char(d.date_value AT TIME ZONE ",
+        "), pivot AS (SELECT p.event_id, p.session_id, p.event_name, p.url_path, p.created_at, array_agg(d.data_key ORDER BY d.data_key), array_agg(COALESCE(CASE WHEN d.data_type IN (1, 3, 5) THEN d.string_value END, CASE WHEN d.data_type = 2 THEN d.number_value::varchar END, CASE WHEN d.data_type = 4 THEN to_char(d.date_value AT TIME ZONE ",
     )
     .push_bind(context.timezone.clone())
     .push(
-        ", 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') END, '') ORDER BY d.data_key) FROM paged_events p JOIN event_data d ON d.website_event_id = p.event_id AND d.website_id = ",
+        ", 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') END, '') ORDER BY d.data_key) FROM paged_events f JOIN website_event p ON p.event_id = f.event_id JOIN event_data d ON d.website_event_id = p.event_id AND d.website_id = ",
     )
     .push_bind(website_id)
     .push(" AND d.created_at BETWEEN ")
     .push_bind(context.range.start)
     .push(" AND ")
     .push_bind(context.range.end)
-    .push(" GROUP BY p.event_id, p.session_id, p.event_name, p.url_path, p.created_at ORDER BY p.created_at DESC");
+    .push(" GROUP BY p.event_id, p.session_id, p.event_name, p.url_path, p.created_at)
+           SELECT p.*, c.total FROM (SELECT count(*) AS total FROM filtered_events) c
+           LEFT JOIN pivot p ON true ORDER BY p.created_at DESC");
     let rows = query.build().fetch_all(&context.pool).await?;
+    let actual_count = rows[0].get::<i64, _>("total");
+    let result_count = max_results.map_or(actual_count, |limit| actual_count.min(limit));
     let data = rows
         .into_iter()
+        .filter(|row| row.get::<Option<Uuid>, _>(0).is_some())
         .map(|row| {
             json!({
                 "eventId": row.get::<Uuid, _>(0),
@@ -2006,12 +1994,25 @@ mod tests {
             .unwrap();
         assert_eq!(event_date[0]["y"], 1);
         let mut filtered = base_context();
+        filtered.audience.properties =
+            crate::property_predicate::PropertyPredicates::event_only(&params(&[
+                ("epf0", "2.gte.revenue.50"),
+                ("epf1", "2.lt.revenue.60"),
+                ("epf2", "5.c.items.sku-2"),
+            ]));
         filtered.property_filters =
             parse_property_filters(&params(&[("pf_premium", "3.eq.true")])).unwrap();
         let event_page = event_pivot_query(&filtered, website_id, "purchase", 1, 20, 0, None)
             .await
             .unwrap();
         assert_eq!(event_page["count"], 1);
+        assert_eq!(event_page["data"][0]["eventId"], json!(event_id));
+        let past_end = event_pivot_query(&filtered, website_id, "purchase", 2, 1, 1, Some(1))
+            .await
+            .unwrap();
+        assert_eq!(past_end["count"], 1);
+        assert_eq!(past_end["isCapped"], true);
+        assert_eq!(past_end["data"], json!([]));
 
         let session_page =
             session_pivot_query(&base_context(), website_id, "seats", 1, 20, 0, None)

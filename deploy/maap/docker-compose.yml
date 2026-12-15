@@ -18,12 +18,12 @@ services:
       - "-c"
       - "work_mem=4MB"
       - "-c"
+      - "max_parallel_workers_per_gather=0"
+      - "-c"
       - "shared_preload_libraries=pg_stat_statements"
       - "-c"
       - "pg_stat_statements.max=500"
-      - "-c"
-      - "log_min_duration_statement=100"
-    mem_limit: "200m"
+    mem_limit: "320m"
     environment:
       POSTGRES_DB: "umami"
       POSTGRES_USER: "umami"
@@ -39,9 +39,23 @@ services:
     restart: unless-stopped
     logging: *logging
 
+  db-stats:
+    image: "postgres:16-alpine"
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGPASSWORD: "${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}"
+    command: >-
+      psql -X -v ON_ERROR_STOP=1 -h db -U umami -d umami
+      -c 'CREATE EXTENSION IF NOT EXISTS pg_stat_statements;'
+      -c 'SELECT count(*) FROM pg_stat_statements(false);'
+    networks: [database]
+    logging: *logging
+
   umami:
     image: "${UMAMI_IMAGE:-ghcr.io/yashasg/umami-td}:${UMAMI_IMAGE_TAG:?Set the approved release SHA tag}"
-    mem_limit: "450m"
+    mem_limit: "320m"
     environment:
       DATABASE_URL: "postgresql://umami:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@db:5432/umami"
       APP_SECRET: "${APP_SECRET:?Set APP_SECRET}"
@@ -50,14 +64,16 @@ services:
       DISABLE_TELEMETRY: "1"
       DISABLE_GEOIP: "${DISABLE_GEOIP:-1}"
       MAAP_SERVER: "${MAAP_SERVER:-rust}"
+      MAAP_DB_MAX_CONNECTIONS: "${MAAP_DB_MAX_CONNECTIONS-10}"
+      MAAP_SLOW_REQUEST_MS: "${MAAP_SLOW_REQUEST_MS:-200}"
       MAAP_NODE_FALLBACK: "${MAAP_NODE_FALLBACK:-0}"
       MCP_ENABLED: "1"
       TD_HOSTNAME: "${TD_HOSTNAME:-app.ios}"
       TD_TEST_WEBSITE_ID: "${TD_TEST_WEBSITE_ID:-}"
       TD_ALLOWED_KEYS: "${TD_ALLOWED_KEYS:-}"
     depends_on:
-      db:
-        condition: service_healthy
+      db-stats:
+        condition: service_completed_successfully
     networks: [database, edge]
     init: true
     healthcheck:

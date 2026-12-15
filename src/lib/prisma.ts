@@ -355,15 +355,12 @@ function getPropertyFilterQuery(
   params: Record<string, any>;
 } {
   if (!filters.length) return { sql: '', params: {} };
+  if (propertyType === 'event') {
+    return getEventPropertyFilterQuery(filters, timezone, undefined, 'pf');
+  }
 
   const parts: string[] = [];
   const params: Record<string, any> = {};
-  const table = propertyType === 'event' ? 'event_filter_data' : 'session_data';
-  const column = propertyType === 'event' ? 'website_event_id' : 'session_id';
-  const outerColumn =
-    propertyType === 'event' ? 'website_event.event_id' : 'website_event.session_id';
-  const dateFilter =
-    propertyType === 'event' ? `and created_at between {{startDate}} and {{endDate}}` : '';
 
   filters.forEach(({ propertyName, dataType, operator, value }, i) => {
     const keyParam = `pf_key_${i}`;
@@ -447,27 +444,15 @@ function getPropertyFilterQuery(
       }
     }
 
-    if (propertyType === 'session') {
-      parts.push(`and exists (
+    parts.push(`and exists (
       select 1
-      from ${table}
+      from session_data
       where website_id = website_event.website_id
         and session_id = website_event.session_id
         and data_key = {{${keyParam}}}
         and data_type = ${dataType}
         and ${condition}
     )`);
-    } else {
-      parts.push(`and ${outerColumn} in (
-      select ${column}
-      from ${table}
-      where website_id = {{websiteId::uuid}}
-        ${dateFilter}
-        and data_key = {{${keyParam}}}
-        and data_type = ${dataType}
-        and ${condition}
-    )`);
-    }
   });
 
   return { sql: parts.join('\n'), params };
@@ -477,6 +462,7 @@ function getEventPropertyFilterQuery(
   filters: PropertyFilter[] = [],
   timezone?: string,
   eventAlias?: 'e' | 'e_prev' | 'we',
+  prefix: 'epf' | 'pf' = 'epf',
 ): {
   sql: string;
   params: Record<string, any>;
@@ -490,8 +476,8 @@ function getEventPropertyFilterQuery(
   const params: Record<string, any> = {};
 
   filters.forEach(({ propertyName, dataType, operator, value }, index) => {
-    const keyParam = `epf_key_${index}`;
-    const valParam = `epf_val_${index}`;
+    const keyParam = `${prefix}_key_${index}`;
+    const valParam = `${prefix}_val_${index}`;
     params[keyParam] = propertyName;
     keyRefs.push(`{{${keyParam}}}`);
 
@@ -578,7 +564,7 @@ function getEventPropertyFilterQuery(
     }
 
     clauses.push(
-      `bool_or(data_key = {{${keyParam}}} and data_type = ${dataType} and ${condition})`,
+      `bool_or(${condition}) filter (where data_key = {{${keyParam}}} and data_type = ${dataType})`,
     );
   });
 
@@ -586,30 +572,17 @@ function getEventPropertyFilterQuery(
     return { sql: '', params: {} };
   }
 
-  // App reports have multiple time windows. Correlate to the scoped event instead.
-  if (eventAlias) {
-    return {
-      sql: `and exists (
-        select 1 from event_filter_data
-        where website_id = ${eventAlias}.website_id and website_event_id = ${eventAlias}.event_id
-          and data_key in (${keyRefs.join(', ')})
-        having ${clauses.join('\n        and ')}
-      )`,
-      params: { ...params, timezone },
-    };
-  }
-
+  // Report aliases cover multiple windows, including activity before startDate.
+  const event = eventAlias ?? 'website_event';
   return {
-    sql: `and website_event.event_id in (
-      select website_event_id
-      from event_filter_data
-      where website_id = {{websiteId::uuid}}
-        and created_at between {{startDate}} and {{endDate}}
+    sql: `and exists (
+      select 1 from event_filter_data
+      where website_id = ${event}.website_id and website_event_id = ${event}.event_id
+        ${eventAlias ? '' : 'and created_at between {{startDate}} and {{endDate}}'}
         and data_key in (${keyRefs.join(', ')})
-      group by website_event_id
       having ${clauses.join('\n        and ')}
     )`,
-    params,
+    params: eventAlias ? { ...params, timezone } : params,
   };
 }
 

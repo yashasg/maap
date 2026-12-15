@@ -73,16 +73,41 @@ impl PropertyPredicates {
         query: &mut QueryBuilder<'_, Postgres>,
         alias: &'static str,
     ) {
+        self.push_event_predicates(query, alias, None);
+    }
+
+    fn push_event_predicates(
+        &self,
+        query: &mut QueryBuilder<'_, Postgres>,
+        alias: &'static str,
+        window: Option<(DateTime<Utc>, DateTime<Utc>)>,
+    ) {
         if self.event.is_empty() {
             return;
         }
+        // Match one indexed event before aggregating, not every event in the site's window.
         query.push(
             " AND EXISTS (SELECT 1 FROM event_filter_data property_data WHERE property_data.website_id = ",
         );
         push_event_column(query, alias, "website_id");
         query.push(" AND property_data.website_event_id = ");
         push_event_column(query, alias, "event_id");
-        query.push(" HAVING ");
+        if let Some((start, end)) = window {
+            query
+                .push(" AND property_data.created_at BETWEEN ")
+                .push_bind(start)
+                .push(" AND ")
+                .push_bind(end);
+        }
+        query
+            .push(" AND property_data.data_key = ANY(")
+            .push_bind(
+                self.event
+                    .iter()
+                    .map(|predicate| predicate.property_name.clone())
+                    .collect::<Vec<_>>(),
+            )
+            .push(") HAVING ");
         push_having(query, &self.event, self.timezone.as_deref());
         query.push(")");
     }
@@ -142,16 +167,7 @@ impl PropertyPredicates {
         start: DateTime<Utc>,
         end: DateTime<Utc>,
     ) {
-        if !self.event.is_empty() {
-            push_event_predicates(
-                query,
-                event_alias,
-                start,
-                end,
-                &self.event,
-                self.timezone.as_deref(),
-            );
-        }
+        self.push_event_predicates(query, event_alias, Some((start, end)));
         if !self.session.is_empty() {
             push_session_predicates(query, event_alias, &self.session, self.timezone.as_deref());
         }
@@ -237,38 +253,6 @@ fn parse_operator(value: &str) -> Option<Operator> {
         "af" => Operator::After,
         _ => return None,
     })
-}
-
-fn push_event_predicates(
-    query: &mut QueryBuilder<'_, Postgres>,
-    event_alias: &'static str,
-    start: DateTime<Utc>,
-    end: DateTime<Utc>,
-    predicates: &[PropertyPredicate],
-    timezone: Option<&str>,
-) {
-    query.push(" AND ");
-    push_event_column(query, event_alias, "event_id");
-    query.push(
-        " IN (SELECT property_data.website_event_id FROM event_filter_data property_data \
-         WHERE property_data.website_id = ",
-    );
-    push_event_column(query, event_alias, "website_id");
-    query
-        .push(" AND property_data.created_at BETWEEN ")
-        .push_bind(start)
-        .push(" AND ")
-        .push_bind(end)
-        .push(" AND property_data.data_key = ANY(")
-        .push_bind(
-            predicates
-                .iter()
-                .map(|predicate| predicate.property_name.clone())
-                .collect::<Vec<_>>(),
-        )
-        .push(") GROUP BY property_data.website_event_id HAVING ");
-    push_having(query, predicates, timezone);
-    query.push(")");
 }
 
 fn push_session_predicates(
@@ -578,7 +562,10 @@ mod tests {
             ("spf1", "1.neq.roles.free,trial"),
         ]);
 
-        assert!(sql.contains("e.event_id IN (SELECT property_data.website_event_id"));
+        assert!(sql.contains("EXISTS (SELECT 1 FROM event_filter_data property_data"));
+        assert!(sql.contains("property_data.website_id = e.website_id"));
+        assert!(sql.contains("property_data.website_event_id = e.event_id"));
+        assert!(!sql.contains("GROUP BY property_data.website_event_id"));
         assert!(sql.contains("property_data.created_at BETWEEN $1 AND $2"));
         assert!(sql.contains("(property_data.date_value AT TIME ZONE $"));
         assert!(sql.contains("CAST(property_data.number_value AS decimal) >= $"));
@@ -587,6 +574,15 @@ mod tests {
         assert!(sql.contains("jsonb_array_elements_text"));
         assert!(sql.contains("CASE WHEN property_data.data_type = 5"));
         assert!(sql.contains("property_data.string_value != ALL("));
+    }
+
+    #[test]
+    fn report_probes_only_requested_keys_without_clipping_prior_events() {
+        let predicates = PropertyPredicates::event_only(&params(&[("epf0", "1.eq.platform.web")]));
+        let mut query = QueryBuilder::<Postgres>::new("SELECT 1 FROM website_event e WHERE true");
+        predicates.push_for_event(&mut query, "e");
+        assert!(query.sql().contains("property_data.data_key = ANY("));
+        assert!(!query.sql().contains("created_at"));
     }
 
     #[test]

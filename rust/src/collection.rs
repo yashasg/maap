@@ -1,7 +1,30 @@
 use super::*;
 use sha2::Sha256;
-use sqlx::{Postgres, Transaction};
+use sqlx::{Connection, Postgres, QueryBuilder, Transaction};
 use std::net::IpAddr;
+use std::time::Duration;
+
+#[derive(Clone)]
+pub(super) struct IngestionTiming(pub(super) String);
+
+#[derive(Default)]
+struct Phases {
+    validation: Duration,
+    acquire: Duration,
+    session: Duration,
+    event: Duration,
+    properties: Duration,
+    commit: Duration,
+}
+
+// Count failed attempts too, including early returns through `?`.
+struct Timer<'a>(&'a mut Duration, Instant);
+
+impl Drop for Timer<'_> {
+    fn drop(&mut self) {
+        *self.0 += self.1.elapsed();
+    }
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct SendEnvelope {
@@ -531,8 +554,8 @@ fn is_allowed_collection_origin(
 
 // OPTIONS has no property ID. A POST must match the specific property on every
 // request, even if its session token or the browser's preflight is cached.
-pub(super) async fn collection_origin(
-    pool: &PgPool,
+pub(super) async fn collection_origin<'a>(
+    pool: impl sqlx::PgExecutor<'a>,
     headers: &HeaderMap,
     website_id: Option<Uuid>,
     hostname: Option<&str>,
@@ -1332,23 +1355,17 @@ async fn try_claim_session(
     .bind(session_id.to_string())
     .execute(&mut **tx)
     .await?;
-    let linked: Vec<(String,)> = sqlx::query_as(
-        "SELECT distinct_id FROM session_link WHERE website_id = $1 AND session_id = $2",
+    let can_reuse: bool = sqlx::query_scalar(
+        "SELECT NOT EXISTS (SELECT 1 FROM session_link
+            WHERE website_id = $1 AND session_id = $2 AND distinct_id <> $3)
+         AND NOT EXISTS (SELECT 1 FROM session
+            WHERE website_id = $1 AND session_id = $2 AND distinct_id <> $3)",
     )
     .bind(website_id)
     .bind(session_id)
-    .fetch_all(&mut **tx)
+    .bind(distinct_id)
+    .fetch_one(&mut **tx)
     .await?;
-    let session_distinct: Option<(Option<String>,)> =
-        sqlx::query_as("SELECT distinct_id FROM session WHERE website_id = $1 AND session_id = $2")
-            .bind(website_id)
-            .bind(session_id)
-            .fetch_optional(&mut **tx)
-            .await?;
-    let can_reuse = linked.iter().all(|(value,)| value == distinct_id)
-        && session_distinct
-            .and_then(|(value,)| value)
-            .is_none_or(|value| value == distinct_id);
     if can_reuse {
         sqlx::query(
             "INSERT INTO session_link (website_id, session_id, distinct_id, created_at) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING",
@@ -1400,32 +1417,45 @@ async fn insert_flattened_data(
 ) -> Result<(), sqlx::Error> {
     let mut fields = Vec::new();
     flatten_event_data(data, "", &mut fields);
-    for field in fields {
-        if table == "event_data" {
-            sqlx::query(
-                r#"INSERT INTO event_data (
-                    event_data_id, website_id, website_event_id, data_key,
-                    string_value, number_value, date_value, data_type, created_at
-                ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)"#,
-            )
-            .bind(Uuid::new_v4())
-            .bind(website_id)
-            .bind(owner_id)
-            .bind(field.key)
-            .bind(field.string_value)
-            .bind(field.number_value)
-            .bind(field.date_value)
-            .bind(field.data_type)
-            .bind(created_at)
-            .execute(&mut **tx)
-            .await?;
-        } else {
-            sqlx::query(
-                r#"INSERT INTO session_data (
-                    session_data_id, website_id, session_id, data_key,
-                    string_value, number_value, date_value, data_type, distinct_id, created_at
-                ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
-                ON CONFLICT (session_id, data_key) DO UPDATE SET
+    let session = table == "session_data";
+    let insert = if session {
+        "INSERT INTO session_data (session_data_id, website_id, session_id, data_key,
+            string_value, number_value, date_value, data_type, created_at, distinct_id) "
+    } else {
+        "INSERT INTO event_data (event_data_id, website_id, website_event_id, data_key,
+            string_value, number_value, date_value, data_type, created_at) "
+    };
+    let mut remaining = fields.as_slice();
+    while !remaining.is_empty() {
+        let mut len = remaining.len().min(256);
+        if session {
+            // Dotted and truncated keys can collide. PostgreSQL cannot upsert one row twice.
+            let mut seen = HashSet::new();
+            len = remaining[..len]
+                .iter()
+                .take_while(|f| seen.insert(&f.key))
+                .count();
+        }
+        let (chunk, rest) = remaining.split_at(len);
+        remaining = rest;
+        let mut query = QueryBuilder::<Postgres>::new(insert);
+        query.push_values(chunk, |mut row, field| {
+            row.push_bind(Uuid::new_v4())
+                .push_bind(website_id)
+                .push_bind(owner_id)
+                .push_bind(&field.key)
+                .push_bind(&field.string_value)
+                .push_bind(field.number_value)
+                .push_bind(field.date_value)
+                .push_bind(field.data_type)
+                .push_bind(created_at);
+            if session {
+                row.push_bind(distinct_id);
+            }
+        });
+        if session {
+            query.push(
+                r#" ON CONFLICT (session_id, data_key) DO UPDATE SET
                     website_id = excluded.website_id,
                     string_value = excluded.string_value,
                     number_value = excluded.number_value,
@@ -1433,20 +1463,9 @@ async fn insert_flattened_data(
                     data_type = excluded.data_type,
                     distinct_id = excluded.distinct_id,
                     created_at = excluded.created_at"#,
-            )
-            .bind(Uuid::new_v4())
-            .bind(website_id)
-            .bind(owner_id)
-            .bind(field.key)
-            .bind(field.string_value)
-            .bind(field.number_value)
-            .bind(field.date_value)
-            .bind(field.data_type)
-            .bind(distinct_id)
-            .bind(created_at)
-            .execute(&mut **tx)
-            .await?;
+            );
         }
+        query.build().persistent(false).execute(&mut **tx).await?;
     }
     Ok(())
 }
@@ -1492,7 +1511,9 @@ async fn save_event(
     created_at: DateTime<Utc>,
     event_type: i32,
     listed: bool,
+    phases: &mut Phases,
 ) -> Result<(), CollectionError> {
+    let event_timer = Timer(&mut phases.event, Instant::now());
     let (url, mut url_path) = parse_event_url(payload)?;
     if event_type == 5 {
         url_path = if url.path() == "/undefined" {
@@ -1651,6 +1672,8 @@ async fn save_event(
     }
     if event_type != 5 {
         if let Some(data) = &payload.data {
+            drop(event_timer);
+            let properties = Timer(&mut phases.properties, Instant::now());
             insert_flattened_data(
                 tx,
                 "event_data",
@@ -1662,6 +1685,8 @@ async fn save_event(
             )
             .await
             .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?;
+            drop(properties);
+            let _revenue = Timer(&mut phases.event, Instant::now());
             let revenue = data.get("revenue").and_then(|value| match value {
                 Value::Number(number) => number.as_f64(),
                 Value::String(value) => value.parse().ok(),
@@ -2105,7 +2130,9 @@ async fn persist_send_envelope(
     envelope: &SendEnvelope,
     headers: &HeaderMap,
     approved: &mut bool,
+    phases: &mut Phases,
 ) -> Result<Value, CollectionError> {
+    let validation = Timer(&mut phases.validation, Instant::now());
     validate_envelope(envelope)?;
     let payload = &envelope.payload;
     let source_id = [
@@ -2118,13 +2145,9 @@ async fn persist_send_envelope(
     .next()
     .and_then(|value| Uuid::parse_str(value).ok())
     .ok_or_else(|| bad_request("Invalid source UUID."))?;
-    let website_id = payload
-        .website
-        .as_deref()
-        .and_then(|value| Uuid::parse_str(value).ok());
-    let mut listed = false;
-    if website_id.is_some() {
-        listed = collection_origin(
+    let website_id = payload.website.as_ref().map(|_| source_id);
+    if envelope.kind == "error" {
+        collection_origin(
             pool,
             headers,
             website_id,
@@ -2133,9 +2156,27 @@ async fn persist_send_envelope(
         )
         .await?;
         *approved = true;
-    }
-    if envelope.kind == "error" {
         return persist_error(pool, payload, headers).await;
+    }
+    drop(validation);
+    let acquire = Timer(&mut phases.acquire, Instant::now());
+    let mut connection = pool
+        .acquire()
+        .await
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?;
+    drop(acquire);
+    let validation = Timer(&mut phases.validation, Instant::now());
+    let mut listed = false;
+    if website_id.is_some() {
+        listed = collection_origin(
+            &mut *connection,
+            headers,
+            website_id,
+            payload.hostname.as_deref(),
+            payload.url.as_deref(),
+        )
+        .await?;
+        *approved = true;
     }
     let cache = website_id.and_then(|website_id| parse_cache(headers, website_id));
     if website_id.is_some() && cache.is_none() && !headers.contains_key(header::ORIGIN) {
@@ -2143,7 +2184,7 @@ async fn persist_send_envelope(
             "SELECT EXISTS(SELECT 1 FROM website WHERE website_id = $1 AND deleted_at IS NULL)",
         )
         .bind(source_id)
-        .fetch_one(pool)
+        .fetch_one(&mut *connection)
         .await
         .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?;
         if !exists {
@@ -2170,6 +2211,8 @@ async fn persist_send_envelope(
     if is_blocked_ip(&ip) {
         return Err((StatusCode::FORBIDDEN, "Forbidden.".to_string()));
     }
+    drop(validation);
+    let session_timer = Timer(&mut phases.session, Instant::now());
     let created_at = payload
         .timestamp
         .and_then(|timestamp| Utc.timestamp_opt(timestamp, 0).single())
@@ -2196,7 +2239,7 @@ async fn persist_send_envelope(
     let country = trunc_opt(country.as_deref(), 2);
     let region = trunc_opt(region.as_deref(), 20);
     let city = trunc_opt(city.as_deref(), 50);
-    let mut tx = pool
+    let mut tx = connection
         .begin()
         .await
         .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?;
@@ -2257,6 +2300,7 @@ async fn persist_send_envelope(
     .await
     .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?;
 
+    drop(session_timer);
     let mut session_link_id = cache
         .as_ref()
         .and_then(|cache| cache.session_link_id.clone());
@@ -2272,12 +2316,15 @@ async fn persist_send_envelope(
                 1
             };
             save_event(
-                &mut tx, payload, source_id, &session, created_at, event_type, listed,
+                &mut tx, payload, source_id, &session, created_at, event_type, listed, phases,
             )
             .await?;
         }
         "performance" => {
-            save_event(&mut tx, payload, source_id, &session, created_at, 5, false).await?;
+            save_event(
+                &mut tx, payload, source_id, &session, created_at, 5, false, phases,
+            )
+            .await?;
         }
         "identify" => {
             if let (Some(website_id), Some(distinct_id)) = (website_id, distinct_id.as_deref()) {
@@ -2346,9 +2393,12 @@ async fn persist_send_envelope(
         }
         _ => return Err(bad_request("Unsupported collection type.")),
     }
+    let commit = Timer(&mut phases.commit, Instant::now());
     tx.commit()
         .await
         .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?;
+    drop(commit);
+    drop(connection);
     let mut claims = json!({
         "websiteId": website_id.map(|value| value.to_string()),
         "sessionId": session.session_id.to_string(),
@@ -2390,7 +2440,15 @@ pub(super) async fn handle_send(
         );
     };
     let mut approved = false;
-    let response = match persist_send_envelope(pool, &envelope, &headers, &mut approved).await {
+    let response = match persist_send_envelope(
+        pool,
+        &envelope,
+        &headers,
+        &mut approved,
+        &mut Phases::default(),
+    )
+    .await
+    {
         Ok(body) => with_rust_header(Json(body).into_response()),
         Err((status, message)) => {
             let message = if status == StatusCode::INTERNAL_SERVER_ERROR {
@@ -2469,7 +2527,15 @@ pub(super) async fn handle_batch(
                 continue;
             }
         };
-        match persist_send_envelope(pool, &envelope, &headers, &mut approved).await {
+        match persist_send_envelope(
+            pool,
+            &envelope,
+            &headers,
+            &mut approved,
+            &mut Phases::default(),
+        )
+        .await
+        {
             Ok(response) => {
                 if cache.is_none() {
                     cache = response.get("cache").cloned();
@@ -2506,6 +2572,7 @@ pub(super) async fn handle_v2(
     headers: HeaderMap,
     body: axum::body::Bytes,
 ) -> Response {
+    let started = Instant::now();
     let Ok(Value::Array(batch)) = serde_json::from_slice::<Value>(&body) else {
         return with_rust_header(
             (
@@ -2530,17 +2597,25 @@ pub(super) async fn handle_v2(
         .map(|d| d.as_millis() as i64)
         .unwrap_or(0);
 
+    let mut phases = Phases {
+        validation: started.elapsed(),
+        ..Default::default()
+    };
     let mut accepted = 0usize;
     let mut rejected = 0usize;
     let mut dropped = 0usize;
     let mut approved = false;
 
     for signal in &batch {
-        match map_signal_for_request(signal, &state.td_options, now_ms, &headers) {
+        let started = Instant::now();
+        let disposition = map_signal_for_request(signal, &state.td_options, now_ms, &headers);
+        phases.validation += started.elapsed();
+        match disposition {
             SignalDisposition::Dropped => dropped += 1,
             SignalDisposition::Rejected => rejected += 1,
             SignalDisposition::Mapped(env) => {
-                match persist_send_envelope(pool, &env, &headers, &mut approved).await {
+                match persist_send_envelope(pool, &env, &headers, &mut approved, &mut phases).await
+                {
                     Ok(_) => accepted += 1,
                     Err(_) => rejected += 1,
                 }
@@ -2548,17 +2623,183 @@ pub(super) async fn handle_v2(
         }
     }
 
-    let response = json_response(json!({
+    let mut response = json_response(json!({
         "accepted": accepted,
         "rejected": rejected,
         "dropped": dropped
     }));
+    let ms = |duration: Duration| duration.as_secs_f64() * 1000.0;
+    response.extensions_mut().insert(IngestionTiming(format!(
+        "batch={} accepted={accepted} rejected={rejected} dropped={dropped} \
+         validation_ms={:.1} acquire_ms={:.1} session_ms={:.1} \
+         event_ms={:.1} properties_ms={:.1} commit_ms={:.1}",
+        batch.len(),
+        ms(phases.validation),
+        ms(phases.acquire),
+        ms(phases.session),
+        ms(phases.event),
+        ms(phases.properties),
+        ms(phases.commit)
+    )));
     with_origin_approval(response, approved)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    async fn v2(pool: PgPool, batch: Value, drop_test: bool) -> Response {
+        let state = AppState {
+            db: Some(pool),
+            http: reqwest::Client::new(),
+            td_options: TdOptions {
+                test_website_id: drop_test.then(|| "drop".into()),
+                ..Default::default()
+            },
+            node_upstream: None,
+            static_root: Default::default(),
+            icon_cache: Default::default(),
+        };
+        handle_v2(State(state), HeaderMap::new(), batch.to_string().into()).await
+    }
+
+    #[tokio::test]
+    async fn v2_timing_is_private_and_counts_unpersisted_signals() {
+        let pool = PgPoolOptions::new()
+            .connect_lazy("postgres://localhost/test")
+            .unwrap();
+        pool.close().await;
+        let res = v2(
+            pool,
+            json!([
+                null,
+                {"type":"private", "appID":Uuid::new_v4(), "isTestMode":true},
+                {"type":"private", "appID":Uuid::new_v4()}
+            ]),
+            true,
+        )
+        .await;
+        let line = &res.extensions().get::<IngestionTiming>().unwrap().0;
+        assert!(line.starts_with("batch=3 accepted=0 rejected=2 dropped=1 "));
+        assert_eq!(line.split_whitespace().count(), 10);
+        for field in line.split_whitespace() {
+            assert!(field.split_once('=').unwrap().1.parse::<f64>().unwrap() >= 0.);
+        }
+        assert!(!line.contains("private"));
+        assert!(!res.headers().contains_key(SERVER_TIMING_HEADER));
+    }
+
+    #[tokio::test]
+    async fn postgres_bulk_properties_and_signal_isolation() {
+        let Ok(url) = std::env::var("MAAP_INGESTION_TEST_DATABASE_URL") else {
+            return;
+        };
+        let pool = PgPoolOptions::new()
+            .max_connections(1)
+            .connect(&url)
+            .await
+            .unwrap();
+        sqlx::raw_sql("
+            CREATE TEMP TABLE website (website_id uuid, deleted_at timestamptz);
+            CREATE TEMP TABLE session (session_id uuid PRIMARY KEY, website_id uuid, browser text,
+                os text, device text, screen text, language text, country text, region text,
+                city text, distinct_id text, created_at timestamptz);
+            CREATE TEMP TABLE session_link (website_id uuid, session_id uuid, distinct_id text,
+                created_at timestamptz, PRIMARY KEY (website_id, distinct_id, session_id));
+            CREATE TEMP TABLE website_event (event_id uuid PRIMARY KEY, website_id uuid, session_id uuid,
+                visit_id uuid, created_at timestamptz, url_path text, url_query text, utm_source text,
+                utm_medium text, utm_campaign text, utm_content text, utm_term text, referrer_path text,
+                referrer_query text, referrer_domain text, page_title text, gclid text, fbclid text,
+                msclkid text, ttclid text, li_fat_id text, twclid text, event_type int, event_name text,
+                tag text, hostname text, lcp numeric, inp numeric, cls numeric, fcp numeric, ttfb numeric);
+            CREATE TEMP TABLE event_data (event_data_id uuid PRIMARY KEY, website_id uuid,
+                website_event_id uuid REFERENCES website_event, data_key text CHECK(data_key <> 'zz_fail'),
+                inserted_at timestamptz DEFAULT statement_timestamp(),
+                string_value text, number_value numeric, date_value timestamptz, data_type int, created_at timestamptz);
+            CREATE TEMP TABLE session_data (session_data_id uuid PRIMARY KEY, website_id uuid,
+                session_id uuid, data_key text, string_value text, number_value numeric, date_value timestamptz,
+                data_type int, created_at timestamptz, distinct_id text, UNIQUE(session_id, data_key));
+        ").execute(&pool).await.unwrap();
+        let id = Uuid::new_v4();
+        sqlx::query("INSERT INTO website VALUES ($1,NULL)")
+            .bind(id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let mut props: Map<_, _> = (0..257)
+            .map(|i| (format!("key{i}"), json!("it's bound")))
+            .collect();
+        let first = json!({"appID":id, "type":"first", "payload":props, "floatValue":1.25});
+        props.insert("zz_fail".into(), json!("rollback"));
+        let res = v2(
+            pool.clone(),
+            json!([
+                first, {"appID":id,"type":"fail","payload":props},
+                {"appID":id,"type":"last","isTestMode":"true"}
+            ]),
+            false,
+        )
+        .await;
+        assert!(res
+            .extensions()
+            .get::<IngestionTiming>()
+            .unwrap()
+            .0
+            .starts_with("batch=3 accepted=2 rejected=1 dropped=0 "));
+        let body = axum::body::to_bytes(res.into_body(), 1024).await.unwrap();
+        assert_eq!(
+            serde_json::from_slice::<Value>(&body).unwrap(),
+            json!({"accepted":2,"rejected":1,"dropped":0})
+        );
+        let events: Vec<(String, Option<String>)> =
+            sqlx::query_as("SELECT event_name, tag FROM website_event ORDER BY event_name")
+                .fetch_all(&pool)
+                .await
+                .unwrap();
+        assert_eq!(
+            events,
+            vec![("first".into(), None), ("last".into(), Some("test".into()))]
+        );
+        let counts: (i64, i64, i64) = sqlx::query_as(
+            "SELECT count(DISTINCT inserted_at), count(*) FILTER (WHERE string_value = 'it''s bound'),
+            count(*) FILTER (WHERE data_type=2 AND number_value=1.25) FROM event_data",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(counts, (2, 257, 1));
+        let mut tx = pool.begin().await.unwrap();
+        let session_id: Uuid = sqlx::query_scalar("SELECT session_id FROM session LIMIT 1")
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+        assert!(
+            try_claim_session(&mut tx, id, session_id, "user", Utc::now())
+                .await
+                .unwrap()
+        );
+        assert!(
+            !try_claim_session(&mut tx, id, session_id, "other", Utc::now())
+                .await
+                .unwrap()
+        );
+        let data = json!({"a":{"b":true},"a.b":"2026-01-01T00:00:00Z","other":null});
+        insert_flattened_data(
+            &mut tx,
+            "session_data",
+            id,
+            id,
+            data.as_object().unwrap(),
+            Some("user"),
+            Utc::now(),
+        )
+        .await
+        .unwrap();
+        let count: i64 = sqlx::query_scalar("SELECT count(*) FROM session_data WHERE distinct_id='user'
+            AND ((data_key='a.b' AND data_type=4 AND date_value IS NOT NULL) OR (data_key='other' AND string_value='null'))")
+            .fetch_one(&mut *tx).await.unwrap();
+        assert_eq!(count, 2);
+    }
 
     #[test]
     fn browser_origin_requires_registered_host_not_sibling_subdomains() {

@@ -14,22 +14,12 @@ export function useWebsitePageviewsQuery(
 ) {
   const { get, useQuery } = useApi();
   const { startAt, endAt, unit, timezone } = useDateParameters();
-  const queryParams = useFilterParameters();
+  const filters = useFilterParameters();
+  const params = { compare, startAt, endAt, unit, timezone, ...filters };
 
   return useQuery<WebsitePageviewsData>({
-    queryKey: [
-      'websites:pageviews',
-      { websiteId, compare, startAt, endAt, unit, timezone, ...queryParams },
-    ],
-    queryFn: () =>
-      get(`/websites/${websiteId}/pageviews`, {
-        compare,
-        startAt,
-        endAt,
-        unit,
-        timezone,
-        ...queryParams,
-      }),
+    queryKey: ['websites:pageviews', { websiteId, ...params }],
+    queryFn: ({ signal }) => get(`/websites/${websiteId}/pageviews`, params, undefined, signal),
     enabled: !!websiteId,
     ...options,
   });

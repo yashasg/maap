@@ -30,7 +30,7 @@ export function useWebsiteEventsSeriesQuery(
 
   return useQuery({
     queryKey: ['websites:events:series', { websiteId, ...query }],
-    queryFn: () => get(`/websites/${websiteId}/events/series`, query),
+    queryFn: ({ signal }) => get(`/websites/${websiteId}/events/series`, query, undefined, signal),
     enabled: !!websiteId,
     ...options,
   });

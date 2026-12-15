@@ -9,7 +9,7 @@ export function useBoardQuery(boardId: string, options?: ReactQueryOptions) {
 
   return useQuery({
     queryKey: ['boards', { boardId, modified }],
-    queryFn: () => get(`/boards/${boardId}`),
+    queryFn: ({ signal }) => get(`/boards/${boardId}`, undefined, undefined, signal),
     enabled: !!boardId && boardId !== 'create',
     placeholderData: keepPreviousData,
     ...options,

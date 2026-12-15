@@ -5,7 +5,7 @@ use aes_gcm::{
 };
 use axum::{
     body::{to_bytes, Body},
-    extract::{Path, Query, Request, State},
+    extract::{MatchedPath, Path, Query, Request, State},
     http::{header, HeaderMap, HeaderValue, StatusCode},
     middleware::{self, Next},
     response::{IntoResponse, Response},
@@ -30,7 +30,7 @@ use std::{
     io::Write,
     path::{Path as FsPath, PathBuf},
     str::FromStr,
-    sync::{Arc, OnceLock},
+    sync::{Arc, LazyLock, Mutex, OnceLock},
     time::{Instant, SystemTime, UNIX_EPOCH},
 };
 use tokio::sync::RwLock;
@@ -944,10 +944,11 @@ fn parse_slow_request_ms(raw: Option<&str>) -> u64 {
 
 fn slow_request_threshold_ms() -> u64 {
     static THRESHOLD: OnceLock<u64> = OnceLock::new();
-    *THRESHOLD.get_or_init(|| parse_slow_request_ms(env::var("MAAP_SLOW_REQUEST_MS").ok().as_deref()))
+    *THRESHOLD
+        .get_or_init(|| parse_slow_request_ms(env::var("MAAP_SLOW_REQUEST_MS").ok().as_deref()))
 }
 
-fn append_server_timing(headers: &mut HeaderMap, dur_ms: f64) -> String {
+fn append_server_timing(headers: &mut HeaderMap, dur_ms: f64) {
     let mut parts: Vec<String> = headers
         .get_all(SERVER_TIMING_HEADER)
         .iter()
@@ -961,25 +962,60 @@ fn append_server_timing(headers: &mut HeaderMap, dur_ms: f64) -> String {
     if let Ok(value) = HeaderValue::from_str(&combined) {
         headers.insert(SERVER_TIMING_HEADER, value);
     }
-    combined
+}
+
+const LATENCY_MS: [u64; 15] = [
+    1, 5, 10, 25, 50, 100, 200, 300, 500, 750, 1000, 2000, 5000, 10000, 30000,
+];
+type Buckets = [u64; LATENCY_MS.len() + 1];
+static LATENCIES: LazyLock<Mutex<HashMap<String, Buckets>>> = LazyLock::new(Mutex::default);
+
+fn record_latency(route: &str, dur_ms: f64) {
+    let bucket = LATENCY_MS.partition_point(|&limit| (limit as f64) < dur_ms);
+    let mut routes = LATENCIES.lock().unwrap();
+    if let Some(counts) = routes.get_mut(route) {
+        counts[bucket] += 1;
+    } else {
+        routes.entry(route.to_owned()).or_default()[bucket] += 1;
+    }
+}
+
+async fn log_latencies() {
+    loop {
+        tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+        let routes = std::mem::take(&mut *LATENCIES.lock().unwrap());
+        for (route, counts) in routes {
+            eprintln!("request latency: route={route} counts={counts:?}");
+        }
+    }
 }
 
 async fn record_server_timing(req: Request, next: Next) -> Response {
     let started = Instant::now();
-    let method = req.method().clone();
-    let path = req.uri().path().to_owned();
+    let api = req.uri().path().starts_with("/api/");
+    let matched = req.extensions().get::<MatchedPath>().cloned();
+    let route = matched.as_ref().map_or("fallback", MatchedPath::as_str);
     let mut res = next.run(req).await;
     let elapsed = started.elapsed();
     let dur_ms = elapsed.as_secs_f64() * 1000.0;
-    let timing = if path.starts_with("/api/") {
-        append_server_timing(res.headers_mut(), dur_ms)
-    } else {
-        format!("total;dur={dur_ms:.1}")
-    };
+    record_latency(route, dur_ms);
+    if api {
+        append_server_timing(res.headers_mut(), dur_ms);
+    }
     let threshold_ms = slow_request_threshold_ms();
     if threshold_ms > 0 && elapsed.as_millis() >= u128::from(threshold_ms) {
+        let timing = if route == "/api/websites/{website_id}/app-reports/overview" {
+            res.headers()
+                .get(SERVER_TIMING_HEADER)
+                .and_then(|value| value.to_str().ok())
+                .unwrap_or_default()
+        } else {
+            res.extensions()
+                .get::<collection::IngestionTiming>()
+                .map_or("", |timing| timing.0.as_str())
+        };
         eprintln!(
-            "slow request: {method} {path} status={} dur={dur_ms:.1}ms timing={timing}",
+            "slow request: route={route} status={} dur={dur_ms:.1}ms timing={timing}",
             res.status().as_u16()
         );
     }
@@ -1131,6 +1167,16 @@ pub fn build_router(state: AppState) -> Router {
     }))
 }
 
+fn db_max_connections(raw: Option<&std::ffi::OsStr>) -> Result<u32, &'static str> {
+    let Some(raw) = raw else {
+        return Ok(10);
+    };
+    raw.to_str()
+        .and_then(|s| s.parse().ok())
+        .filter(|n| (1..=10).contains(n))
+        .ok_or("MAAP_DB_MAX_CONNECTIONS must be an integer from 1 to 10")
+}
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     for key in ["CLICKHOUSE_URL", "REDIS_URL", "CLOUD_MODE"] {
@@ -1141,7 +1187,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let _ = app_secret();
     let db = Some(
         PgPoolOptions::new()
-            .max_connections(10)
+            .max_connections(db_max_connections(
+                env::var_os("MAAP_DB_MAX_CONNECTIONS").as_deref(),
+            )?)
             .connect(&env::var("DATABASE_URL")?)
             .await?,
     );
@@ -1199,6 +1247,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .await
         .expect("bind listener");
     println!("maap-server (rust) listening on http://{addr}");
+    tokio::spawn(log_latencies());
     axum::serve(listener, build_router(state)).await?;
     Ok(())
 }
@@ -2267,6 +2316,65 @@ mod tests {
         let _ = tokio::fs::remove_dir_all(dir).await;
     }
 
+    #[test]
+    fn pool_size_defaults_to_ten_and_rejects_invalid_overrides() {
+        assert_eq!(db_max_connections(None), Ok(10));
+        assert_eq!(db_max_connections(Some("1".as_ref())), Ok(1));
+        assert_eq!(db_max_connections(Some("10".as_ref())), Ok(10));
+        for invalid in ["", "0", "-1", "11", "1.5", "abc"] {
+            assert!(db_max_connections(Some(invalid.as_ref())).is_err());
+        }
+    }
+
+    #[tokio::test]
+    async fn latency_counts_fast_and_slow_requests_without_path_values() {
+        let template = "/v2/namespace/{*test_namespace}";
+        let router = Router::new()
+            .route("/mcp", post(|| async { StatusCode::UNAUTHORIZED }))
+            .route(
+                template,
+                post(|| async {
+                    let mut res = StatusCode::OK.into_response();
+                    res.extensions_mut()
+                        .insert(collection::IngestionTiming("events=1".into()));
+                    res
+                }),
+            )
+            .layer(middleware::from_fn(record_server_timing));
+        let mcp_before = LATENCIES
+            .lock()
+            .unwrap()
+            .get("/mcp")
+            .copied()
+            .unwrap_or_default();
+        let mcp = router
+            .clone()
+            .oneshot(Request::post("/mcp").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(mcp.status(), StatusCode::UNAUTHORIZED);
+        assert!(!mcp.headers().contains_key(SERVER_TIMING_HEADER));
+        for namespace in ["first", "second"] {
+            let res = router
+                .clone()
+                .oneshot(
+                    Request::post(format!("/v2/namespace/{namespace}?key=private"))
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert!(!res.headers().contains_key(SERVER_TIMING_HEADER));
+        }
+        record_latency(template, 30000.0);
+        record_latency(template, 30001.0);
+        let routes = LATENCIES.lock().unwrap();
+        assert!(routes["/mcp"].iter().sum::<u64>() > mcp_before.iter().sum::<u64>());
+        assert_eq!(routes[template].iter().sum::<u64>(), 4);
+        assert_eq!(routes[template][LATENCY_MS.len() - 1], 1);
+        assert_eq!(routes[template][LATENCY_MS.len()], 1);
+    }
+
     #[tokio::test]
     async fn server_timing_middleware_scopes_to_api_and_preserves_handler_entries() {
         let dir = std::env::temp_dir().join(format!("maap-timing-test-{}", Uuid::new_v4()));
@@ -2353,9 +2461,7 @@ mod tests {
                 .count(),
             1
         );
-        let phased_timing = phased_res.headers()[SERVER_TIMING_HEADER]
-            .to_str()
-            .unwrap();
+        let phased_timing = phased_res.headers()[SERVER_TIMING_HEADER].to_str().unwrap();
         let phased_total = phased_timing
             .strip_prefix("auth;dur=1.2, summary;dur=14.3, total;dur=")
             .and_then(|s| s.parse::<f64>().ok())

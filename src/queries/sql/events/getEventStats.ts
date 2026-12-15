@@ -38,8 +38,8 @@ async function relationalQuery(
     websiteId,
   });
 
-  if (groupByProperty) {
-    const value = `case
+  const value = groupByProperty
+    ? `case
       when event_data.data_type = 2 then replace(event_data.string_value, '.0000', '')
       when event_data.data_type = 4 then ${getDateStringSQL(
         'event_data.date_value',
@@ -47,86 +47,42 @@ async function relationalQuery(
         timezone,
       )}
       else event_data.string_value
-    end`;
-    const filteredEvents = `
-      select website_event.event_id, website_event.created_at
+    end`
+    : 'website_event.event_name';
+  const eventDataJoin = groupByProperty
+    ? `
+      join event_data
+        on event_data.website_event_id = website_event.event_id
+        and event_data.website_id = {{websiteId::uuid}}
+        and event_data.created_at between {{startDate}} and {{endDate}}
+        and event_data.data_key = {{groupByProperty}}
+    `
+    : '';
+
+  const limitQuery = limit
+    ? `where x in (select x from series_events group by x order by count(*) desc limit {{limit}})`
+    : '';
+
+  return rawQuery(
+    `
+    with series_events as (
+      select ${value} as x, website_event.created_at
       from website_event
+      ${eventDataJoin}
       ${cohortQuery}
       ${joinSessionQuery}
       where website_event.website_id = {{websiteId::uuid}}
         and website_event.created_at between {{startDate}} and {{endDate}}
         and website_event.event_type = 2
         ${filterQuery}
-    `;
-    const eventDataJoin = `
-      join event_data
-        on event_data.website_event_id = website_event.event_id
-        and event_data.website_id = {{websiteId::uuid}}
-        and event_data.created_at between {{startDate}} and {{endDate}}
-        and event_data.data_key = {{groupByProperty}}
-    `;
-    const limitQuery = limit
-      ? `where ${value} in (
-        select ${value}
-        from (${filteredEvents}) website_event
-        ${eventDataJoin}
-        group by 1
-        order by count(*) desc
-        limit ${limit}
-      )`
-      : '';
-
-    return rawQuery(
-      `
-      select
-        ${value} x,
-        ${getDateSQL('website_event.created_at', unit, timezone)} t,
-        count(*) y
-      from (${filteredEvents}) website_event
-      ${eventDataJoin}
-      ${limitQuery}
-      group by x, t
-      order by t
-      `,
-      { ...queryParams, groupByProperty },
-      FUNCTION_NAME,
-    );
-  }
-
-  const limitQuery = limit
-    ? `and event_name in (
-    select event_name
-    from website_event
-    ${cohortQuery}
-    ${joinSessionQuery}
-    where website_event.website_id = {{websiteId::uuid}}
-      and website_event.created_at between {{startDate}} and {{endDate}}
-      and website_event.event_type = 2
-      ${filterQuery}
-    group by event_name
-    order by count(*) desc
-    limit ${limit}
-  )`
-    : '';
-
-  return rawQuery(
-    `
-    select
-      event_name x,
-      ${getDateSQL('website_event.created_at', unit, timezone)} t,
-      count(*) y
-    from website_event
-    ${cohortQuery}
-    ${joinSessionQuery}
-    where website_event.website_id = {{websiteId::uuid}}
-      and website_event.created_at between {{startDate}} and {{endDate}}
-      and website_event.event_type = 2
-      ${filterQuery}
-      ${limitQuery}
+    )
+    select x, ${getDateSQL('series_events.created_at', unit, timezone)} t, count(*) y
+    from series_events
+    ${limitQuery}
     group by 1, 2
     order by 2
     `,
-    queryParams,
+    { ...queryParams, groupByProperty, limit: Number(limit) },
     FUNCTION_NAME,
   );
 }

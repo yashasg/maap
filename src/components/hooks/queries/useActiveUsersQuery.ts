@@ -12,7 +12,7 @@ export function useActiveUsersQuery(websiteId: string, options?: ReactQueryOptio
   );
   return useQuery<any>({
     queryKey: ['websites:active', websiteId, params],
-    queryFn: () => get(`/websites/${websiteId}/active`, params),
+    queryFn: ({ signal }) => get(`/websites/${websiteId}/active`, params, undefined, signal),
     enabled: !!websiteId,
     ...options,
   });

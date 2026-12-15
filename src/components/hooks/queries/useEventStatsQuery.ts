@@ -27,15 +27,11 @@ export function useEventStatsQuery(
   const { get, useQuery } = useApi();
   const { startAt, endAt } = useDateParameters();
   const filters = useFilterParameters({ includePagination: false, includeComparison: true });
+  const params = { startAt, endAt, ...filters };
 
   return useQuery<EventStatsApiResponse, Error, EventStatsData>({
-    queryKey: ['websites:events:stats', { websiteId, startAt, endAt, ...filters }],
-    queryFn: () =>
-      get(`/websites/${websiteId}/events/stats`, {
-        startAt,
-        endAt,
-        ...filters,
-      }),
+    queryKey: ['websites:events:stats', { websiteId, ...params }],
+    queryFn: ({ signal }) => get(`/websites/${websiteId}/events/stats`, params, undefined, signal),
     select: response => response.data,
     enabled: !!websiteId,
     ...options,

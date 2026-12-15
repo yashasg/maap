@@ -1,8 +1,21 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { request } from './fetch';
+import { httpGet, request } from './fetch';
 
 afterEach(() => {
   vi.unstubAllGlobals();
+});
+
+test('keeps a cancelled GET cancelled while reading the response body', async () => {
+  const controller = new AbortController();
+  vi.stubGlobal('fetch', async (_url: string, { signal }: RequestInit) => ({
+    json: async () => {
+      controller.abort();
+      signal?.throwIfAborted();
+    },
+  }));
+  await expect(httpGet('/api/report', {}, {}, controller.signal)).rejects.toMatchObject({
+    name: 'AbortError',
+  });
 });
 
 test('returns undefined data instead of throwing when a 500 response has an empty body', async () => {

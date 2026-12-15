@@ -25,10 +25,11 @@ export function useWebsiteStatsQuery(
   const { get, useQuery } = useApi();
   const { startAt, endAt } = useDateParameters();
   const filters = useFilterParameters({ includeComparison: true });
+  const params = { compare, startAt, endAt, ...filters };
 
   return useQuery<WebsiteStatsData>({
-    queryKey: ['websites:stats', { websiteId, compare, startAt, endAt, ...filters }],
-    queryFn: () => get(`/websites/${websiteId}/stats`, { compare, startAt, endAt, ...filters }),
+    queryKey: ['websites:stats', { websiteId, ...params }],
+    queryFn: ({ signal }) => get(`/websites/${websiteId}/stats`, params, undefined, signal),
     enabled: !!websiteId,
     ...options,
   });

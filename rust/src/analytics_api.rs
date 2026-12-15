@@ -983,15 +983,16 @@ fn event_series_query(
         return Ok(query);
     }
 
-    query.push("SELECT event_name AS x, ");
+    query.push(
+        ", series_events AS (SELECT event_name, created_at FROM filtered_events WHERE event_type = 2)
+        SELECT event_name AS x, ",
+    );
     push_time_bucket(&mut query, "e.created_at", bucket, timezone)?;
     query.push(
         r#" AS t, count(*)::bigint AS y
-        FROM filtered_events e
-        WHERE event_type = 2
-          AND event_name IN (
-            SELECT event_name FROM filtered_events
-            WHERE event_type = 2
+        FROM series_events e
+        WHERE event_name IN (
+            SELECT event_name FROM series_events
             GROUP BY event_name ORDER BY count(*) DESC LIMIT
         "#,
     );
@@ -1195,35 +1196,11 @@ async fn event_data(
     };
     let (page, page_size, offset) = page_params(&params);
     let event_name = params.get("event").cloned();
-    let mut count_query = filtered_events(website_id, start, end, &filters, &audience);
-    count_query.push(
-        r#"
-        SELECT count(DISTINCT d.website_event_id)::bigint AS count
-        FROM event_data d
-        JOIN filtered_events e ON e.event_id = d.website_event_id AND e.website_id = d.website_id
-        WHERE d.website_id =
-        "#,
-    );
-    count_query
-        .push_bind(website_id)
-        .push(" AND d.created_at BETWEEN ")
-        .push_bind(start)
-        .push(" AND ")
-        .push_bind(end)
-        .push(" AND (")
-        .push_bind(event_name.clone())
-        .push("::text IS NULL OR e.event_name = ")
-        .push_bind(event_name.clone())
-        .push(")");
-    let count = match count_query.build().fetch_one(&pool).await {
-        Ok(row) => row.get::<i64, _>("count"),
-        Err(error) => return error_response(StatusCode::INTERNAL_SERVER_ERROR, error.to_string()),
-    };
     let mut rows_query = filtered_events(website_id, start, end, &filters, &audience);
     rows_query.push(
         r#"
-        , selected AS (
-          SELECT d.website_event_id, max(d.created_at) AS created_at
+        , matching AS (
+          SELECT d.website_event_id, e.event_name, max(d.created_at) AS created_at
           FROM event_data d
           JOIN filtered_events e ON e.event_id = d.website_event_id AND e.website_id = d.website_id
           WHERE d.website_id =
@@ -1241,8 +1218,9 @@ async fn event_data(
         .push_bind(event_name)
         .push(
             r#")
-          GROUP BY d.website_event_id
-          ORDER BY max(d.created_at) DESC
+          GROUP BY d.website_event_id, e.event_name
+        ), selected AS (
+          SELECT website_event_id, event_name FROM matching ORDER BY created_at DESC
           LIMIT
         "#,
         )
@@ -1252,12 +1230,11 @@ async fn event_data(
         .push(
             r#"
         )
-        SELECT d.website_id, d.website_event_id, e.event_name, d.data_key, d.string_value,
+        SELECT c.total, d.website_id, d.website_event_id, selected.event_name, d.data_key, d.string_value,
                d.number_value, d.date_value, d.data_type, d.created_at
-        FROM event_data d
-        JOIN filtered_events e ON e.event_id = d.website_event_id AND e.website_id = d.website_id
-        JOIN selected ON selected.website_event_id = d.website_event_id
-        WHERE d.website_id =
+        FROM (SELECT count(*) AS total FROM matching) c
+        LEFT JOIN selected ON true
+        LEFT JOIN event_data d ON selected.website_event_id = d.website_event_id AND d.website_id =
         "#,
         )
         .push_bind(website_id)
@@ -1274,10 +1251,13 @@ async fn event_data(
         Ok(rows) => rows,
         Err(error) => return error_response(StatusCode::INTERNAL_SERVER_ERROR, error.to_string()),
     };
+    let count = rows[0].get::<i64, _>("total");
     let mut events = Vec::new();
     let mut positions = HashMap::new();
     for row in rows {
-        let event_id = row.get::<Uuid, _>("website_event_id");
+        let Some(event_id) = row.get::<Option<Uuid>, _>("website_event_id") else {
+            continue;
+        };
         let position = *positions.entry(event_id).or_insert_with(|| {
             events.push(json!({
                 "websiteId": row.get::<Uuid, _>("website_id"),
@@ -2443,6 +2423,7 @@ mod tests {
         )
         .unwrap();
         assert!(ungrouped.sql().contains("SELECT event_name AS x"));
+        assert_eq!(ungrouped.sql().matches("FROM filtered_events").count(), 1);
         assert!(!ungrouped.sql().contains("JOIN event_data d"));
 
         let weekly = session_weekly_query(Uuid::nil(), start, end, &filters, &audience, "UTC");
