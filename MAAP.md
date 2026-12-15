@@ -19,13 +19,24 @@ older than five minutes use their SDK timestamp; fresh signals use Umami's live
 session clock. A parsed batch is acknowledged even if individual signals fail.
 Inspect the counts, not just HTTP 200.
 
+### Share an app property with a website
+
+In **App Settings → Allowed browser origins**, the app owner can add an origin
+such as `https://chaal.kashiworks.com` and save it without changing the App Store
+URL. Use the same property ID in the web tracker and native SDK. An origin is
+the scheme, hostname and effective port, not a page URL. `https://example.com`
+includes port 443 but not `http://example.com`, `https://www.example.com` or
+`https://example.com:8443`. Add each origin separately; wildcards are invalid.
+
 Browser ingestion supports cross-origin JSON `POST` and `OPTIONS` preflights at
 `/api/send`, `/api/batch`, `/v2`, `/v2/`, and `/v2/namespace/<name>` (with or
 without a trailing slash). Send without cookies or other browser credentials;
-`Content-Type` and `x-umami-cache` are allowed. Success and error responses are
-browser-readable, including partial-batch counts. Dashboard authentication is
-unchanged. Any ingress proxy must expose these paths without a login challenge
-and pass through `OPTIONS` and the collector's CORS headers.
+allow `Content-Type`, `x-umami-website-id`, `x-umami-hostname` and `x-umami-cache`.
+Preflights carry header names, not the property ID. The collector checks the
+origin again for the target property on each POST, including cached requests.
+Approved browsers can read partial-batch counts. Proxies must pass through
+`OPTIONS`, `Vary: Origin` and the collector's origin-specific CORS headers
+without a login challenge or a wildcard override.
 
 ## App reports
 
@@ -44,6 +55,12 @@ Within a property, the Rust-served shell uses browser history for report and fil
 Versions uses metadata on **each event**, not the browser value saved when a session began. “Not reported” means the SDK did not send the dimension or the collector did not retain it; older events are not backfilled. Use an isolated app and an explicit allowlist to evaluate additional SDK dimensions before enabling them for users.
 
 In **Dashboards**, choose **New Dashboard**, enter a name, and choose **Create**. The saved dashboard appears in the saved dashboards bar above the canvas and has a URL you can reopen. **Design dashboard** opens the component editor. **Import Dashboard** accepts version 1 Maap Board JSON, not TelemetryDeck export files.
+
+For apps with both `iOS` and `web` events, **All** removes the dashboard's
+platform restriction. **iOS** and **Web** narrow the results without replacing
+card filters. On PostgreSQL, **Web** also includes automatic pageviews without
+a `platform` value when Maap verified the app's allowed origin at collection.
+This does not rewrite event metadata or infer a platform for older pageviews.
 
 **Build and release.** The **Maap image** GitHub Actions workflow runs the adapter
 tests on Linux, builds the upstream Dockerfile for `linux/amd64`, and exercises
