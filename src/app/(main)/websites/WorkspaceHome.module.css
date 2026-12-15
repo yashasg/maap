@@ -77,6 +77,17 @@
   gap: 0.5rem;
 }
 
+.meta details {
+  max-width: 65ch;
+}
+
+.meta summary {
+  width: fit-content;
+  padding-block: 0.625rem;
+  line-height: 1.5rem;
+  cursor: pointer;
+}
+
 .actions,
 .bulkActions,
 .controls {
@@ -87,6 +98,8 @@
 }
 
 .actions {
+  flex-shrink: 0;
+  max-width: 100%;
   justify-content: flex-end;
 }
 
@@ -512,7 +525,7 @@
   .header {
     align-items: stretch;
     flex-direction: column;
-    gap: 0.5rem;
+    gap: 0.25rem;
   }
 
   .title {
@@ -532,7 +545,12 @@
     justify-content: flex-start;
   }
 
+  .bulkActions > span {
+    flex: 1 1 100%;
+  }
+
   .actions button,
+  .bulkActions button,
   .cardLinks a {
     padding-inline: 0.5rem;
   }
