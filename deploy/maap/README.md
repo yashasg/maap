@@ -43,19 +43,30 @@ For manual setup or inspection on the host:
 
    ### Performance diagnostics
 
-   `/api/*` responses include a `Server-Timing` header (visible in browser DevTools → Network → Timing or via `curl -i`), with per-phase durations (`auth`, `summary`, `dims`, `retention`) on `/api/websites/<id>/app-reports/overview` and `total` including gzip compression. Requests at or above `MAAP_SLOW_REQUEST_MS` (default `200`, set `0` to disable) log one line to `umami` stderr without query strings or headers; PostgreSQL logs queries `>= 100ms` to `db` logs and tracks aggregates via `pg_stat_statements`:
+   Rust reports `Server-Timing` on `/api/*` only, including Overview phases and `total` through compression, not network transfer. Every 60 seconds it logs a histogram per active route template (including `/mcp` and namespace ingestion; unmatched requests share `fallback`). All completed responses count, including errors and fast requests. Slow lines (`MAAP_SLOW_REQUEST_MS`, default 200, 0 disables only these lines) include internal ingestion phases when available, never added to headers.
 
    ```sh
-   docker compose logs --tail=200 umami | grep 'slow request:'
-   docker compose logs --tail=200 db | grep 'duration:'
-   docker compose exec -T db psql -U umami -d umami -c "CREATE EXTENSION IF NOT EXISTS pg_stat_statements;"
-   docker compose exec -T db psql -U umami -d umami -c "
-     SELECT calls, round(total_exec_time::numeric, 1) AS total_ms, round(mean_exec_time::numeric, 1) AS mean_ms, rows, left(query, 120) AS query
-     FROM pg_stat_statements
-     ORDER BY total_exec_time DESC
-     LIMIT 15;
-   "
+   docker compose logs --timestamps --since 24h umami | grep -E 'request latency:|slow request:'
    ```
+
+   Compare matching 24-hour windows before and after a release. Collect logs before rotation or container replacement; a restart loses the unfinished minute. Sum `counts` elementwise **per route**. The disjoint buckets have inclusive upper bounds in ms of `1,5,10,25,50,100,200,300,500,750,1000,2000,5000,10000,30000,+Inf`. Report volume and the first cumulative bucket reaching 50%, 95% and 99% of that volume (last bucket means >30s). Don't average percentiles or infer a distribution from slow lines. Flag gaps and changes in traffic mix.
+
+   Compose runs `db-stats` after database readiness on new and existing volumes. It installs `pg_stat_statements` if missing and checks the preloaded module before app startup. Exit 0 is expected. The restore drill preloads the module too and supports older dumps without the extension. Counters are not restored. At **both ends** of each window, save this snapshot privately; it omits SQL text and parameters:
+
+   ```sh
+   docker compose exec -T db psql -X -v ON_ERROR_STOP=1 -U umami -d umami --csv -c "
+     SELECT now() AS captured, stats_reset, dealloc, queryid, toplevel,
+            calls, total_exec_time AS total_ms, mean_exec_time AS mean_ms,
+            shared_blks_hit, shared_blks_read, temp_blks_read, temp_blks_written
+     FROM pg_stat_statements(false) CROSS JOIN pg_stat_statements_info
+     WHERE dbid = (SELECT oid FROM pg_database WHERE datname = current_database())
+       AND userid = (SELECT oid FROM pg_roles WHERE rolname = current_user)
+     ORDER BY queryid, toplevel;"
+   ```
+
+   Match `(queryid, toplevel)` within the same cluster. Subtract start from end for calls, total ms, shared hits/reads and temp reads/writes. Compute interval mean as `delta total_ms / delta calls` for positive calls, **not** a difference of means. Rank by interval total and compare per-call cost and blocks at similar volumes. Do not reset shared counters. If `stats_reset` or `dealloc` changed, counters decreased, or entries disappeared, repeat the window rather than assuming zero. Treat new entries separately.
+
+   Compare container peaks, swap, host available RAM and restarts alongside latency under concurrent ingestion, reports and vacuum. PostgreSQL 16 defaults allow three autovacuum workers to inherit 64 MiB `maintenance_work_mem` each (up to 192 MiB of vacuum work, not reserved RSS) alongside 64 MiB shared buffers under the 320 MiB cap. Check `SHOW autovacuum_max_workers`, `SHOW autovacuum_work_mem`, `SHOW maintenance_work_mem` and dead-tuple trends before tuning. For controlled pool comparisons only, Rust accepts `MAAP_DB_MAX_CONNECTIONS` from 1 through 10 (unset: 10; invalid values stop startup).
 
    Record the SHA and pulled image digest. The app runs DB migrations at startup. For subsequent releases, take and validate a backup first; change **only** the SHA in `.env`, `docker compose pull umami`, then `docker compose up -d --wait --wait-timeout 240 umami`. If unhealthy, check `docker compose logs --tail=80 umami db` privately and inspect memory/restart counts. Revert to the last healthy SHA only if the schema is compatible; otherwise plan recovery into a **fresh** volume from the pre-release backup. Never run `down -v` on production. Changing `POSTGRES_PASSWORD` in `.env` alone does not rotate a password in an existing volume.
 

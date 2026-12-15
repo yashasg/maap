@@ -95,6 +95,10 @@ jobs:
           docker compose config --quiet
           docker compose pull db
           docker compose up --wait --wait-timeout 240 --pull never db umami
+          docker compose exec -T db psql -XAt -v ON_ERROR_STOP=1 -U umami -d umami \
+            -c 'SELECT calls, total_exec_time, mean_exec_time, shared_blks_hit, shared_blks_read, temp_blks_read, temp_blks_written FROM pg_stat_statements(false) WHERE calls > 0 LIMIT 1;' |
+            grep -E '^[1-9][0-9]*\|'
+          docker compose run --rm --no-deps db-stats
           docker inspect --format '{{json .State.Health.Log}}' "$(docker compose ps -q umami)" |
             jq -e 'last.Output | fromjson | .ok and .server == "rust" and .node_processes == 0
               and .rss_mib > 0 and .peak_rss_mib >= .rss_mib and .swap_mib >= 0
