@@ -11,5 +11,5 @@ export default function () {
 }
 
 export const metadata: Metadata = {
-  title: 'Websites',
+  title: 'Workspace',
 };

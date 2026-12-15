@@ -114,6 +114,35 @@
   max-width: 100%;
 }
 
+.movePanel:not(:empty) {
+  position: sticky;
+  top: 4rem;
+  z-index: 2;
+  max-height: 48dvh;
+  overflow-y: auto;
+  margin-top: 1rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--zen-border);
+  background: var(--zen-surface-sunken);
+}
+
+.movePanel > :first-child {
+  margin-top: 0;
+}
+
+.selectionInfo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 1rem;
+  flex: 1 1 19rem;
+}
+
+.selectionInfo small {
+  flex-basis: 100%;
+  color: var(--zen-fg-muted);
+}
+
 .page :is(button, select),
 .folderForm :is(input, button),
 .folder summary,
@@ -170,28 +199,36 @@
   outline-offset: 2px;
 }
 
+.moveNotice,
 .errorNotice {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem;
-  width: fit-content;
-  max-width: 100%;
+  gap: 0 1rem;
+  width: min(100%, 44rem);
   margin-top: 1rem;
   padding: 0.5rem 0.75rem;
-  border: 1px solid var(--zen-status-error);
+  border: 1px solid var(--zen-border);
   border-radius: 0.5rem;
-  background: var(--zen-status-error-bg);
-  color: var(--zen-status-error-fg);
-  font-size: 0.82rem;
+  background: var(--zen-surface);
+  font-size: 0.875rem;
 }
 
+.errorNotice {
+  border-color: var(--zen-status-error);
+  background: var(--zen-status-error-bg);
+  color: var(--zen-status-error-fg);
+}
+
+.moveNotice > span,
 .errorNotice > span {
   min-width: 0;
   flex: 1 1 12rem;
   overflow-wrap: anywhere;
 }
 
+.selectionInfo button,
+.moveNotice button,
 .errorNotice button,
 .empty button {
   display: inline-flex;
@@ -206,6 +243,8 @@
   cursor: pointer;
 }
 
+.selectionInfo button:focus-visible,
+.moveNotice button:focus-visible,
 .errorNotice button:focus-visible,
 .empty button:focus-visible {
   outline: 2px solid currentColor;
@@ -516,6 +555,12 @@
   }
 }
 
+@media (max-width: 760px) {
+  .movePanel:not(:empty) {
+    top: 7.25rem;
+  }
+}
+
 @media (max-width: 620px) {
   .container {
     width: min(100% - 1.5rem, 90rem);
@@ -545,8 +590,14 @@
     justify-content: flex-start;
   }
 
-  .bulkActions > span {
+  .selectionInfo {
     flex: 1 1 100%;
+    justify-content: space-between;
+  }
+
+  .moveNotice > span,
+  .errorNotice > span {
+    flex-basis: calc(100% - 2rem);
   }
 
   .actions button,

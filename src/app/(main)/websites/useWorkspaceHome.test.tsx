@@ -55,21 +55,49 @@ test('reads the unfiltered total once per search scope, including deep links', a
   expect(mocks.get).toHaveBeenCalledExactlyOnceWith('/teams/team/websites', { pageSize: 1 });
 });
 
-test('serializes scoped moves, reports only failures and refreshes the folder list once', async () => {
+test('bounds scoped moves, reports only failures and refreshes the folder list once', async () => {
   mocks.get.mockResolvedValue({ folders: [], assignments: [] });
-  const first = Promise.withResolvers<void>();
-  mocks.put.mockReturnValueOnce(first.promise).mockRejectedValueOnce(new Error('Move denied'));
+  let active = 0;
+  let maxActive = 0;
+  const pending = new Map<string, { resolve: () => void; reject: (error: Error) => void }>();
+  mocks.put.mockImplementation(
+    (_path: string, { websiteId }: { websiteId: string }) =>
+      new Promise<void>((resolve, reject) => {
+        active += 1;
+        maxActive = Math.max(maxActive, active);
+        pending.set(websiteId, {
+          resolve: () => {
+            active -= 1;
+            resolve();
+          },
+          reject: error => {
+            active -= 1;
+            reject(error);
+          },
+        });
+      }),
+  );
   const { result } = renderHook(() => useWorkspaceFolders('team'), { wrapper: createWrapper() });
   await waitFor(() => expect(result.current.isSuccess).toBe(true));
 
-  const move = result.current.moveWebsites(['a', 'b', 'c'], null);
-  expect(mocks.put).toHaveBeenCalledTimes(1);
-  first.resolve();
-  await expect(move).resolves.toEqual(['b']);
+  const moves = Array.from({ length: 6 }, (_, index) => ({
+    websiteId: String.fromCharCode(97 + index),
+    folderId: index % 2 ? 'folder' : null,
+  }));
+  const move = result.current.moveWebsites(moves);
+  await waitFor(() => expect(mocks.put).toHaveBeenCalledTimes(4));
+  pending.get('a')?.resolve();
+  pending.get('b')?.reject(new Error('Move denied'));
+  await waitFor(() => expect(mocks.put).toHaveBeenCalledTimes(6));
+  for (const websiteId of ['c', 'd', 'e', 'f']) {
+    pending.get(websiteId)?.resolve();
+  }
+  await expect(move).resolves.toEqual([moves[1]]);
+  expect(maxActive).toBe(4);
   expect(mocks.put.mock.calls).toEqual(
-    ['a', 'b', 'c'].map(websiteId => [
+    moves.map(({ websiteId, folderId }) => [
       '/workspace-folders',
-      { teamId: 'team', websiteId, folderId: null },
+      { teamId: 'team', websiteId, folderId },
     ]),
   );
   expect(mocks.get).toHaveBeenCalledTimes(2);

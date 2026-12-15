@@ -1,6 +1,6 @@
 'use client';
 import { Icon, Row } from '@umami/react-zen';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from '@/components/common/Link';
 import { useNavigation } from '@/components/hooks';
 import { Minus, Search } from '@/components/icons';
@@ -24,6 +24,10 @@ export function TopNav({
   const { websiteId, linkId, pixelId, boardId, teamId, query, router, updateParams, renderUrl } =
     useNavigation();
   const searchRef = useRef<HTMLInputElement>(null);
+  const pendingSearchRef = useRef<string | null>(null);
+  const urlSearch = String(query.search || '');
+  const [searchValue, setSearchValue] = useState(urlSearch);
+  const [shortcutModifier, setShortcutModifier] = useState('⌘/Ctrl');
   const standalone = propertyReports || workspaceHome;
 
   const navigateToEntity = (basePath: string, value: string | number | null) => {
@@ -60,16 +64,55 @@ export function TopNav({
       return;
     }
 
+    setShortcutModifier(
+      /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent) ? '⌘' : 'Ctrl',
+    );
+
     const handleShortcut = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLocaleLowerCase() === 'k') {
         event.preventDefault();
         searchRef.current?.focus();
       }
     };
+    const handleHistoryNavigation = () => {
+      pendingSearchRef.current = null;
+      setSearchValue(new URLSearchParams(window.location.search).get('search') || '');
+    };
 
     window.addEventListener('keydown', handleShortcut);
-    return () => window.removeEventListener('keydown', handleShortcut);
+    window.addEventListener('popstate', handleHistoryNavigation);
+    return () => {
+      window.removeEventListener('keydown', handleShortcut);
+      window.removeEventListener('popstate', handleHistoryNavigation);
+    };
   }, [workspaceHome]);
+
+  useEffect(() => {
+    if (!workspaceHome) {
+      return;
+    }
+
+    if (pendingSearchRef.current !== null) {
+      if (urlSearch !== pendingSearchRef.current) {
+        return;
+      }
+
+      pendingSearchRef.current = null;
+    }
+
+    setSearchValue(urlSearch);
+  }, [urlSearch, workspaceHome]);
+
+  const handleSearchChange = (value: string) => {
+    pendingSearchRef.current = value;
+    setSearchValue(value);
+    router.replace(
+      updateParams({
+        search: value || undefined,
+        page: undefined,
+      }),
+    );
+  };
 
   return (
     <Row
@@ -195,17 +238,10 @@ export function TopNav({
               type="search"
               aria-label="Search apps"
               placeholder="Search apps"
-              value={String(query.search || '')}
-              onChange={event =>
-                router.replace(
-                  updateParams({
-                    search: event.target.value || undefined,
-                    page: undefined,
-                  }),
-                )
-              }
+              value={searchValue}
+              onChange={event => handleSearchChange(event.target.value)}
             />
-            <kbd className={workspaceStyles.shortcut}>⌘ K</kbd>
+            <kbd className={workspaceStyles.shortcut}>{shortcutModifier} K</kbd>
           </label>
         </>
       )}

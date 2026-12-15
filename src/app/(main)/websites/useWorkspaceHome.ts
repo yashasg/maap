@@ -5,6 +5,7 @@ import { useApi } from '@/components/hooks/useApi';
 import { useModified } from '@/components/hooks/useModified';
 
 const CARD_METRICS_BATCH_SIZE = 20;
+const MOVE_CONCURRENCY = 4;
 
 export type WorkspaceFolder = {
   id: string;
@@ -14,6 +15,11 @@ export type WorkspaceFolder = {
 export type WorkspaceFolderAssignment = {
   websiteId: string;
   folderId: string;
+};
+
+export type WorkspaceMove = {
+  websiteId: string;
+  folderId: string | null;
 };
 
 export type WorkspaceCardMetric = {
@@ -58,18 +64,21 @@ export function useWorkspaceFolders(teamId?: string) {
     onSuccess: () => queryClient.invalidateQueries({ queryKey }),
   });
 
-  async function moveWebsites(websiteIds: string[], folderId: string | null) {
-    const failed: string[] = [];
-    // ponytail: one PUT at a time and one refresh until the API supports bulk moves.
-    for (const websiteId of websiteIds) {
-      try {
-        await put('/workspace-folders', { ...(teamId ? { teamId } : {}), websiteId, folderId });
-      } catch {
-        failed.push(websiteId);
+  async function moveWebsites(moves: WorkspaceMove[]) {
+    const queue = moves.values();
+    const failed = new Set<string>();
+    async function worker() {
+      for (const { websiteId, folderId } of queue) {
+        try {
+          await put('/workspace-folders', { ...(teamId ? { teamId } : {}), websiteId, folderId });
+        } catch {
+          failed.add(websiteId);
+        }
       }
     }
+    await Promise.all(Array.from({ length: Math.min(moves.length, MOVE_CONCURRENCY) }, worker));
     await queryClient.invalidateQueries({ queryKey });
-    return failed;
+    return moves.filter(move => failed.has(move.websiteId));
   }
 
   return {

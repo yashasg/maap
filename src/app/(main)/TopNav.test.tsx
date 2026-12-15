@@ -1,11 +1,13 @@
-import { beforeEach, expect, test, vi } from 'vitest';
-import { render, screen } from '@/test/render';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { render, screen, waitFor } from '@/test/render';
 import { TopNav } from './TopNav';
 
 const mockPush = vi.fn();
 const mockReplace = vi.fn();
 const mockRenderUrl = vi.fn((path: string) => path);
-const mockUpdateParams = vi.fn(() => '/websites?search=alpha');
+const mockUpdateParams = vi.fn(
+  (_params?: Record<string, string | number | undefined>) => '/websites?search=alpha',
+);
 const mockUseNavigation = vi.fn();
 const mockWebsiteSelectProps = vi.fn();
 
@@ -80,6 +82,10 @@ beforeEach(() => {
   });
 });
 
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
 test('does not navigate when the website select emits null', async () => {
   const { user } = render(<TopNav />);
 
@@ -122,7 +128,6 @@ test('lists only the selected team websites inside a team', () => {
 test('mounts a single app picker and updates search on the workspace home', async () => {
   const { user } = render(<TopNav workspaceHome />);
 
-  expect(mockWebsiteSelectProps).toHaveBeenCalledTimes(1);
   expect(screen.getAllByRole('button', { name: 'select website' })).toHaveLength(1);
   expect(mockWebsiteSelectProps).toHaveBeenLastCalledWith(
     expect.objectContaining({ placeholder: 'Select an app' }),
@@ -133,3 +138,73 @@ test('mounts a single app picker and updates search on the workspace home', asyn
   expect(mockUpdateParams).toHaveBeenLastCalledWith({ search: 'a', page: undefined });
   expect(mockReplace).toHaveBeenCalledWith('/websites?search=alpha');
 });
+
+test('keeps rapid search input while URL updates settle, then follows history changes', async () => {
+  const navigation: ReturnType<typeof mockUseNavigation> & {
+    query: Record<string, string>;
+  } = {
+    ...mockUseNavigation(),
+    query: { folder: 'favorites' },
+  };
+  mockUseNavigation.mockImplementation(() => navigation);
+  mockUpdateParams.mockImplementation(({ search }: { search?: string }) => {
+    const params = new URLSearchParams({ folder: 'favorites', sort: 'name' });
+    if (search) {
+      params.set('search', search);
+    }
+    return `/websites?${params}`;
+  });
+
+  const { rerender, user } = render(<TopNav workspaceHome />);
+  const search = screen.getByRole('searchbox', { name: 'Search apps' });
+
+  await user.type(search, 'Docs');
+
+  expect(search).toHaveValue('Docs');
+  expect(mockUpdateParams.mock.calls.map(([params]) => params.search)).toEqual([
+    'D',
+    'Do',
+    'Doc',
+    'Docs',
+  ]);
+  expect(mockReplace).toHaveBeenLastCalledWith('/websites?folder=favorites&sort=name&search=Docs');
+
+  navigation.query = { folder: 'favorites', search: 'D' };
+  rerender(<TopNav workspaceHome />);
+  expect(search).toHaveValue('Docs');
+
+  navigation.query = { folder: 'favorites', search: 'Docs' };
+  rerender(<TopNav workspaceHome />);
+  expect(search).toHaveValue('Docs');
+
+  window.history.replaceState(null, '', '/websites?folder=favorites&search=D');
+  window.dispatchEvent(new PopStateEvent('popstate'));
+  navigation.query = { folder: 'favorites', search: 'D' };
+  rerender(<TopNav workspaceHome />);
+  await waitFor(() => expect(search).toHaveValue('D'));
+
+  window.history.replaceState(null, '', '/websites?folder=favorites&search=Docs');
+  window.dispatchEvent(new PopStateEvent('popstate'));
+  navigation.query = { folder: 'favorites', search: 'Docs' };
+  rerender(<TopNav workspaceHome />);
+  await waitFor(() => expect(search).toHaveValue('Docs'));
+
+  await user.clear(search);
+  expect(search).toHaveValue('');
+  expect(mockUpdateParams).toHaveBeenLastCalledWith({ search: undefined, page: undefined });
+  expect(mockReplace).toHaveBeenLastCalledWith('/websites?folder=favorites&sort=name');
+});
+
+test.each([
+  ['MacIntel', '⌘ K'],
+  ['Win32', 'Ctrl K'],
+])(
+  'shows the platform shortcut for %s without changing the server-safe fallback',
+  async (platform, hint) => {
+    vi.spyOn(window.navigator, 'platform', 'get').mockReturnValue(platform);
+
+    render(<TopNav workspaceHome />);
+
+    await waitFor(() => expect(screen.getByText(hint, { selector: 'kbd' })).toBeInTheDocument());
+  },
+);

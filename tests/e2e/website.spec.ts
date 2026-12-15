@@ -14,6 +14,67 @@ async function openSettings(page: Page, name: string) {
 }
 
 test.describe('Website tests', () => {
+  test('keeps mobile selection reachable and recovers failed moves without repeating successes', async ({
+    page,
+  }) => {
+    const sites = Array.from({ length: 8 }, (_, i) => ({
+      id: `aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa${i}`,
+      name: `Docs ${i}`,
+      domain: 'app.ios',
+    }));
+    const moved = new Set<string>();
+    const attempts: string[] = [];
+    await page.route('**/api/**', route => {
+      const request = route.request();
+      const path = new URL(request.url()).pathname;
+      if (path === '/api/auth/verify') {
+        return route.fulfill({ json: { id: 'reader', username: 'reader', role: 'user' } });
+      }
+      if (path === '/api/workspace-folders') {
+        if (request.method() === 'PUT') {
+          const { websiteId, folderId } = request.postDataJSON();
+          const firstAttempt = !attempts.includes(websiteId);
+          attempts.push(websiteId);
+          if (websiteId === sites[0].id && firstAttempt) {
+            return route.fulfill({ status: 500, json: { error: { message: 'Unavailable' } } });
+          }
+          if (folderId) moved.add(websiteId);
+          else moved.delete(websiteId);
+        }
+        return route.fulfill({
+          json: {
+            folders: [{ id: 'beta', name: 'Beta' }],
+            assignments: [...moved].map(websiteId => ({ websiteId, folderId: 'beta' })),
+          },
+        });
+      }
+      const data = path.endsWith('/websites') ? sites : [];
+      return route.fulfill({ json: { data, count: data.length } });
+    });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/websites');
+    const search = page.getByRole('searchbox', { name: 'Search apps' });
+    await search.pressSequentially('Docs');
+    await expect(page).toHaveURL(/search=Docs/);
+    await expect(search).toHaveValue('Docs');
+    await page.getByRole('button', { name: 'Select apps', exact: true }).click();
+    await page.getByRole('button', { name: 'Select all visible' }).click();
+    await page.getByRole('checkbox', { name: 'Select Docs 7' }).scrollIntoViewIfNeeded();
+    const move = page.getByRole('button', { name: 'Move', exact: true });
+    await expect(move).toBeInViewport({ ratio: 1 });
+    await page.getByRole('combobox', { name: 'Folder', exact: true }).selectOption('beta');
+    await move.click();
+    await expect(page.getByText('Moved 7 items to Beta.')).toBeInViewport();
+    await expect(page.getByRole('button', { name: 'Retry failed' })).toBeInViewport();
+    await page.getByRole('button', { name: 'Retry failed' }).click();
+    await expect(page.getByText('Moved 1 item to Beta.')).toBeVisible();
+    expect(attempts).toHaveLength(9);
+    expect(moved.size).toBe(8);
+    await page.getByRole('button', { name: 'Undo' }).click();
+    await expect(page.getByText('Restored 1 item to its previous folder.')).toBeVisible();
+    expect(moved.has(sites[0].id)).toBe(false);
+  });
+
   test('apps use the workspace width and long domains leave room for app names', async ({
     page,
   }) => {

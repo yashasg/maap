@@ -17,6 +17,7 @@ import {
   Apple,
   ChevronDown,
   CircleAlert,
+  CircleCheck,
   FolderPlus,
   Globe,
   Pencil,
@@ -35,6 +36,7 @@ import {
   useWorkspaceHeartbeat,
   type WorkspaceCardMetric,
   type WorkspaceFolder,
+  type WorkspaceMove,
 } from './useWorkspaceHome';
 import { WebsiteAddButton } from './WebsiteAddButton';
 import { detectPlatform, formatPlatformDomain } from './WebsiteAddForm';
@@ -45,6 +47,12 @@ const timezones = ['UTC', ...Intl.supportedValuesOf('timeZone').filter(value => 
 type WebsiteListResponse = {
   data: Website[];
   count: number;
+};
+
+type MoveIntent = WorkspaceMove & {
+  name: string;
+  fromFolderId: string | null;
+  action: 'move' | 'undo';
 };
 
 function getPlatform(website: Website) {
@@ -80,8 +88,9 @@ function WorkspaceHome({ navigation }: { navigation: ReturnType<typeof useNaviga
   const [timezoneSearch, setTimezoneSearch] = useState('');
   const [selected, setSelected] = useState<string[] | null>(null);
   const [destination, setDestination] = useState('choose');
-  const [moving, setMoving] = useState<string[]>([]);
-  const [failed, setFailed] = useState<Website[]>([]);
+  const [moving, setMoving] = useState<Set<string>>(() => new Set());
+  const [failed, setFailed] = useState<MoveIntent[]>([]);
+  const [completed, setCompleted] = useState<MoveIntent[]>([]);
   const testTag = query.tag === 'test' || query.tag === 'eq.test';
   const testMode = query.testMode === 'true' || testTag;
   const search = String(query.search || '')
@@ -148,11 +157,16 @@ function WorkspaceHome({ navigation }: { navigation: ReturnType<typeof useNaviga
   );
   const unfiled = visibleWebsites.filter(website => !assignments.has(website.id));
   const selectedIds = selected?.filter(id => visibleIds.has(id));
-  const movingSelection = selected !== null && moving.length > 0;
-  if (appsReady && selected && !movingSelection && selectedIds.length !== selected.length) {
+  if (appsReady && selected && selectedIds.length !== selected.length) {
     setSelected(selectedIds);
   }
+  if (!canMove && selected !== null) {
+    setSelected(null);
+  }
+  const movingSelection = selected !== null && moving.size > 0;
   const moveIds = selectedIds?.filter(id => (assignments.get(id) ?? '') !== destination);
+  const allVisibleSelected =
+    visibleWebsites.length > 0 && selectedIds?.length === visibleWebsites.length;
   const validDestination =
     !destination || foldersQuery.folders.some(folder => folder.id === destination);
   const workspaceName = teamId ? team?.name || t('workspace') : user.username;
@@ -172,22 +186,63 @@ function WorkspaceHome({ navigation }: { navigation: ReturnType<typeof useNaviga
     );
   };
 
-  const handleMove = async (ids: string[], folderId: string) => {
-    setMoving(current => [...current, ...ids]);
-    setFailed(current => current.filter(app => !ids.includes(app.id)));
-    const failures = await foldersQuery.moveWebsites(ids, folderId || null);
-    setMoving(current => current.filter(id => !ids.includes(id)));
-    if (failures.length) {
-      setFailed(current => [...current, ...websites.filter(app => failures.includes(app.id))]);
+  const folderName = (folderId: string | null) =>
+    folderId
+      ? foldersQuery.folders.find(folder => folder.id === folderId)?.name || t('folder')
+      : t('unfiled');
+
+  const createMove = ({ id, name }: Website, folderId: string): MoveIntent => ({
+    websiteId: id,
+    name,
+    fromFolderId: assignments.get(id) ?? null,
+    folderId: folderId || null,
+    action: 'move',
+  });
+
+  const handleMove = async (intents: MoveIntent[], updateSelection = false) => {
+    if (!canMove || !intents.length || intents.some(item => moving.has(item.websiteId))) return;
+    const ids = new Set(intents.map(item => item.websiteId));
+    setMoving(current => new Set([...current, ...ids]));
+    setFailed(current => current.filter(item => !ids.has(item.websiteId)));
+    setCompleted(current => current.filter(item => !ids.has(item.websiteId)));
+    const failures = await foldersQuery.moveWebsites(
+      intents.map(({ websiteId, folderId }) => ({ websiteId, folderId })),
+    );
+    const failureIds = new Set(failures.map(failure => failure.websiteId));
+    const successes = intents.filter(item => !failureIds.has(item.websiteId));
+    setMoving(current => new Set([...current].filter(id => !ids.has(id))));
+    if (failureIds.size) {
+      setFailed(current => [...current, ...intents.filter(item => failureIds.has(item.websiteId))]);
     }
-    if (selected) {
-      setSelected(failures.length ? failures : null);
-    }
+    if (successes.length) setCompleted(successes);
+    if (updateSelection) setSelected(failureIds.size ? [...failureIds] : null);
   };
+
+  const undoable = completed.filter(item => item.action === 'move');
+  const handleUndo = () =>
+    handleMove(
+      undoable.map(item => ({
+        ...item,
+        fromFolderId: item.folderId,
+        folderId: item.fromFolderId,
+        action: 'undo',
+      })),
+    );
+  const retryable = failed.filter(item => visibleIds.has(item.websiteId));
+  const moveNoticeText = !completed.length
+    ? ''
+    : !undoable.length
+      ? t('restore-success', { count: completed.length })
+      : completed.every(item => item.folderId === completed[0].folderId)
+        ? t('move-success', {
+            count: completed.length,
+            destination: folderName(completed[0].folderId),
+          })
+        : t('move-success-mixed', { count: completed.length });
 
   const renderCard = (website: Website) => {
     const { id, name } = website;
-    const pending = moving.includes(id);
+    const pending = moving.has(id);
     return (
       <WebsiteCard
         key={id}
@@ -220,7 +275,7 @@ function WorkspaceHome({ navigation }: { navigation: ReturnType<typeof useNaviga
               name={name}
               value={assignments.get(id) ?? ''}
               disabled={pending}
-              onChange={folderId => void handleMove([id], folderId)}
+              onChange={folderId => void handleMove([createMove(website, folderId)])}
             />
           ))}
       </WebsiteCard>
@@ -311,7 +366,7 @@ function WorkspaceHome({ navigation }: { navigation: ReturnType<typeof useNaviga
             foldersQuery.folders.length > 0 &&
             !selected && (
               <Button
-                isDisabled={moving.length > 0}
+                isDisabled={moving.size > 0}
                 onPress={() => {
                   setDestination('choose');
                   setSelected([]);
@@ -321,33 +376,93 @@ function WorkspaceHome({ navigation }: { navigation: ReturnType<typeof useNaviga
               </Button>
             )}
         </div>
-        {canMove && selected && (
-          <div className={styles.bulkActions}>
-            <span role="status">{t('selected', { count: selectedIds.length })}</span>
-            <FolderSelect
-              folders={foldersQuery.folders}
-              value={destination}
-              disabled={movingSelection}
-              onChange={setDestination}
-            />
-            <Button
-              variant="primary"
-              isDisabled={!appsReady || !moveIds.length || !validDestination || movingSelection}
-              onPress={() => void handleMove(moveIds, destination)}
-            >
-              {movingSelection ? t('moving') : t('move')}
-            </Button>
-            <Button isDisabled={movingSelection} onPress={() => setSelected(null)}>
-              {t('cancel')}
-            </Button>
-          </div>
-        )}
-        {failed.map(app => (
-          <div key={app.id} className={styles.errorNotice} role="alert">
-            <CircleAlert size={16} aria-hidden />
-            <span>{t('move-error', { name: app.name })}</span>
-          </div>
-        ))}
+        <div className={styles.movePanel}>
+          {canMove && selected && (
+            <div className={styles.bulkActions} role="group" aria-label={t('move-selected-apps')}>
+              <div className={styles.selectionInfo}>
+                <span role="status">{t('selected', { count: selectedIds.length })}</span>
+                <button
+                  type="button"
+                  disabled={!appsReady || !visibleWebsites.length || movingSelection}
+                  onClick={() =>
+                    setSelected(allVisibleSelected ? [] : visibleWebsites.map(({ id }) => id))
+                  }
+                >
+                  {allVisibleSelected ? t('deselect-all') : t('select-all-visible')}
+                </button>
+                <small>{t('selection-hint')}</small>
+              </div>
+              <FolderSelect
+                folders={foldersQuery.folders}
+                value={destination}
+                disabled={movingSelection}
+                onChange={setDestination}
+              />
+              <Button
+                variant="primary"
+                isDisabled={!appsReady || !moveIds.length || !validDestination || movingSelection}
+                onPress={() => {
+                  const ids = new Set(moveIds);
+                  void handleMove(
+                    visibleWebsites
+                      .filter(app => ids.has(app.id))
+                      .map(app => createMove(app, destination)),
+                    true,
+                  );
+                }}
+              >
+                {movingSelection ? t('moving') : t('move')}
+              </Button>
+              <Button isDisabled={movingSelection} onPress={() => setSelected(null)}>
+                {t('cancel')}
+              </Button>
+            </div>
+          )}
+          {completed.length > 0 && (
+            <div className={styles.moveNotice} role="status" aria-live="polite">
+              <CircleCheck size={16} aria-hidden />
+              <span>{moveNoticeText}</span>
+              {undoable.length > 0 && (
+                <button type="button" disabled={!canMove || movingSelection} onClick={handleUndo}>
+                  {t('undo')}
+                </button>
+              )}
+              <button type="button" onClick={() => setCompleted([])}>
+                {t('dismiss')}
+              </button>
+            </div>
+          )}
+          {retryable.length > 0 && (
+            <div className={styles.errorNotice} role="alert">
+              <CircleAlert size={16} aria-hidden />
+              <span>
+                {t('move-failure', {
+                  count: retryable.length,
+                  names:
+                    retryable
+                      .slice(0, 3)
+                      .map(item => item.name)
+                      .join(', ') + (retryable.length > 3 ? '…' : ''),
+                })}
+              </span>
+              <button
+                type="button"
+                disabled={!appsReady || !canMove || movingSelection}
+                onClick={() => void handleMove(retryable, selected !== null)}
+              >
+                {t('retry-failed')}
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  setFailed(current => current.filter(item => !visibleIds.has(item.websiteId)))
+                }
+              >
+                {t('dismiss')}
+              </button>
+            </div>
+          )}
+        </div>
         {(foldersQuery.isError || metricsQuery.isError || countError) && (
           <div className={styles.errorNotice} role="alert">
             <CircleAlert size={16} aria-hidden />
@@ -427,7 +542,7 @@ function WorkspaceHome({ navigation }: { navigation: ReturnType<typeof useNaviga
                     label={folder.name}
                     websites={folderWebsites}
                     renderCard={renderCard}
-                    collapsible
+                    collapsible={!selected}
                   />
                 );
               })}
@@ -560,7 +675,9 @@ function WebsiteCard({
     <article
       className={styles.card}
       data-test="website-card"
-      aria-label={t('app-card-label', { name: website.name })}
+      aria-label={t(platform.native ? 'app-card-label' : 'website-card-label', {
+        name: website.name,
+      })}
     >
       <div className={styles.cardHeader}>
         <div className={styles.appIdentity}>
@@ -621,10 +738,8 @@ function FolderCreateButton({
   error: Error | null;
 }) {
   const t = useTranslations('workspaceHome');
-  const [isOpen, setIsOpen] = useState(false);
   const [name, setName] = useState('');
-
-  const handleSubmit = async (event: FormEvent) => {
+  const handleSubmit = async (event: FormEvent, close: () => void) => {
     event.preventDefault();
     const trimmed = name.trim();
 
@@ -635,51 +750,43 @@ function FolderCreateButton({
     try {
       await onCreate(trimmed);
       setName('');
-      setIsOpen(false);
+      close();
     } catch {
       // The mutation error is rendered in the dialog.
     }
   };
 
   return (
-    <>
-      <Button onPress={() => setIsOpen(true)}>
-        <Icon size="sm">
-          <FolderPlus />
-        </Icon>
-        {t('new-folder')}
-      </Button>
-      <DialogButton title={t('new-folder')} width="400px" isOpen={isOpen} onOpenChange={setIsOpen}>
-        {({ close }) => (
-          <form className={styles.folderForm} onSubmit={handleSubmit}>
-            <label>
-              {t('folder-name')}
-              <input
-                className={styles.folderInput}
-                value={name}
-                maxLength={100}
-                autoFocus
-                autoComplete="off"
-                onChange={event => setName(event.target.value)}
-              />
-            </label>
-            {error && (
-              <p className={styles.formError} role="alert">
-                {t('folder-error')}
-              </p>
-            )}
-            <div className={styles.formActions}>
-              <Button onPress={close} isDisabled={isPending}>
-                {t('cancel')}
-              </Button>
-              <Button variant="primary" type="submit" isDisabled={isPending || !name.trim()}>
-                {isPending ? t('creating') : t('create-folder')}
-              </Button>
-            </div>
-          </form>
-        )}
-      </DialogButton>
-    </>
+    <DialogButton label={t('new-folder')} icon={<FolderPlus />} width="400px">
+      {({ close }) => (
+        <form className={styles.folderForm} onSubmit={event => handleSubmit(event, close)}>
+          <label>
+            {t('folder-name')}
+            <input
+              className={styles.folderInput}
+              value={name}
+              maxLength={100}
+              autoFocus
+              autoComplete="off"
+              onChange={event => setName(event.target.value)}
+            />
+          </label>
+          {error && (
+            <p className={styles.formError} role="alert">
+              {t('folder-error')}
+            </p>
+          )}
+          <div className={styles.formActions}>
+            <Button onPress={close} isDisabled={isPending}>
+              {t('cancel')}
+            </Button>
+            <Button variant="primary" type="submit" isDisabled={isPending || !name.trim()}>
+              {isPending ? t('creating') : t('create-folder')}
+            </Button>
+          </div>
+        </form>
+      )}
+    </DialogButton>
   );
 }
 
