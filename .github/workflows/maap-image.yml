@@ -94,7 +94,21 @@ jobs:
           trap 'docker compose down --volumes' EXIT
           docker compose config --quiet
           docker compose pull db
+          docker compose up --wait --pull never db
+          # Start at the pre-split schema; Playwright separately starts from empty volumes.
+          mkdir "$RUNNER_TEMP/migrations"
+          cp -R prisma/migrations/{0*,1*,2*,3[0-5]_*,migration_lock.toml} "$RUNNER_TEMP/migrations/"
+          docker compose run --rm --no-deps -v "$RUNNER_TEMP/migrations:/app/prisma/migrations:ro" migrate
+          docker compose exec -T db psql -X -v ON_ERROR_STOP=1 -U umami -d umami \
+            -v app=00000000-0000-4000-8000-000000000001 -v users=1 < tests/maap/platform-seed.sql
           docker compose up --wait --wait-timeout 240 --pull never db umami
+          docker compose run --rm --no-deps migrate
+          docker compose exec -T db psql -XAt -v ON_ERROR_STOP=1 -U umami -d umami \
+            -c "SELECT count(*) FROM _prisma_migrations WHERE migration_name IN ('36_event_dimensions', '37_daily_event_counts') AND finished_at IS NOT NULL" |
+            grep -x 2
+          docker compose exec -T db psql -XAt -v ON_ERROR_STOP=1 -U umami -d umami \
+            -c 'SELECT count(*), (SELECT count(*) FROM daily_event_counts) FROM website_event;' |
+            grep -x '10|1'
           docker compose exec -T db psql -XAt -v ON_ERROR_STOP=1 -U umami -d umami \
             -c 'SELECT calls, total_exec_time, mean_exec_time, shared_blks_hit, shared_blks_read, temp_blks_read, temp_blks_written FROM pg_stat_statements(false) WHERE calls > 0 LIMIT 1;' |
             grep -E '^[1-9][0-9]*\|'

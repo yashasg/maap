@@ -45,22 +45,27 @@ fi
 # ponytail: reclaim unused SHA-tagged images before backup/pull so the 30 GB root disk cannot hit ENOSPC
 docker image prune -af >/dev/null || true
 
-if [[ -n "$(docker compose ps -q db 2>/dev/null || true)" ]] && docker compose exec -T db pg_isready -qh 127.0.0.1 -U umami -d umami 2>/dev/null; then
+docker compose config --quiet
+docker compose pull db migrate umami
+docker compose up -d --wait --wait-timeout 240 db
+
+# A stopped stack may still have a populated volume. Never skip its backup.
+existing=$(docker compose exec -T db psql -XAt -v ON_ERROR_STOP=1 -U umami -d umami \
+  -c "SELECT to_regclass('public.website') IS NOT NULL")
+[[ $existing == t || $existing == f ]] || { echo "Cannot determine database state" >&2; exit 1; }
+if [[ $existing == t ]]; then
   BACKUP_DIR="${BACKUP_DIR:-/var/backups/maap}"
-  if [[ -d $BACKUP_DIR ]]; then
-    BACKUP_DIR="$BACKUP_DIR" bash ./backup.sh
-  fi
+  [[ -d $BACKUP_DIR ]] || mkdir -p -- "$BACKUP_DIR"
+  BACKUP_DIR="$BACKUP_DIR" bash ./backup.sh
 fi
 
-docker compose config --quiet
-docker compose pull db umami
 docker compose up -d --wait --wait-timeout 240 db umami
 docker compose exec -T umami curl -fsS --max-time 4 http://127.0.0.1:3000/api/heartbeat >/dev/null
 
 tunnel_token="$(awk -F= '/^TUNNEL_TOKEN=/{sub(/^[^=]*=/, ""); print; exit}' .env)"
 if [[ -n $tunnel_token && $tunnel_token != "pending-cloudflare-tunnel-token" ]]; then
   docker compose pull cloudflared
-  docker compose up -d cloudflared
+  docker compose up -d --no-deps cloudflared
 fi
 
 docker image prune -af >/dev/null

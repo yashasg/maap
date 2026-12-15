@@ -232,7 +232,8 @@ async function main() {
   const options = parseArgs(process.argv.slice(2));
   const profile = options.clickhouse ? 'clickhouse' : 'postgres';
   const appService = options.clickhouse ? 'umami-clickhouse' : 'umami';
-  const logServices = options.clickhouse ? [appService, 'db', 'clickhouse'] : [appService, 'db'];
+  const logServices = [appService, 'migrate', 'db'];
+  if (options.clickhouse) logServices.push('clickhouse');
 
   const teardown = () => {
     console.log('\nStopping test stack...');

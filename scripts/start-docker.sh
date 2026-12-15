@@ -1,13 +1,6 @@
 #!/bin/sh
 set -e
 
-if [ -z "${SKIP_DB_CHECK:-}" ]; then
-  ./maap-server --check-db
-  if [ -z "${SKIP_DB_MIGRATION:-}" ]; then
-    DATABASE_URL="${DIRECT_DATABASE_URL:-$DATABASE_URL}" ./node_modules/.bin/prisma migrate deploy
-  fi
-fi
-
 # Next's standalone server binds to $HOSTNAME. Some runtimes (e.g. Podman pods)
 # overwrite it with the container hostname, which binds only to the pod IP and
 # breaks localhost healthchecks, so force all interfaces here.

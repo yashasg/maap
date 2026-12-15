@@ -53,11 +53,26 @@ services:
     networks: [database]
     logging: *logging
 
+  migrate:
+    image: "${UMAMI_IMAGE:-ghcr.io/yashasg/umami-td}:${UMAMI_IMAGE_TAG:?Set the approved release SHA tag}"
+    command: ["sh", "scripts/migrate.sh"]
+    healthcheck:
+      disable: true
+    depends_on:
+      db-stats:
+        condition: service_completed_successfully
+    mem_limit: "320m"
+    environment:
+      DATABASE_URL: &database-url "postgresql://umami:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@db:5432/umami"
+      NODE_OPTIONS: "--max-old-space-size=256"
+    networks: [database]
+    logging: *logging
+
   umami:
     image: "${UMAMI_IMAGE:-ghcr.io/yashasg/umami-td}:${UMAMI_IMAGE_TAG:?Set the approved release SHA tag}"
     mem_limit: "320m"
     environment:
-      DATABASE_URL: "postgresql://umami:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@db:5432/umami"
+      DATABASE_URL: *database-url
       APP_SECRET: "${APP_SECRET:?Set APP_SECRET}"
       TWO_FACTOR_ENCRYPTION_KEY: "${TWO_FACTOR_ENCRYPTION_KEY:?Set TWO_FACTOR_ENCRYPTION_KEY}"
       NODE_OPTIONS: "--max-old-space-size=256"
@@ -73,7 +88,7 @@ services:
       TD_TEST_WEBSITE_ID: "${TD_TEST_WEBSITE_ID:-}"
       TD_ALLOWED_KEYS: "${TD_ALLOWED_KEYS:-}"
     depends_on:
-      db-stats:
+      migrate:
         condition: service_completed_successfully
     networks: [database, edge]
     init: true

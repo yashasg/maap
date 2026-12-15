@@ -1,9 +1,8 @@
 # Compose stack for the API integration test suite (`pnpm test:api`).
 #
-# This is NOT the deployable stack — see docker-compose.yml for that. Databases
+# This is NOT the deployable stack — see deploy/maap/docker-compose.yml. Databases
 # run on tmpfs and are discarded on `down`, so every run starts from an empty
-# schema (migrations + the default admin user are applied by the umami image on
-# boot via scripts/start-docker.sh).
+# schema (the migrate job applies migrations and seeds the default admin).
 #
 # Profiles:
 #   postgres    umami + Postgres              -> pnpm test:api
@@ -18,10 +17,6 @@
 
 x-umami-service: &umami-service
   image: ${UMAMI_TEST_IMAGE:-umami-test:local}
-  build:
-    context: .
-    args:
-      SKIP_BUILD_GEO: ${SKIP_BUILD_GEO:-1}
   ports:
     - "${UMAMI_TEST_PORT:-3100}:3000"
   init: true
@@ -32,7 +27,7 @@ x-umami-service: &umami-service
     start_period: 20s
 
 x-umami-env: &umami-env
-  DATABASE_URL: postgresql://umami:umami@db:5432/umami
+  DATABASE_URL: &database-url postgresql://umami:umami@db:5432/umami
   APP_SECRET: umami-api-test-secret
   TWO_FACTOR_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
   MAAP_SERVER: ${MAAP_SERVER:-rust}
@@ -57,18 +52,33 @@ services:
     tmpfs:
       - /var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U umami -d umami"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U umami -d umami"]
       interval: 2s
       timeout: 5s
       retries: 30
+
+  migrate:
+    image: ${UMAMI_TEST_IMAGE:-umami-test:local}
+    build:
+      context: .
+      args:
+        SKIP_BUILD_GEO: ${SKIP_BUILD_GEO:-1}
+    command: ["sh", "scripts/migrate.sh"]
+    environment:
+      DATABASE_URL: *database-url
+    healthcheck:
+      disable: true
+    depends_on:
+      db:
+        condition: service_healthy
 
   umami:
     <<: *umami-service
     profiles: [postgres]
     environment: *umami-env
     depends_on:
-      db:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
 
   clickhouse:
     # Pinned to an LTS release. 26.7+ rejects db/clickhouse/schema.sql because
@@ -110,7 +120,7 @@ services:
       MAAP_SERVER: ${MAAP_SERVER:-node}
       CLICKHOUSE_URL: http://umami:umami@clickhouse:8123/umami
     depends_on:
-      db:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
       clickhouse:
         condition: service_healthy

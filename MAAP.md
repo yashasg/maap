@@ -78,5 +78,5 @@ Workload Identity Federation (`deploy/maap/deploy.sh`).
 
 ## Server Runtime (`MAAP_SERVER`)
 
-- **`MAAP_SERVER=rust` (default):** Rust serves the API and dashboard on `:3000` with `MAAP_NODE_FALLBACK=0`. Node runs the startup checks and migrations, then exits; no Next.js server stays running. Reports can combine a saved cohort with event and session property filters. The cohort's own date range selects visitors; the report's date range selects their activity.
+- **`MAAP_SERVER=rust` (default):** Rust serves the API and dashboard on `:3000` with `MAAP_NODE_FALLBACK=0`. Compose waits for the one-shot Prisma migration job. Rust checks PostgreSQL readiness, prepares the font, and serves `COLLECT_API_ENDPOINT` as an alias of `/api/send` without editing the tracker on disk. Reports can combine a saved cohort with event and session property filters. The cohort's own date range selects visitors; the report's date range selects their activity.
 - **`MAAP_SERVER=node`:** Explicit rollback to the reference Next.js server. Use this for `CLICKHOUSE_URL`, `REDIS_URL`, or `CLOUD_MODE`; Rust refuses to start with those settings. `MAAP_NODE_FALLBACK=1` is not a rollback: it starts Next.js only for routes Rust does not handle. The release workflow tests both runtimes against disposable Postgres.

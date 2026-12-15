@@ -28,7 +28,7 @@ For manual setup or inspection on the host:
    docker compose up -d --wait --wait-timeout 240 db umami
    docker compose exec -T umami curl -fsS http://127.0.0.1:3000/api/heartbeat
    # Only after the supplied Access-protected route is ready:
-   docker compose up -d cloudflared
+   docker compose up -d --no-deps cloudflared
    docker compose ps
    docker stats --no-stream
    ```
@@ -76,7 +76,7 @@ For manual setup or inspection on the host:
 
    Compare container peaks, swap, host available RAM and restarts alongside latency under concurrent ingestion, reports and vacuum. PostgreSQL 16 defaults allow three autovacuum workers to inherit 64 MiB `maintenance_work_mem` each (up to 192 MiB of vacuum work, not reserved RSS) alongside 64 MiB shared buffers under the 320 MiB cap. Check `SHOW autovacuum_max_workers`, `SHOW autovacuum_work_mem`, `SHOW maintenance_work_mem` and dead-tuple trends before tuning. For controlled pool comparisons only, Rust accepts `MAAP_DB_MAX_CONNECTIONS` from 1 through 10 (unset: 10; invalid values stop startup).
 
-   Record the SHA and pulled image digest. The app runs DB migrations at startup. For subsequent releases, take and validate a backup first; change **only** the SHA in `.env`, `docker compose pull umami`, then `docker compose up -d --wait --wait-timeout 240 umami`. If unhealthy, check `docker compose logs --tail=80 umami db` privately and inspect memory/restart counts. Revert to the last healthy SHA only if the schema is compatible; otherwise plan recovery into a **fresh** volume from the pre-release backup. Never run `down -v` on production. Changing `POSTGRES_PASSWORD` in `.env` alone does not rotate a password in an existing volume.
+   Record the SHA and pulled image digests. On new and existing volumes, Compose waits for `db-stats` and then `migrate` (Prisma `migrate deploy`) to exit successfully before starting the app. For subsequent releases, take and validate a backup first. If unhealthy, check `docker compose logs --tail=80 migrate umami db` privately and inspect memory/restart counts. Revert to the last healthy SHA only if the schema is compatible; otherwise plan recovery into a **fresh** volume from the pre-release backup. Never run `down -v` on production. Changing `POSTGRES_PASSWORD` in `.env` alone does not rotate a password in an existing volume.
 
 ## Bootstrap Umami and verify a release
 
@@ -115,7 +115,7 @@ by these collection changes.
 
 Use the supplied protected URL, not a direct origin or a public port. These checks are **not yet performed**:
 
-- [ ] `db` and `umami` healthy, connector running; no published ports. Confirm configured memory limits (`umami` 320 MiB, `db` 320 MiB, `cloudflared` 64 MiB). Check container peaks during startup and concurrent ingestion and reporting, not just Rust RSS: startup runs Node and Prisma migrations before launching Rust.
+- [ ] `db` and `umami` healthy, `migrate` exited 0, connector running; no published ports. Confirm configured memory limits (`umami`, `migrate` and `db` 320 MiB each, `cloudflared` 64 MiB). Check container peaks during migration and concurrent ingestion and reporting, not just Rust RSS.
 - [ ] After the stack settles, idle host RAM usage is **below 85%** (use `100 × (1 − MemAvailable/MemTotal)` from `/proc/meminfo`). After an approved host reboot, confirm all three services return without manual intervention, the heartbeat succeeds, and existing website data is still visible.
 - [ ] On first install sign in as the seeded `admin` / `umami` and immediately replace the default password with **at least 24 random characters**. In **Settings → Security**, enroll an authenticator and test a fresh login. Store the TOTP secret and recovery codes in the approved password manager; share with authorized operators **only through that manager**. To require 2FA for everyone, turn on **Admin → Security** and verify another user is prompted to enroll; configuring the encryption key alone does **not** enforce 2FA. Keep its value stable across deployments/restores.
 - [ ] In **Websites → Add website**, create separate production and test websites for the app with domain `app.ios` (or your chosen `TD_HOSTNAME`). Copy their actual website UUIDs from website settings. Give the production UUID to the SDK owner as `appID`. Set `TD_TEST_WEBSITE_ID` to the **test** UUID and run `docker compose up -d --wait umami` to apply the change. Website IDs identify projects; they are not credentials.

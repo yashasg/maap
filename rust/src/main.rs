@@ -1378,7 +1378,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     let _ = app_secret();
     let max_connections = db_max_connections(env::var_os("MAAP_DB_MAX_CONNECTIONS").as_deref())?;
-    let db = Some(startup::database(max_connections).await?);
+    let db = startup::database(max_connections).await?;
+    // A direct launch or container restart can bypass Compose's migration dependency.
+    sqlx::query(
+        "SELECT dimensions_ready, counts FROM website_event CROSS JOIN daily_event_counts LIMIT 0",
+    )
+    .execute(&db)
+    .await
+    .map_err(|error| format!("Database schema not ready; run the migration job: {error}"))?;
 
     let allowed_keys: HashSet<String> = env::var("TD_ALLOWED_KEYS")
         .unwrap_or_default()
@@ -1424,7 +1431,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     let state = AppState {
-        db,
+        db: Some(db),
         http,
         td_options,
         node_upstream,
