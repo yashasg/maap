@@ -1,10 +1,13 @@
+import { PHASE_PRODUCTION_SERVER } from 'next/constants';
 import {
   getRewrittenUrl,
   isRewrite,
   unstable_getResponseFromNextConfig,
 } from 'next/experimental/testing/server';
 import { describe, expect, test } from 'vitest';
-import nextConfig from '../../next.config';
+import configure from '../../next.config';
+
+const nextConfig = configure(PHASE_PRODUCTION_SERVER);
 
 describe('legacy report compatibility routing', () => {
   test.each([

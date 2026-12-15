@@ -31,7 +31,7 @@ function maapTheme(mode: 'light' | 'dark') {
         secondary: dark ? raised : '#f5f5f5',
         elevated: surface,
       },
-      action: { selectedBorder: primary.main },
+      action: { selected: dark ? '#173762' : '#dbeafe', selectedBorder: primary.main },
     },
     typography: {
       fontFamily: 'Satoshi, system-ui, sans-serif',

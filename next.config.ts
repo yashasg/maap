@@ -269,9 +269,12 @@ const config = withNextIntl({
 
 export default function (phase: string) {
   if (phase === PHASE_DEVELOPMENT_SERVER || phase === PHASE_PRODUCTION_BUILD) {
-    cpSync('node_modules/@grafana/ui/dist/public/img/icons', 'public/grafana/img/icons', {
-      recursive: true,
-    });
+    const icons = 'public/grafana/img/icons';
+    cpSync('node_modules/@grafana/ui/dist/public/img/icons', icons, { recursive: true });
+    // Grafana 13.4 ships the animated Spinner component but omits its SVG.
+    cpSync(`${icons}/unicons/sync.svg`, `${icons}/unicons/spinner.svg`);
   }
-  return config;
+  return phase === PHASE_DEVELOPMENT_SERVER
+    ? { ...config, pageExtensions: ['dev.tsx', 'tsx', 'ts', 'jsx', 'js'] }
+    : config;
 }
