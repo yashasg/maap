@@ -256,6 +256,8 @@ test('switches app and system version groupings without changing identity totals
   const { user } = render(<OverviewScreen websiteId="website-1" />);
 
   await user.click(screen.getByRole('button', { name: 'Builds' }));
+  expect(screen.getByRole('button', { name: 'Builds', pressed: true })).toHaveFocus();
+  expect(screen.getByRole('button', { name: 'Versions', pressed: false })).toBeVisible();
   expect(screen.getByText('200')).toBeInTheDocument();
 
   await user.click(screen.getByRole('button', { name: 'Minor' }));
@@ -374,14 +376,29 @@ test('applies the persisted overview layout and color scheme as presentation onl
   expect(screen.queryByText(/^Sessions$/)).not.toBeInTheDocument();
 });
 
+test('refreshes both periods without hiding loaded results or allowing duplicate requests', async () => {
+  const { user, rerender } = render(<OverviewScreen websiteId="website-1" />, {
+    route: '/websites/website-1?date=7day&compare=prev',
+  });
+  const button = screen.getByRole('button', { name: 'Refresh overview' });
+  await user.click(button);
+  expect(refetch).toHaveBeenCalledTimes(2);
+  overviewState.isFetching = true;
+  rerender(<OverviewScreen websiteId="website-1" />);
+  expect(button).toBeDisabled();
+  expect(button).toHaveAttribute('aria-busy', 'true');
+  expect(button).toHaveTextContent('Refreshing…');
+  expect(screen.getByRole('listbox')).toBeVisible();
+});
+
 test('shows explicit period comparison labels, KPI deltas, paired chart data, and non-causality reminder', async () => {
   const { user } = render(<OverviewScreen websiteId="website-1" />, {
     route: '/websites/website-1?date=7day&compare=prev&testMode=true',
   });
 
-  expect(
-    screen.getByText('Nov 18 – Nov 20 vs Nov 15 – Nov 17 (Previous period)'),
-  ).toBeInTheDocument();
+  const legend = screen.getByRole('group', { name: 'Chart series' });
+  expect(within(legend).getByText('Nov 18 – Nov 20')).toBeVisible();
+  expect(within(legend).getByText('Nov 15 – Nov 17 (Previous period)')).toBeVisible();
   expect(screen.getByText('+50.0% (+1 vs 2 in Nov 15 – Nov 17)')).toBeInTheDocument();
   expect(screen.getByText('+37.5% (+3 vs 8 in Nov 15 – Nov 17)')).toBeInTheDocument();
   expect(
@@ -495,6 +512,19 @@ test('renders evidence-grounded synthesis items with scoped report links and hon
   ).toBeInTheDocument();
 });
 
+test('keeps a tapped day readable after touch release until dismissed', async () => {
+  const { user } = render(<OverviewScreen websiteId="website-1" />);
+  const plot = screen.getByRole('listbox');
+  act(() => plot.focus());
+  const touch = { pointerId: 1, pointerType: 'touch' };
+  fireEvent.pointerDown(plot, touch);
+  fireEvent.pointerUp(plot, touch);
+  fireEvent.pointerLeave(plot, touch);
+  expect(screen.getByRole('status')).toHaveTextContent('Nov 18: 1 app identity');
+  await user.keyboard('{Escape}');
+  expect(screen.queryByRole('status')).not.toBeInTheDocument();
+});
+
 test('isolates active drag pointer and recovers cleanly after pointercancel and window blur', () => {
   render(<OverviewScreen websiteId="website-1" />);
 
@@ -540,9 +570,9 @@ test('shows non-blocking retry notice when comparison query fails while primary 
   });
 
   expect(screen.getByRole('heading', { name: 'Daily Active App Identities' })).toBeInTheDocument();
-  const notice = screen.getByText('Comparison period unavailable; showing selected period only.');
-  expect(notice).toBeInTheDocument();
-  const retry = within(notice.parentElement as HTMLElement).getByRole('button', { name: 'Retry' });
+  const notice = screen.getByRole('status');
+  expect(notice).toHaveTextContent('Comparison period unavailable; showing selected period only.');
+  const retry = within(notice).getByRole('button', { name: 'Retry' });
   await user.click(retry);
   expect(refetch).toHaveBeenCalledTimes(1);
 });

@@ -1,6 +1,18 @@
 'use client';
 
-import { Button, Heading, Icon, Text } from '@umami/react-zen';
+import {
+  Badge,
+  Banner,
+  Box,
+  Button,
+  ButtonGroup,
+  EmptyState,
+  Icon,
+  Stack,
+  Text,
+  useTheme2,
+} from '@grafana/ui';
+import { useTranslations } from 'next-intl';
 import {
   type CSSProperties,
   type KeyboardEvent,
@@ -11,8 +23,7 @@ import {
   useState,
 } from 'react';
 import Link from '@/components/common/Link';
-import { LoadingPanel } from '@/components/common/LoadingPanel';
-import { Panel } from '@/components/common/Panel';
+import { MaapGrafanaProvider } from '@/components/grafana/MaapGrafanaProvider';
 import { useDateParameters, useDateRange, useNavigation } from '@/components/hooks';
 import { useAnalyticsQuery } from '@/components/hooks/queries/useAnalyticsQuery';
 import {
@@ -21,7 +32,6 @@ import {
 } from '@/components/hooks/queries/useAppSettingsQuery';
 import { useWebsiteAnnotationsQuery } from '@/components/hooks/queries/useWebsiteAnnotationsQuery';
 import { useWindowEvent } from '@/components/hooks/useWindowEvent';
-import { RefreshCw } from '@/components/icons';
 import { APP_COLOR_PALETTES, DEFAULT_APP_SETTINGS } from '@/lib/app-settings';
 import { formatLongNumber } from '@/lib/format';
 import { OverviewSkeleton } from '../ReportSkeleton';
@@ -62,15 +72,17 @@ interface AppOverviewData {
   };
 }
 
+const dayFormatter = new Intl.DateTimeFormat(undefined, {
+  month: 'short',
+  day: 'numeric',
+  timeZone: 'UTC',
+});
+
 function formatDate(value: string) {
   if (!value) return '—';
   const date = new Date(`${value}T00:00:00Z`);
   if (Number.isNaN(date.getTime())) return value;
-  return new Intl.DateTimeFormat(undefined, {
-    month: 'short',
-    day: 'numeric',
-    timeZone: 'UTC',
-  }).format(date);
+  return dayFormatter.format(date);
 }
 
 function formatScopeDate(iso: string, timezone: string) {
@@ -83,11 +95,7 @@ function formatScopeDate(iso: string, timezone: string) {
       timeZone: timezone,
     }).format(date);
   } catch {
-    return new Intl.DateTimeFormat(undefined, {
-      month: 'short',
-      day: 'numeric',
-      timeZone: 'UTC',
-    }).format(date);
+    return dayFormatter.format(date);
   }
 }
 
@@ -143,11 +151,31 @@ function identityUnit(count: number) {
   return count === 1 ? 'app identity' : 'app identities';
 }
 
-function ScopeTag({ testMode }: { testMode: boolean }) {
+const panel = {
+  backgroundColor: 'primary',
+  borderColor: 'weak',
+  borderStyle: 'solid',
+  borderRadius: 'default',
+  display: 'flex',
+  direction: 'column',
+  gap: 2,
+  minWidth: 0,
+  padding: { xs: 1.5, md: 2.5 },
+} as const;
+
+function PanelTitle({ title, testMode }: { title: string; testMode: boolean }) {
+  const t = useTranslations('appReportsNav');
   return (
-    <span className={styles.scopeTag} data-scope={testMode ? 'test' : 'release'}>
-      {testMode ? 'Test data' : 'Release data'}
-    </span>
+    <Stack alignItems="center" wrap="wrap">
+      <Text element="h2" variant="h5" weight="bold">
+        {title}
+      </Text>
+      <Badge
+        color={testMode ? 'orange' : 'darkgrey'}
+        data-scope={testMode ? 'test' : 'release'}
+        text={t(testMode ? 'scope-test' : 'scope-release')}
+      />
+    </Stack>
   );
 }
 
@@ -165,6 +193,7 @@ function DailyUsersChart({
   annotations?: TimelineAnnotation[];
 }) {
   const chartId = useId();
+  const t = useTranslations('appReportsNav');
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const activePointerIdRef = useRef<number | null>(null);
   const plotRef = useRef<HTMLDivElement | null>(null);
@@ -341,18 +370,12 @@ function DailyUsersChart({
 
   return (
     <div className={styles.chart}>
-      {hasCompare && (
-        <div className={styles.chartLegend} aria-label="Chart series">
-          <span className={styles.legendItem}>
-            <span className={styles.legendSwatch} data-series="current" aria-hidden="true" />
-            {currentPeriodLabel || 'Selected period'}
-          </span>
-          <span className={styles.legendItem}>
-            <span className={styles.legendSwatch} data-series="compare" aria-hidden="true" />
-            {comparePeriodLabel || 'Comparison period'}
-          </span>
-        </div>
-      )}
+      <div className={styles.chartLegend} role="group" aria-label="Chart series">
+        <span className={styles.legendItem}>{currentPeriodLabel || 'Selected period'}</span>
+        {hasCompare && (
+          <span className={styles.legendItem}>{comparePeriodLabel || 'Comparison period'}</span>
+        )}
+      </div>
       <div className={styles.chartBody}>
         <div className={styles.yAxis} aria-hidden="true">
           {yTicks.map(tick => (
@@ -383,8 +406,11 @@ function DailyUsersChart({
           onPointerUp={handlePointerUp}
           onPointerCancel={handlePointerCancel}
           onLostPointerCapture={handleLostPointerCapture}
-          onPointerLeave={() => {
-            if (activePointerIdRef.current === null) setSelectedDate(null);
+          onPointerLeave={event => {
+            // Touch browsers dispatch pointerleave as soon as a finger lifts.
+            if (event.pointerType !== 'touch' && activePointerIdRef.current === null) {
+              setSelectedDate(null);
+            }
           }}
         >
           {/* ponytail: SVG stretches only area/line/gridlines; HTML renders crisp text & round dots */}
@@ -412,6 +438,17 @@ function DailyUsersChart({
             {compareLine && <path className={styles.compareLine} d={compareLine} />}
             {line && <path className={styles.line} d={line} />}
           </svg>
+          {activePoint && (
+            <div
+              className={styles.cursor}
+              aria-hidden="true"
+              style={{ left: `${activePoint.xPct}%` }}
+            >
+              {activePoint.compareYPct != null && (
+                <span style={{ bottom: `${activePoint.compareYPct}%` }} />
+              )}
+            </div>
+          )}
           {points.map(point => {
             const label = formatPointReadout(point);
             const isActive = activePoint?.x === point.x;
@@ -428,19 +465,6 @@ function DailyUsersChart({
               />
             );
           })}
-          {activePoint && (
-            <div
-              className={styles.chartTooltip}
-              role="status"
-              aria-live="polite"
-              style={{ left: `${activePoint.xPct}%`, bottom: `${activePoint.yPct}%` }}
-              data-align={
-                activePoint.xPct < 15 ? 'start' : activePoint.xPct > 85 ? 'end' : 'center'
-              }
-            >
-              {formatPointReadout(activePoint)}
-            </div>
-          )}
         </div>
         <div className={styles.xAxis} aria-hidden="true">
           {labelIndexes.map(index => {
@@ -464,9 +488,18 @@ function DailyUsersChart({
           })}
         </div>
       </div>
-      {!values.some(value => value.y > 0) && (
-        <div className={styles.chartEmpty}>No app identity activity in this period</div>
-      )}
+      <div className={styles.readout}>
+        <span id={`${chartId}-help`}>
+          {safeValues.some(value => value.y > 0)
+            ? t('inspect-daily')
+            : 'No app identity activity in this period'}
+        </span>
+        {activePoint && (
+          <Text role="status" dir="auto" weight="bold" tabular>
+            {formatPointReadout(activePoint)}
+          </Text>
+        )}
+      </div>
       {matchedAnnotations.length > 0 && (
         <ul className={styles.annotationList} aria-label="Timeline markers">
           {matchedAnnotations.map(item => (
@@ -481,13 +514,13 @@ function DailyUsersChart({
           A change after a release or across periods shows timing, not proof the release caused it.
         </p>
       )}
-      <p id={`${chartId}-help`} className={styles.chartHelp}>
-        Use Left, Right, Home, or End keys to inspect daily values.
-      </p>
       <details className={styles.chartTableDetails}>
-        <summary>View daily data table</summary>
+        <summary>
+          <Icon name="angle-down" />
+          {t('daily-table')}
+        </summary>
         <div className={styles.chartTableWrap}>
-          <table className={styles.chartTable}>
+          <table className={styles.chartTable} aria-label="Daily active app identities">
             <thead>
               <tr>
                 <th scope="col">Date</th>
@@ -538,44 +571,59 @@ function Fact({
 }) {
   return (
     <div className={styles.fact}>
-      <span className={styles.factLabel}>{label}</span>
-      <strong className={styles.factValue}>{value}</strong>
-      {delta && <span className={styles.factDelta}>{delta}</span>}
-      {detail && <span className={styles.factDetail}>{detail}</span>}
+      <Text variant="body" weight="medium">
+        {label}
+      </Text>
+      <Text variant="h1" weight="bold" tabular>
+        {value}
+      </Text>
+      {delta && (
+        <Text variant="bodySmall" weight="bold" tabular dir="auto">
+          {delta}
+        </Text>
+      )}
+      {detail && (
+        <Text variant="bodySmall" color="secondary">
+          {detail}
+        </Text>
+      )}
     </div>
   );
 }
 
-function SegmentedControl({
+function SegmentedControl<T extends string>({
   value,
   options,
   onChange,
   label,
 }: {
-  value: string;
-  options: Array<{ value: string; label: string }>;
-  onChange: (value: string) => void;
+  value: T;
+  options: Array<{ value: T; label: string }>;
+  onChange: (value: T) => void;
   label: string;
 }) {
   return (
-    <div className={styles.segmented} role="group" aria-label={label}>
+    <ButtonGroup className={styles.segmented} role="group" aria-label={label}>
       {options.map(option => (
-        <button
+        <Button
           key={option.value}
           type="button"
+          variant={value === option.value ? 'primary' : 'secondary'}
           aria-pressed={value === option.value}
           onClick={() => onChange(option.value)}
         >
           {option.label}
-        </button>
+        </Button>
       ))}
-    </div>
+    </ButtonGroup>
   );
 }
 
 function Breakdown({ values, total }: { values: BreakdownValue[]; total: number }) {
   if (!values.length || !Number.isFinite(total) || total <= 0) {
-    return <div className={styles.empty}>No app identity data for this period</div>;
+    return (
+      <EmptyState variant="not-found" hideImage message="No app identity data for this period" />
+    );
   }
 
   return (
@@ -588,7 +636,7 @@ function Breakdown({ values, total }: { values: BreakdownValue[]; total: number 
           <div className={styles.breakdownRow} key={item.value}>
             <div className={styles.breakdownLabel}>
               <span title={item.value}>{item.value}</span>
-              <strong>
+              <strong dir="auto">
                 {formatLongNumber(safeUsers)} {identityUnit(safeUsers)} · {rawPct.toFixed(1)}% of
                 selected range
               </strong>
@@ -624,6 +672,16 @@ function aggregateSystemVersions(values: BreakdownValue[], mode: 'major' | 'mino
 }
 
 export default function Screen({ websiteId }: { websiteId: string }) {
+  return (
+    <MaapGrafanaProvider>
+      <Overview websiteId={websiteId} />
+    </MaapGrafanaProvider>
+  );
+}
+
+function Overview({ websiteId }: { websiteId: string }) {
+  const theme = useTheme2();
+  const t = useTranslations();
   const { query: navQuery, renderUrl } = useNavigation();
   const { startAt, endAt, startDate, endDate, timezone } = useDateParameters();
   const { dateCompare, hasComparison, isAllTime } = useDateRange({ timezone });
@@ -660,6 +718,7 @@ export default function Screen({ websiteId }: { websiteId: string }) {
   const cachedSettings = useMemo(() => readCachedAppSettings(websiteId), [websiteId]);
 
   const data = query.data;
+  const refreshing = query.isFetching || compareQuery.isFetching;
   const compareData = isComparing ? compareQuery.data : undefined;
   // ponytail: reuse last persisted display settings while loading to prevent layout/accent shift
   const settings = settingsQuery.data
@@ -695,7 +754,9 @@ export default function Screen({ websiteId }: { websiteId: string }) {
   const comparePeriodLabel = compareData
     ? formatPeriodRange(compareData.dailyUsers[0]?.x, compareData.dailyUsers.at(-1)?.x)
     : '';
-  const compareKindLabel = compareMode === 'yoy' ? 'Previous year' : 'Previous period';
+  const compareKindLabel = t(
+    compareMode === 'yoy' ? 'label.previous-year' : 'label.previous-period',
+  );
 
   const reportHref = (slug: string) =>
     renderUrl(`/websites/${websiteId}/app-reports/${slug}`, {
@@ -765,7 +826,7 @@ export default function Screen({ websiteId }: { websiteId: string }) {
       .filter(Boolean)
       .join('–'),
     timezone,
-    testMode ? 'Test data' : 'Release data',
+    t(testMode ? 'appReportsNav.scope-test' : 'appReportsNav.scope-release'),
   ]
     .filter(Boolean)
     .join(' · ');
@@ -777,8 +838,16 @@ export default function Screen({ websiteId }: { websiteId: string }) {
       }`}
       style={
         {
-          '--overview-palette-accent': palette[0],
-          '--overview-palette-accent-soft': palette[1] ?? palette[0],
+          '--overview-accent':
+            theme.isDark && settings.colorScheme === 'emo' ? '#d4d4dc' : palette[0],
+          '--surface': theme.colors.background.primary,
+          '--secondary': theme.colors.background.secondary,
+          '--muted': theme.colors.text.secondary,
+          '--border': theme.colors.border.weak,
+          '--primary': theme.colors.primary.main,
+          '--radius': theme.shape.radius.default,
+          color: theme.colors.text.primary,
+          gap: theme.spacing(2),
         } as CSSProperties
       }
       data-overview-layout={settings.overviewLayout}
@@ -787,90 +856,87 @@ export default function Screen({ websiteId }: { websiteId: string }) {
       aria-label="Overview"
     >
       {settingsQuery.error && !settingsQuery.isLoading && (
-        <div className={styles.settingsNotice} role="status">
-          <span>Using default display; settings unavailable.</span>
-          <Button
-            size="sm"
-            variant="quiet"
-            isDisabled={settingsQuery.isFetching}
-            onPress={() => settingsQuery.refetch()}
-          >
-            Retry
-          </Button>
-        </div>
+        <Banner
+          compact
+          variant="warning"
+          role="status"
+          action={
+            <Button disabled={settingsQuery.isFetching} onClick={() => settingsQuery.refetch()}>
+              {t('appReportsNav.retry')}
+            </Button>
+          }
+        >
+          Using default display; settings unavailable.
+        </Banner>
       )}
 
       {isComparing && compareQuery.error && !compareQuery.isLoading && data && (
-        <div className={styles.settingsNotice} role="status">
-          <span>Comparison period unavailable; showing selected period only.</span>
-          <Button
-            size="sm"
-            variant="quiet"
-            isDisabled={compareQuery.isFetching}
-            onPress={() => compareQuery.refetch()}
-          >
-            Retry
-          </Button>
-        </div>
+        <Banner
+          compact
+          variant="warning"
+          role="status"
+          action={
+            <Button disabled={compareQuery.isFetching} onClick={() => compareQuery.refetch()}>
+              {t('appReportsNav.retry')}
+            </Button>
+          }
+        >
+          Comparison period unavailable; showing selected period only.
+        </Banner>
       )}
 
       {query.error && !query.isLoading && !data ? (
-        <Panel className={styles.errorPanel} role="alert">
-          <Heading size="base">Couldn’t load Overview</Heading>
-          <p className={styles.errorScope}>Selected scope: {scopeSummary}</p>
-          <p className={styles.errorCauses}>
+        <Banner
+          variant="error"
+          action={
+            <Button disabled={query.isFetching} onClick={() => query.refetch()}>
+              {t('appReportsNav.retry')}
+            </Button>
+          }
+        >
+          <Text element="h2" variant="h5" weight="bold">
+            Couldn’t load Overview
+          </Text>
+          <Text element="p" weight="medium">
+            Selected scope: {scopeSummary}
+          </Text>
+          <Text element="p">
             The analytics service may be temporarily unavailable, your session may have expired, or
             the selected date range timed out.
-          </p>
-          <Button isDisabled={query.isFetching} onPress={() => query.refetch()}>
-            Retry
-          </Button>
-        </Panel>
+          </Text>
+        </Banner>
       ) : (
-        <LoadingPanel
-          data={data}
-          isLoading={query.isLoading}
-          isFetching={query.isFetching && !data}
+        <Stack
+          direction="column"
+          gap={2}
+          minWidth={0}
           minHeight="32rem"
-          loadingContent={<OverviewSkeleton />}
+          aria-busy={refreshing || query.isLoading}
         >
-          {data && (
+          {!data ? (
+            <OverviewSkeleton />
+          ) : (
             <>
-              <Panel className={styles.dailyPanel}>
-                <div className={styles.panelHeading}>
-                  <div>
-                    <div className={styles.panelTitleRow}>
-                      <Heading size="base">Daily Active App Identities</Heading>
-                      <ScopeTag testMode={testMode} />
-                    </div>
-                    <Text color="muted" size="sm">
-                      Distinct clientUser IDs reported by the SDK per calendar day in{' '}
-                      {data.range.timezone}
-                    </Text>
-                  </div>
-                  <div className={styles.panelMeta}>
-                    <Text color="muted" size="sm">
-                      {currentPeriodLabel}
-                      {compareData && comparePeriodLabel
-                        ? ` vs ${comparePeriodLabel} (${compareKindLabel})`
-                        : ''}
-                    </Text>
-                    <Button
-                      size="sm"
-                      variant="quiet"
-                      aria-label="Refresh overview"
-                      isDisabled={query.isFetching || compareQuery.isFetching}
-                      onPress={() => {
-                        query.refetch();
-                        if (isComparing) compareQuery.refetch();
-                      }}
-                    >
-                      <Icon>
-                        <RefreshCw />
-                      </Icon>
-                      Refresh
-                    </Button>
-                  </div>
+              <Box {...panel}>
+                <div className={styles.chartHeading}>
+                  <PanelTitle title="Daily Active App Identities" testMode={testMode} />
+                  <Button
+                    variant="secondary"
+                    icon="sync"
+                    aria-label={t('appReportsNav.refresh-overview')}
+                    aria-busy={refreshing}
+                    disabled={refreshing}
+                    onClick={() => {
+                      query.refetch();
+                      if (isComparing) compareQuery.refetch();
+                    }}
+                  >
+                    {refreshing ? t('appReportsNav.refreshing') : t('label.refresh')}
+                  </Button>
+                  <Text color="secondary" variant="body">
+                    Distinct clientUser IDs reported by the SDK per calendar day in{' '}
+                    {data.range.timezone}
+                  </Text>
                 </div>
                 <DailyUsersChart
                   values={data.dailyUsers}
@@ -881,7 +947,7 @@ export default function Screen({ websiteId }: { websiteId: string }) {
                   }
                   annotations={timelineAnnotations}
                 />
-              </Panel>
+              </Box>
 
               <div className={styles.metricStrip}>
                 <Fact
@@ -920,25 +986,20 @@ export default function Screen({ websiteId }: { websiteId: string }) {
               </div>
 
               <div className={styles.detailGrid}>
-                <Panel className={styles.detailPanel}>
-                  <div className={styles.panelHeading}>
-                    <div>
-                      <div className={styles.panelTitleRow}>
-                        <Heading size="base">App Identity Retention</Heading>
-                        <ScopeTag testMode={testMode} />
-                      </div>
-                      <Text color="muted" size="sm">
-                        New app identities returning on the exact day; cohorts are eligible only
-                        when first-seen day + N falls inside the selected range.
-                      </Text>
-                    </div>
+                <Box {...panel}>
+                  <div>
+                    <PanelTitle title="App Identity Retention" testMode={testMode} />
+                    <Text color="secondary" variant="body">
+                      New app identities returning on the exact day; cohorts are eligible only when
+                      first-seen day + N falls inside the selected range.
+                    </Text>
                   </div>
                   <div className={styles.retention}>
                     {data.retention.map(item => (
                       <div className={styles.retentionRow} key={item.day}>
                         <div className={styles.retentionLabel}>
                           <span>Day {item.day}</span>
-                          <strong>
+                          <strong dir="auto">
                             {item.eligibleUsers > 0 && item.percentage != null
                               ? `${formatLongNumber(item.returningUsers)} of ${formatLongNumber(item.eligibleUsers)} identities returned · ${item.percentage.toFixed(1)}%`
                               : '0 eligible identities · —'}
@@ -955,26 +1016,23 @@ export default function Screen({ websiteId }: { websiteId: string }) {
                     ))}
                   </div>
                   {!data.retention.some(item => item.eligibleUsers > 0) && (
-                    <div className={styles.empty}>
+                    <Text color="secondary" variant="body">
                       The selected range has no app identity cohort old enough to measure.
-                    </div>
+                    </Text>
                   )}
-                </Panel>
+                </Box>
 
-                <Panel className={styles.detailPanel}>
+                <Box {...panel}>
                   <div className={styles.panelHeading}>
-                    <div className={styles.panelTitleRow}>
-                      <Heading size="base">App Versions</Heading>
-                      <ScopeTag testMode={testMode} />
-                    </div>
+                    <PanelTitle title="App Versions" testMode={testMode} />
                     <SegmentedControl
-                      label="App version grouping"
+                      label={t('appReportsNav.app-version-grouping')}
                       value={appMode}
                       options={[
-                        { value: 'versions', label: 'Versions' },
-                        { value: 'builds', label: 'Builds' },
+                        { value: 'versions', label: t('appReportsNav.versions') },
+                        { value: 'builds', label: t('appReportsNav.builds') },
                       ]}
-                      onChange={value => setAppMode(value as 'versions' | 'builds')}
+                      onChange={setAppMode}
                     />
                   </div>
                   <Breakdown
@@ -985,48 +1043,37 @@ export default function Screen({ websiteId }: { websiteId: string }) {
                         : data.dimensions.buildNumber
                     }
                   />
-                </Panel>
+                </Box>
 
-                <Panel className={styles.detailPanel}>
+                <Box {...panel}>
                   <div className={styles.panelHeading}>
-                    <div className={styles.panelTitleRow}>
-                      <Heading size="base">System Versions</Heading>
-                      <ScopeTag testMode={testMode} />
-                    </div>
+                    <PanelTitle title="System Versions" testMode={testMode} />
                     <SegmentedControl
-                      label="System version grouping"
+                      label={t('appReportsNav.system-version-grouping')}
                       value={systemMode}
                       options={[
-                        { value: 'major', label: 'Major' },
-                        { value: 'minor', label: 'Minor' },
+                        { value: 'major', label: t('appReportsNav.major') },
+                        { value: 'minor', label: t('appReportsNav.minor') },
                       ]}
-                      onChange={value => setSystemMode(value as 'major' | 'minor')}
+                      onChange={setSystemMode}
                     />
                   </div>
                   <Breakdown total={data.summary.users} values={systemVersions} />
-                </Panel>
+                </Box>
               </div>
 
-              <Panel
-                className={styles.synthesisPanel}
-                aria-label="What changed and next to investigate"
-              >
-                <div className={styles.panelHeading}>
-                  <div>
-                    <div className={styles.panelTitleRow}>
-                      <Heading size="base">What changed &amp; next to investigate</Heading>
-                      <ScopeTag testMode={testMode} />
-                    </div>
-                    <Text color="muted" size="sm">
-                      Observed signals from this Overview range with direct report links.
-                    </Text>
-                  </div>
+              <Box {...panel} element="section" aria-label="What changed and next to investigate">
+                <div>
+                  <PanelTitle title="What changed &amp; next to investigate" testMode={testMode} />
+                  <Text color="secondary" variant="body">
+                    Observed signals from this Overview range with direct report links.
+                  </Text>
                 </div>
                 {synthesisItems.length > 0 ? (
                   <ul className={styles.synthesisList}>
                     {synthesisItems.map(item => (
                       <li key={item.id} className={styles.synthesisItem}>
-                        <span>{item.text}</span>
+                        <span dir="auto">{item.text}</span>
                         <Link className={styles.synthesisLink} href={item.href}>
                           {item.linkLabel}
                         </Link>
@@ -1045,10 +1092,10 @@ export default function Screen({ websiteId }: { websiteId: string }) {
                   <Link href={reportHref('retention')}>Customers</Link>
                   <Link href={reportHref('versions')}>Versions</Link>
                 </nav>
-              </Panel>
+              </Box>
             </>
           )}
-        </LoadingPanel>
+        </Stack>
       )}
     </section>
   );
