@@ -12,14 +12,6 @@ const COLLECT_PATH = '/api/send';
 const LOGIN_PATH = '/login';
 const BASE_PATH = process.env.BASE_PATH || '';
 
-const apiHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': '*',
-  'Access-Control-Allow-Methods': 'GET, DELETE, POST, PUT, PATCH, OPTIONS',
-  'Access-Control-Max-Age': process.env.CORS_MAX_AGE || '86400',
-  'Cache-Control': 'no-cache',
-};
-
 const trackerHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Cache-Control': 'public, max-age=86400, must-revalidate',
@@ -36,7 +28,7 @@ function customCollectEndpoint(request: NextRequest) {
 
     if (matchesConfiguredPath(url.pathname, collectEndpoint, BASE_PATH)) {
       url.pathname = COLLECT_PATH;
-      return NextResponse.rewrite(url, { headers: apiHeaders });
+      return NextResponse.rewrite(url);
     }
   }
 }

@@ -459,18 +459,15 @@ pub fn extract_client_ip(headers: &HeaderMap) -> String {
 }
 
 fn browser_origin(headers: &HeaderMap) -> Option<Url> {
-    let origin = Url::parse(headers.get(header::ORIGIN)?.to_str().ok()?).ok()?;
-    (matches!(origin.scheme(), "http" | "https")
-        && origin.host_str().is_some()
-        && origin.username().is_empty()
-        && origin.password().is_none()
-        && origin.path() == "/"
-        && origin.query().is_none()
-        && origin.fragment().is_none())
-    .then_some(origin)
+    let mut values = headers.get_all(header::ORIGIN).iter();
+    let value = values.next()?.to_str().ok()?;
+    if values.next().is_some() {
+        return None;
+    }
+    Url::parse(&crate::app_settings::normalize_browser_origin(value)?).ok()
 }
 
-pub(super) fn is_allowed_collection_origin(
+fn is_allowed_collection_origin(
     headers: &HeaderMap,
     domain: Option<&str>,
     hostname: Option<&str>,
@@ -478,7 +475,9 @@ pub(super) fn is_allowed_collection_origin(
 ) -> bool {
     // Origin is browser context, not authentication. Native/server SDKs omit it.
     if !headers.contains_key(header::ORIGIN) {
-        return true;
+        return !["sec-fetch-site", "x-umami-website-id", "x-umami-hostname"]
+            .iter()
+            .any(|name| headers.contains_key(*name));
     }
     let Some(origin) = browser_origin(headers) else {
         return false;
@@ -486,12 +485,15 @@ pub(super) fn is_allowed_collection_origin(
     let Some(domain) = domain.filter(|domain| !domain.is_empty()) else {
         return false;
     };
-    let domain = if domain.contains("://") {
-        domain.to_string()
-    } else {
-        format!("https://{domain}")
-    };
-    let Ok(registered) = Url::parse(&domain) else {
+    if domain.contains('/')
+        || matches!(
+            domain.to_ascii_lowercase().as_str(),
+            "app.ios" | "app.macos" | "app.android"
+        )
+    {
+        return false;
+    }
+    let Ok(registered) = Url::parse(&format!("https://{domain}")) else {
         return false;
     };
     let canonical = |url: &Url| {
@@ -515,6 +517,126 @@ pub(super) fn is_allowed_collection_origin(
                 .join(url)
                 .is_ok_and(|url| canonical(&url) == expected)
         })
+}
+
+// OPTIONS has no property ID. A POST must match the specific property on every
+// request, even if its session token or the browser's preflight is cached.
+pub(super) async fn collection_origin(
+    pool: &PgPool,
+    headers: &HeaderMap,
+    website_id: Option<Uuid>,
+    hostname: Option<&str>,
+    url: Option<&str>,
+) -> Result<bool, CollectionError> {
+    let denied = || {
+        (
+            StatusCode::FORBIDDEN,
+            "Origin does not match the registered website domain.".to_string(),
+        )
+    };
+    if !headers.contains_key(header::ORIGIN) {
+        return is_allowed_collection_origin(headers, None, None, None)
+            .then_some(false)
+            .ok_or_else(denied);
+    }
+    let origin = browser_origin(headers).ok_or_else(denied)?;
+    let host = origin.host_str().ok_or_else(denied)?;
+    let row: Option<(Option<String>, bool)> = sqlx::query_as(
+        r#"SELECT w.domain, o.origin IS NOT NULL
+           FROM website w
+           LEFT JOIN website_browser_origin o ON o.website_id = w.website_id AND o.origin = $2
+           LEFT JOIN team t ON t.team_id = w.team_id
+           WHERE w.deleted_at IS NULL AND t.deleted_at IS NULL
+             AND (w.website_id = $1 OR ($1::uuid IS NULL AND (
+               o.origin IS NOT NULL OR (
+                 lower(w.domain) NOT IN ('app.ios', 'app.macos', 'app.android')
+                 AND regexp_replace(lower(w.domain), '^www[.]|:[0-9]+$', '', 'g') = $3
+               )
+             )))
+           LIMIT 1"#,
+    )
+    .bind(website_id)
+    .bind(origin.origin().ascii_serialization())
+    .bind(
+        host.strip_prefix("www.")
+            .unwrap_or(host)
+            .trim_end_matches('.'),
+    )
+    .fetch_optional(pool)
+    .await
+    .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?;
+    let (domain, listed) = row.ok_or_else(|| bad_request("Website not found."))?;
+    let valid = if listed {
+        hostname
+            .filter(|value| !value.is_empty())
+            .is_none_or(|value| {
+                Url::parse(&format!("{}://{value}", origin.scheme()))
+                    .is_ok_and(|url| url.host_str() == Some(host))
+            })
+            && url.filter(|value| !value.is_empty()).is_none_or(|value| {
+                origin
+                    .join(value)
+                    .is_ok_and(|url| url.origin() == origin.origin())
+            })
+    } else {
+        is_allowed_collection_origin(headers, domain.as_deref(), hostname, url)
+    };
+    valid.then_some(listed).ok_or_else(denied)
+}
+
+#[derive(Clone, Copy)]
+struct OriginApproval(bool);
+
+pub(super) fn with_origin_approval(mut response: Response, approved: bool) -> Response {
+    response.extensions_mut().insert(OriginApproval(approved));
+    response
+}
+
+pub(super) async fn collection_cors(
+    State(state): State<AppState>,
+    method: axum::http::Method,
+    headers: HeaderMap,
+    mut response: Response,
+) -> Response {
+    let origin = headers.get(header::ORIGIN).cloned();
+    let decision = response.extensions().get::<OriginApproval>();
+    let mut approved = decision.is_some_and(|decision| decision.0);
+    if origin.is_some()
+        && decision.is_none()
+        && (method == axum::http::Method::OPTIONS || response.status() == StatusCode::BAD_REQUEST)
+    {
+        if let Some(pool) = &state.db {
+            match collection_origin(pool, &headers, None, None, None).await {
+                Ok(_) => approved = true,
+                Err((StatusCode::INTERNAL_SERVER_ERROR, _)) => {
+                    response =
+                        error_response(StatusCode::INTERNAL_SERVER_ERROR, "Collection failed.");
+                }
+                Err(_) => {}
+            }
+        }
+    }
+    let headers = response.headers_mut();
+    headers.append(header::VARY, HeaderValue::from_static("Origin"));
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+    if let Some(origin) = origin.filter(|_| approved) {
+        headers.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, origin);
+        headers.insert(
+            header::ACCESS_CONTROL_ALLOW_HEADERS,
+            HeaderValue::from_static(
+                "Content-Type, x-umami-cache, x-umami-website-id, x-umami-hostname",
+            ),
+        );
+        headers.insert(
+            header::ACCESS_CONTROL_ALLOW_METHODS,
+            HeaderValue::from_static("POST, OPTIONS"),
+        );
+        headers.insert(
+            header::ACCESS_CONTROL_MAX_AGE,
+            HeaderValue::from_static("86400"),
+        );
+    }
+    response
 }
 
 fn map_signal_for_request(
@@ -1353,6 +1475,7 @@ async fn save_event(
     session: &ResolvedSession,
     created_at: DateTime<Utc>,
     event_type: i32,
+    listed: bool,
 ) -> Result<(), CollectionError> {
     let (url, mut url_path) = parse_event_url(payload)?;
     if event_type == 5 {
@@ -1497,6 +1620,19 @@ async fn save_event(
     .execute(&mut **tx)
     .await
     .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?;
+    if listed
+        && event_type == 1
+        && !payload
+            .data
+            .as_ref()
+            .is_some_and(|data| data.contains_key("platform"))
+    {
+        sqlx::query("INSERT INTO browser_pageview (event_id) VALUES ($1)")
+            .bind(event_id)
+            .execute(&mut **tx)
+            .await
+            .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?;
+    }
     if event_type != 5 {
         if let Some(data) = &payload.data {
             insert_flattened_data(
@@ -1755,27 +1891,16 @@ async fn persist_error(
         .map_err(|_| bad_request("Invalid eventId."))?;
     let created_at = DateTime::<Utc>::from_timestamp_millis(payload.timestamp.unwrap_or_default())
         .ok_or_else(|| bad_request("Invalid timestamp."))?;
-    let website: Option<(Option<DateTime<Utc>>, Option<String>)> = sqlx::query_as(
-        "SELECT reset_at, domain FROM website WHERE website_id = $1 AND deleted_at IS NULL",
+    let website: Option<Option<DateTime<Utc>>> = sqlx::query_scalar(
+        "SELECT reset_at FROM website WHERE website_id = $1 AND deleted_at IS NULL",
     )
     .bind(website_id)
     .fetch_optional(pool)
     .await
     .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?;
-    let Some((reset_at, domain)) = website else {
+    let Some(reset_at) = website else {
         return Err(bad_request("Website not found."));
     };
-    if !is_allowed_collection_origin(
-        headers,
-        domain.as_deref(),
-        payload.hostname.as_deref(),
-        payload.url.as_deref(),
-    ) {
-        return Err((
-            StatusCode::FORBIDDEN,
-            "Origin does not match the registered website domain.".to_string(),
-        ));
-    }
     if created_at > Utc::now() + chrono::Duration::minutes(5)
         || reset_at.is_some_and(|reset_at| created_at <= reset_at)
     {
@@ -1963,11 +2088,9 @@ async fn persist_send_envelope(
     pool: &PgPool,
     envelope: &SendEnvelope,
     headers: &HeaderMap,
+    approved: &mut bool,
 ) -> Result<Value, CollectionError> {
     validate_envelope(envelope)?;
-    if envelope.kind == "error" {
-        return persist_error(pool, &envelope.payload, headers).await;
-    }
     let payload = &envelope.payload;
     let source_id = [
         payload.website.as_deref(),
@@ -1983,28 +2106,32 @@ async fn persist_send_envelope(
         .website
         .as_deref()
         .and_then(|value| Uuid::parse_str(value).ok());
-    let cache = website_id.and_then(|website_id| parse_cache(headers, website_id));
-    if website_id.is_some() && (cache.is_none() || headers.contains_key(header::ORIGIN)) {
-        let website: Option<(Option<String>,)> = sqlx::query_as(
-            "SELECT domain FROM website WHERE website_id = $1 AND deleted_at IS NULL",
-        )
-        .bind(source_id)
-        .fetch_optional(pool)
-        .await
-        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?;
-        let Some((domain,)) = website else {
-            return Err(bad_request("Website not found."));
-        };
-        if !is_allowed_collection_origin(
+    let mut listed = false;
+    if website_id.is_some() {
+        listed = collection_origin(
+            pool,
             headers,
-            domain.as_deref(),
+            website_id,
             payload.hostname.as_deref(),
             payload.url.as_deref(),
-        ) {
-            return Err((
-                StatusCode::FORBIDDEN,
-                "Origin does not match the registered website domain.".to_string(),
-            ));
+        )
+        .await?;
+        *approved = true;
+    }
+    if envelope.kind == "error" {
+        return persist_error(pool, payload, headers).await;
+    }
+    let cache = website_id.and_then(|website_id| parse_cache(headers, website_id));
+    if website_id.is_some() && cache.is_none() && !headers.contains_key(header::ORIGIN) {
+        let exists: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM website WHERE website_id = $1 AND deleted_at IS NULL)",
+        )
+        .bind(source_id)
+        .fetch_one(pool)
+        .await
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?;
+        if !exists {
+            return Err(bad_request("Website not found."));
         }
     }
     let ip = payload
@@ -2129,12 +2256,12 @@ async fn persist_send_envelope(
                 1
             };
             save_event(
-                &mut tx, payload, source_id, &session, created_at, event_type,
+                &mut tx, payload, source_id, &session, created_at, event_type, listed,
             )
             .await?;
         }
         "performance" => {
-            save_event(&mut tx, payload, source_id, &session, created_at, 5).await?;
+            save_event(&mut tx, payload, source_id, &session, created_at, 5, false).await?;
         }
         "identify" => {
             if let (Some(website_id), Some(distinct_id)) = (website_id, distinct_id.as_deref()) {
@@ -2246,7 +2373,8 @@ pub(super) async fn handle_send(
                 .into_response(),
         );
     };
-    match persist_send_envelope(pool, &envelope, &headers).await {
+    let mut approved = false;
+    let response = match persist_send_envelope(pool, &envelope, &headers, &mut approved).await {
         Ok(body) => with_rust_header(Json(body).into_response()),
         Err((status, message)) => {
             let message = if status == StatusCode::INTERNAL_SERVER_ERROR {
@@ -2263,7 +2391,8 @@ pub(super) async fn handle_send(
             }
             with_rust_header(response)
         }
-    }
+    };
+    with_origin_approval(response, approved)
 }
 
 pub(super) async fn handle_batch(
@@ -2309,6 +2438,7 @@ pub(super) async fn handle_batch(
     };
     let mut details = Vec::new();
     let mut cache = None;
+    let mut approved = false;
     for (index, value) in batch.iter().enumerate() {
         let envelope = match serde_json::from_value::<SendEnvelope>(value.clone()) {
             Ok(envelope) => envelope,
@@ -2323,7 +2453,7 @@ pub(super) async fn handle_batch(
                 continue;
             }
         };
-        match persist_send_envelope(pool, &envelope, &headers).await {
+        match persist_send_envelope(pool, &envelope, &headers, &mut approved).await {
             Ok(response) => {
                 if cache.is_none() {
                     cache = response.get("cache").cloned();
@@ -2342,7 +2472,7 @@ pub(super) async fn handle_batch(
             }
         }
     }
-    with_rust_header(
+    let response = with_rust_header(
         Json(json!({
             "size": batch.len(),
             "processed": batch.len() - details.len(),
@@ -2351,7 +2481,8 @@ pub(super) async fn handle_batch(
             "cache": cache
         }))
         .into_response(),
-    )
+    );
+    with_origin_approval(response, approved)
 }
 
 pub(super) async fn handle_v2(
@@ -2386,13 +2517,14 @@ pub(super) async fn handle_v2(
     let mut accepted = 0usize;
     let mut rejected = 0usize;
     let mut dropped = 0usize;
+    let mut approved = false;
 
     for signal in &batch {
         match map_signal_for_request(signal, &state.td_options, now_ms, &headers) {
             SignalDisposition::Dropped => dropped += 1,
             SignalDisposition::Rejected => rejected += 1,
             SignalDisposition::Mapped(env) => {
-                match persist_send_envelope(pool, &env, &headers).await {
+                match persist_send_envelope(pool, &env, &headers, &mut approved).await {
                     Ok(_) => accepted += 1,
                     Err(_) => rejected += 1,
                 }
@@ -2400,17 +2532,12 @@ pub(super) async fn handle_v2(
         }
     }
 
-    with_rust_header(
-        (
-            StatusCode::OK,
-            Json(json!({
-                "accepted": accepted,
-                "rejected": rejected,
-                "dropped": dropped
-            })),
-        )
-            .into_response(),
-    )
+    let response = json_response(json!({
+        "accepted": accepted,
+        "rejected": rejected,
+        "dropped": dropped
+    }));
+    with_origin_approval(response, approved)
 }
 
 #[cfg(test)]
@@ -2420,12 +2547,35 @@ mod tests {
     #[test]
     fn browser_origin_requires_registered_host_not_sibling_subdomains() {
         let mut headers = HeaderMap::new();
+        headers.insert("sec-fetch-mode", HeaderValue::from_static("cors"));
         assert!(is_allowed_collection_origin(
             &headers,
             Some("app.ios"),
             None,
             None
         ));
+        headers.insert("x-umami-hostname", HeaderValue::from_static("app.ios"));
+        assert!(!is_allowed_collection_origin(
+            &headers,
+            Some("app.ios"),
+            None,
+            None
+        ));
+        headers.insert(
+            header::ORIGIN,
+            HeaderValue::from_static("https://apps.apple.com"),
+        );
+        assert!(!is_allowed_collection_origin(
+            &headers,
+            Some("https://apps.apple.com/app/id123"),
+            None,
+            None
+        ));
+        headers.append(
+            header::ORIGIN,
+            HeaderValue::from_static("https://other.example"),
+        );
+        assert!(browser_origin(&headers).is_none());
         for origin in ["https://kashiworks.com", "https://WWW.KASHIWORKS.COM:8443"] {
             headers.insert(header::ORIGIN, origin.parse().unwrap());
             assert!(is_allowed_collection_origin(

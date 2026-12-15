@@ -27,6 +27,9 @@ vi.mock('@/lib/request', () => ({
 vi.mock('@/queries/prisma', () => ({
   getWebsite: vi.fn(),
 }));
+vi.mock('@/lib/prisma', () => ({
+  default: { writeRawQuery: async () => [{ domain: 'kashiworks.com' }] },
+}));
 
 vi.mock('@/queries/sql', () => ({
   saveRecording: vi.fn(),
@@ -44,15 +47,18 @@ beforeEach(() => {
 
 describe('record route CORS', () => {
   test('handles preflight requests', async () => {
-    const response = OPTIONS();
+    const origin = 'https://kashiworks.com';
+    const response = await OPTIONS(
+      new Request('http://localhost/api/record', { headers: { origin } }),
+    );
 
     expect(response.status).toBe(204);
-    expect(response.headers.get('Access-Control-Allow-Origin')).toBe('*');
+    expect(response.headers.get('Access-Control-Allow-Origin')).toBe(origin);
     expect(response.headers.get('Access-Control-Allow-Headers')).toContain('x-umami-cache');
     expect(response.headers.get('Access-Control-Allow-Methods')).toContain('POST');
   });
 
-  test('includes CORS headers on post responses', async () => {
+  test('does not emit wildcard CORS headers for originless requests', async () => {
     parseRequestMock.mockResolvedValue({
       body: {
         type: 'record',
@@ -71,7 +77,7 @@ describe('record route CORS', () => {
     );
 
     expect(response.status).toBe(200);
-    expect(response.headers.get('Access-Control-Allow-Origin')).toBe('*');
+    expect(response.headers.has('Access-Control-Allow-Origin')).toBe(false);
   });
 });
 

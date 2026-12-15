@@ -85,13 +85,20 @@ const apiHeaders = [
   },
 ];
 
+// Collectors set property-specific CORS in the handler, including on rewrites.
+function publicApiSource(prefix: string) {
+  const excluded = ['send', 'batch', 'record'];
+  if (collectApiEndpoint.startsWith(`${prefix}/`)) {
+    excluded.push(
+      collectApiEndpoint.slice(prefix.length + 1).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'),
+    );
+  }
+  return `${prefix}/:path((?!(?:${excluded.join('|')})/?$).*)`;
+}
+
 const headers = [
   {
-    source: '/api/:path*',
-    headers: apiHeaders,
-  },
-  {
-    source: '/v2/:path*',
+    source: publicApiSource('/api'),
     headers: apiHeaders,
   },
   {
@@ -121,11 +128,6 @@ if (trackerScriptURL) {
 }
 
 if (collectApiEndpoint) {
-  headers.push({
-    source: collectApiEndpoint,
-    headers: apiHeaders,
-  });
-
   rewrites.push({
     source: collectApiEndpoint,
     destination: '/api/send',
@@ -137,7 +139,7 @@ if (isRelativeUrl(apiUrl)) {
 
   if (normalizedApiUrl !== '/' && normalizedApiUrl !== '/api') {
     headers.push({
-      source: `${normalizedApiUrl}/:path*`,
+      source: publicApiSource(normalizedApiUrl),
       headers: apiHeaders,
     });
 

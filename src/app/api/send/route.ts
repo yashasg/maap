@@ -1,6 +1,6 @@
 import { isbot } from 'isbot';
 import clickhouse from '@/lib/clickhouse';
-import { isAllowedCollectionOrigin } from '@/lib/collection-origin';
+import { collectionCors, collectionOrigin, unscopedCors } from '@/lib/collection-origin';
 import { type CollectionCache, resolveIdentifiedSession } from '@/lib/collection-session';
 import { CACHE_TOKEN_TYPE, COLLECTION_TYPE, EVENT_TYPE, FIELD_LENGTH } from '@/lib/constants';
 import { hash, secret } from '@/lib/crypto';
@@ -21,12 +21,16 @@ import {
 } from '@/queries/sql';
 import { collectionSchema } from './request-schema';
 
+export { collectionPreflight as OPTIONS } from '@/lib/collection-origin';
+
 export async function POST(request: Request) {
+  let approved = false;
+  const respond = (response: Response) => collectionCors(request, response, approved);
   try {
     const { body, error } = await parseRequest(request, collectionSchema, { skipAuth: true });
 
     if (error) {
-      return error();
+      return unscopedCors(request, error());
     }
 
     const { type, payload } = body;
@@ -60,6 +64,18 @@ export async function POST(request: Request) {
     } = payload;
 
     const sourceId = websiteId || pixelId || linkId;
+    const source = websiteId
+      ? await collectionOrigin(request.headers, websiteId, payload)
+      : 'trackable';
+    if (source === 'missing') {
+      return respond(badRequest({ message: 'Website not found.' }));
+    }
+    if (!source) {
+      return respond(
+        forbidden({ message: 'Origin does not match the registered website domain.' }),
+      );
+    }
+    approved = source !== 'trackable';
 
     // Cache check
     let cache: CollectionCache | null = null;
@@ -76,14 +92,11 @@ export async function POST(request: Request) {
       }
 
       // Find website. Account collection blocks are enforced by the cloud gateway.
-      if (!cache?.websiteId || request.headers.has('origin')) {
+      if (!cache?.websiteId && source === 'native') {
         const website = await fetchWebsite(websiteId);
 
         if (!website) {
-          return badRequest({ message: 'Website not found.' });
-        }
-        if (!isAllowedCollectionOrigin(request.headers, website.domain, payload)) {
-          return forbidden({ message: 'Origin does not match the registered website domain.' });
+          return respond(badRequest({ message: 'Website not found.' }));
         }
       }
     }
@@ -99,12 +112,12 @@ export async function POST(request: Request) {
 
     // Bot check
     if (!process.env.DISABLE_BOT_CHECK && isbot(userAgent)) {
-      return json({ beep: 'boop' });
+      return respond(json({ beep: 'boop' }));
     }
 
     // IP block
     if (hasBlockedIp(ip)) {
-      return forbidden();
+      return respond(forbidden());
     }
 
     const createdAt = timestamp !== undefined ? new Date(timestamp * 1000) : new Date();
@@ -213,6 +226,10 @@ export async function POST(request: Request) {
         sessionId,
         visitId,
         eventType,
+        browserPageview:
+          source === 'listed' &&
+          eventType === EVENT_TYPE.pageView &&
+          !Object.hasOwn(data ?? {}, 'platform'),
         createdAt,
 
         // Page
@@ -326,8 +343,8 @@ export async function POST(request: Request) {
       secret(),
     );
 
-    return json({ cache: token, sessionId, visitId });
+    return respond(json({ cache: token, sessionId, visitId }));
   } catch (e) {
-    return serverError(e);
+    return respond(serverError(e));
   }
 }

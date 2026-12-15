@@ -1,5 +1,20 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { isAllowedCollectionOrigin } from './collection-origin';
+
+vi.mock('@/lib/prisma', () => ({ default: {} }));
+
+test('store URLs and native placeholders are not web registrations', () => {
+  const headers = new Headers({ origin: 'https://apps.apple.com' });
+  expect(isAllowedCollectionOrigin(headers, 'https://apps.apple.com/app/id123')).toBe(false);
+  headers.set('origin', 'https://app.ios');
+  expect(isAllowedCollectionOrigin(headers, 'app.ios')).toBe(false);
+  headers.delete('origin');
+  // Node's fetch sets Sec-Fetch-Mode even on server-to-server requests.
+  headers.set('sec-fetch-mode', 'cors');
+  expect(isAllowedCollectionOrigin(headers, 'app.ios')).toBe(true);
+  headers.set('x-umami-hostname', 'app.ios');
+  expect(isAllowedCollectionOrigin(headers, 'app.ios')).toBe(false);
+});
 
 test('requires the registered browser hostname, allowing www but not arbitrary subdomains', () => {
   const allowed = (origin: string, payload = {}, domain: string | null = 'kashiworks.com') =>

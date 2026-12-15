@@ -75,7 +75,8 @@ test('cross-origin browser ingestion persists events and exposes errors', async 
         },
       });
       expect(preflight.status(), `${path} preflight must not redirect`).toBe(204);
-      expect(preflight.headers()['access-control-allow-origin']).toBe('*');
+      expect(preflight.headers()['access-control-allow-origin']).toBe(browserOrigin);
+      expect(preflight.headers().vary.toLowerCase()).toContain('origin');
       expect(preflight.headers()['access-control-allow-methods']).toContain('POST');
 
       const response = await page.evaluate(
@@ -207,6 +208,185 @@ test('cross-origin browser ingestion persists events and exposes errors', async 
         server.close(error => (error ? reject(error) : resolve())),
       );
     }
+    await deleteWebsite(request, auth, website);
+  }
+});
+
+test('an app accepts its explicitly listed tracker origin alongside native iOS', async ({
+  page,
+  request,
+  baseURL,
+}) => {
+  if (!baseURL) throw new Error('Missing collector base URL');
+  const auth = await loginViaApi(request);
+  const headers = authHeaders(auth);
+  const website = randomUUID();
+  const domain = 'https://apps.apple.com/us/app/chaal-chess-position-analyzer/id6796217523';
+  const origin = 'http://127.0.0.1:41013';
+  const publicOrigin = `https://${website}.example`;
+  const collector = new URL('/api/send', baseURL).href;
+  const api = `/api/websites/${website}`;
+  const startAt = Date.now() - 60_000;
+  const configure = async (origins: string[]) => {
+    const response = await request.post(`${api}/browser-origins`, {
+      headers,
+      data: { origins },
+    });
+    expect(response.status()).toBe(200);
+  };
+  const trackerHeaders = [
+    'content-type',
+    'x-umami-cache',
+    'x-umami-website-id',
+    'x-umami-hostname',
+  ];
+  const preflight = (origin: string) =>
+    request.fetch(collector, {
+      method: 'OPTIONS',
+      headers: {
+        origin,
+        'Access-Control-Request-Method': 'POST',
+        'Access-Control-Request-Headers': trackerHeaders.join(','),
+      },
+    });
+  const created = await request.post('/api/websites', {
+    headers,
+    data: { id: website, name: 'Shared app', domain },
+  });
+  expect(created.status()).toBe(200);
+  try {
+    await configure([origin, `${publicOrigin.toUpperCase()}:443/`]);
+    const options = await preflight(publicOrigin);
+    expect(options.status()).toBe(204);
+    expect(options.headers()['access-control-allow-origin']).toBe(publicOrigin);
+    expect(options.headers().vary.toLowerCase()).toContain('origin');
+    expect(options.headers()['access-control-allow-headers'].toLowerCase().split(/,\s*/)).toEqual(
+      expect.arrayContaining(trackerHeaders),
+    );
+
+    // Fulfill only the document; Chromium loads the real tracker and enforces its preflight.
+    await page.route(`${origin}/opening`, route =>
+      route.fulfill({
+        contentType: 'text/html',
+        body: `<script defer src="${new URL('/script.js', baseURL)}" data-website-id="${website}"></script>`,
+      }),
+    );
+    const tracked = page.waitForResponse(
+      r => r.url() === collector && r.request().method() === 'POST',
+    );
+    await page.goto(`${origin}/opening`);
+    const pageview = await tracked;
+    expect(pageview.status()).toBe(200);
+    expect(pageview.headers()['access-control-allow-origin']).toBe(origin);
+    const { cache } = await pageview.json();
+    expect(cache).toEqual(expect.any(String));
+    await page.waitForFunction(() => !!window.umami?.getSession().cache);
+    const custom = page.waitForResponse(
+      r => r.url() === collector && r.request().method() === 'POST',
+    );
+    await page.evaluate(() => window.umami.track('started', { platform: 'web' }));
+    const event = await custom;
+    expect(event.status()).toBe(200);
+    expect(event.request().headers()['x-umami-cache']).toBe(cache);
+
+    const denied = async (value?: string) => {
+      const response = await request.post(collector, {
+        headers: {
+          ...(value ? { origin: value } : {}),
+          'x-umami-cache': cache,
+          'x-umami-website-id': website,
+          'x-umami-hostname': '127.0.0.1',
+        },
+        data: {
+          type: 'event',
+          payload: {
+            website,
+            hostname: '127.0.0.1',
+            url: '/blocked',
+            data: { platform: 'iOS' },
+          },
+        },
+      });
+      expect(response.status(), value).toBe(403);
+      expect(response.headers()['access-control-allow-origin']).toBeUndefined();
+    };
+    for (const other of [
+      'null',
+      '*',
+      'https://apps.apple.com',
+      'http://127.0.0.1:41014',
+      `https://www.${website}.example`,
+      `https://preview.${website}.example`,
+      `http://${website}.example`,
+      `${publicOrigin}:444`,
+    ]) {
+      expect(
+        (await preflight(other)).headers()['access-control-allow-origin'],
+        other,
+      ).toBeUndefined();
+      await denied(other);
+    }
+    await denied();
+    const otherApp = randomUUID();
+    const otherProperty = await request.post('/api/websites', {
+      headers,
+      data: { id: otherApp, name: 'Unlisted app', domain: 'app.ios' },
+    });
+    expect(otherProperty.status()).toBe(200);
+    try {
+      const wrongProperty = await request.post(collector, {
+        headers: { origin, 'x-umami-cache': cache, 'x-umami-website-id': website },
+        data: { type: 'event', payload: { website: otherApp, hostname: '127.0.0.1', url: '/' } },
+      });
+      expect(wrongProperty.status()).toBe(403);
+      expect(wrongProperty.headers()['access-control-allow-origin']).toBeUndefined();
+    } finally {
+      await deleteWebsite(request, auth, otherApp);
+    }
+    await configure([]);
+    await denied(origin);
+    expect(
+      (await preflight(publicOrigin)).headers()['access-control-allow-origin'],
+    ).toBeUndefined();
+
+    const native = await request.post('/v2/', {
+      data: [
+        {
+          appID: website,
+          clientUser: 'a'.repeat(64),
+          type: 'TelemetryDeck.Navigation.pathChanged',
+          payload: {
+            platform: 'iOS',
+            'TelemetryDeck.Navigation.destinationPath': '/native',
+          },
+        },
+      ],
+    });
+    expect(await native.json()).toEqual({ accepted: 1, rejected: 0, dropped: 0 });
+    const metrics = async (type: string, epf0?: string) => {
+      const response = await request.get(`${api}/metrics`, {
+        headers,
+        params: { startAt, endAt: Date.now() + 1000, type, ...(epf0 && { epf0 }) },
+      });
+      expect(response.status()).toBe(200);
+      return response.json();
+    };
+    expect(await metrics('event')).toEqual([{ x: 'started', y: 1 }]);
+    const paths = await metrics('path');
+    expect(paths).toHaveLength(2);
+    expect(paths).toEqual(
+      expect.arrayContaining([
+        { x: '/opening', y: 1 },
+        { x: '/native', y: 1 },
+      ]),
+    );
+    if (process.env.UMAMI_TEST_DB !== 'clickhouse') {
+      expect(await metrics('path', '1.eq.platform.web')).toEqual([{ x: '/opening', y: 1 }]);
+      expect(await metrics('path', '1.eq.platform.iOS')).toEqual([{ x: '/native', y: 1 }]);
+    }
+    const property = await request.get(api, { headers });
+    expect(await property.json()).toMatchObject({ id: website, domain });
+  } finally {
     await deleteWebsite(request, auth, website);
   }
 });
