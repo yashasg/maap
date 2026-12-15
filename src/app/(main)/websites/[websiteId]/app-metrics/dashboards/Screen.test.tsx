@@ -144,7 +144,7 @@ test('switches only platform properties, including for view-only users', async (
     epf0: '2.gt.score.1.5',
     spf0: '1.eq.plan.pro',
   };
-  await user.click(platform.getByRole('button', { name: 'web' }));
+  await user.click(platform.getByRole('button', { name: 'Web' }));
   expect(pushedParams()).toEqual({ ...preserved, epf1: '1.eq.platform.web' });
   await user.click(platform.getByRole('button', { name: 'All' }));
   expect(pushedParams()).toEqual(preserved);
@@ -201,7 +201,7 @@ test('recovers from unavailable shortcuts without hiding active filters or the d
   expect(screen.getByText('Board body')).toBeVisible();
   expect(screen.getByRole('button', { name: 'Clear all' })).toBeVisible();
   await user.click(screen.getByRole('button', { name: 'Retry' }));
-  expect(await screen.findByRole('button', { name: 'web' })).toHaveAttribute(
+  expect(await screen.findByRole('button', { name: 'Web' })).toHaveAttribute(
     'aria-pressed',
     'true',
   );
