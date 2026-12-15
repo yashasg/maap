@@ -75,11 +75,11 @@ async function relationalQuery(
         else string_value
       end as "value",
       count(*) as "total"
-    from event_data
+    from event_filter_data event_data
     join website_event on website_event.event_id = event_data.website_event_id
       and website_event.website_id = {{websiteId::uuid}}
       and website_event.created_at between {{startDate}} and {{endDate}}
-      and website_event.event_type = 2
+      ${filters.propertyName === 'platform' ? '' : 'and website_event.event_type = 2'}
       ${eventNameFilter}
     ${cohortQuery}
     ${joinSessionQuery}

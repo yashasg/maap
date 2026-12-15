@@ -196,6 +196,7 @@ test('platform shortcuts intersect with saved card rules without leaving the das
         { value: 'web', total: 12 },
         { value: 'mobile'.repeat(20), total: 1 },
         { value: 'desktop'.repeat(20), total: 1 },
+        { value: 'Web', total: 1 },
       ];
     } else if (pathname.endsWith('/events/stats')) {
       const rules = [...searchParams].filter(([key]) => /^epf\d+$/.test(key)).map(([, v]) => v);
@@ -228,6 +229,9 @@ test('platform shortcuts intersect with saved card rules without leaving the das
   await page.getByRole('dialog').getByText('renewal', { exact: true }).click();
   await button('Apply').click();
   await expect(page.getByText('35', { exact: true })).toBeVisible();
+  await platform.getByRole('button', { name: 'More' }).click();
+  await expect(page.getByText('"Web"', { exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
   await platform.getByRole('button', { name: 'iOS' }).click();
   await expect(page.getByText('21', { exact: true })).toBeVisible();
   await page.screenshot({
@@ -237,7 +241,9 @@ test('platform shortcuts intersect with saved card rules without leaving the das
   });
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await platform.evaluate(el => el.getBoundingClientRect().width <= innerWidth)).toBe(true);
-  await platform.getByRole('button', { name: 'web' }).click();
+  const web = platform.getByRole('button', { name: 'Web', exact: true });
+  await web.click();
+  await expect(web).toHaveAttribute('aria-pressed', 'true');
   await expect(page).toHaveURL(url => url.searchParams.get('epf1') === '1.eq.platform.web');
   await expect(page.getByText('12', { exact: true })).toBeVisible();
   await page.screenshot({

@@ -77,7 +77,7 @@ impl PropertyPredicates {
             return;
         }
         query.push(
-            " AND EXISTS (SELECT 1 FROM event_data property_data WHERE property_data.website_id = ",
+            " AND EXISTS (SELECT 1 FROM event_filter_data property_data WHERE property_data.website_id = ",
         );
         push_event_column(query, alias, "website_id");
         query.push(" AND property_data.website_event_id = ");
@@ -250,7 +250,7 @@ fn push_event_predicates(
     query.push(" AND ");
     push_event_column(query, event_alias, "event_id");
     query.push(
-        " IN (SELECT property_data.website_event_id FROM event_data property_data \
+        " IN (SELECT property_data.website_event_id FROM event_filter_data property_data \
          WHERE property_data.website_id = ",
     );
     push_event_column(query, event_alias, "website_id");
