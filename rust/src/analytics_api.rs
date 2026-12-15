@@ -1459,7 +1459,7 @@ async fn event_data_fields(
     query.push(
         r#"
         SELECT d.data_key, d.data_type, count(*)::bigint AS total
-        FROM event_data d
+        FROM event_filter_data d
         JOIN filtered_events e ON e.event_id = d.website_event_id AND e.website_id = d.website_id
         WHERE d.website_id =
         "#,
@@ -1598,7 +1598,7 @@ async fn event_data_values(
                  ELSE d.string_value
                END AS value,
                count(*)::bigint AS total
-        FROM event_data d
+        FROM event_filter_data d
         JOIN filtered_events e ON e.event_id = d.website_event_id AND e.website_id = d.website_id
         WHERE d.website_id =
         "#,

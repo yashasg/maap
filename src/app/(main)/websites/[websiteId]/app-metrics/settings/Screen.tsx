@@ -1,5 +1,6 @@
 'use client';
 
+import { useQueryClient } from '@tanstack/react-query';
 import {
   Alert,
   AlertTitle,
@@ -14,13 +15,14 @@ import {
   Heading,
   ListItem,
   Loading,
+  LoadingButton,
   Modal,
   Select,
   Text,
   TextField,
   useToast,
 } from '@umami/react-zen';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useRef, useState } from 'react';
 import { WebsiteDeleteForm } from '@/app/(main)/websites/[websiteId]/settings/WebsiteDeleteForm';
 import {
   detectPlatform,
@@ -28,6 +30,7 @@ import {
   PLATFORM_STORE_PLACEHOLDERS,
 } from '@/app/(main)/websites/WebsiteAddForm';
 import {
+  useApi,
   useAppSettingsMutation,
   useAppSettingsQuery,
   useMessages,
@@ -36,7 +39,9 @@ import {
   useWebsite,
 } from '@/components/hooks';
 import { APP_COLOR_PALETTES, type AppColorScheme, DEFAULT_APP_SETTINGS } from '@/lib/app-settings';
+import { normalizeBrowserOrigin } from '@/lib/browser-origin';
 import { DOMAIN_REGEX } from '@/lib/constants';
+import type { ApiError } from '@/lib/types';
 import styles from './Screen.module.css';
 
 type Platform = 'ios' | 'macos' | 'android' | 'website';
@@ -70,6 +75,168 @@ function ColorPreview({ scheme }: { scheme: AppColorScheme }) {
         <span key={color} style={{ backgroundColor: color }} />
       ))}
     </div>
+  );
+}
+
+type BrowserOrigins = { origins: string[] };
+
+function BrowserOriginEditor({ websiteId, canWrite }: { websiteId: string; canWrite: boolean }) {
+  const { get, post, useQuery, useMutation } = useApi();
+  const client = useQueryClient();
+  const { t, labels, messages } = useMessages();
+  const { toast } = useToast();
+  const path = `/websites/${websiteId}/browser-origins`;
+  const queryKey = ['browser-origins', websiteId];
+  const query = useQuery<BrowserOrigins, ApiError>({
+    queryKey,
+    queryFn: () => get(path),
+    enabled: canWrite,
+    gcTime: 0,
+  });
+  const [draft, setDraft] = useState<string[] | null>(null);
+  const [value, setValue] = useState('');
+  const [error, setError] = useState('');
+  const input = useRef<HTMLInputElement>(null);
+  const save = useMutation<BrowserOrigins, ApiError, string[]>({
+    mutationFn: origins => post(path, { origins }),
+    onSuccess: data => {
+      client.setQueryData(queryKey, data);
+      setDraft(null);
+      setValue('');
+      toast(t(messages.saved));
+    },
+  });
+
+  if (!canWrite || query.error?.code === 'forbidden' || save.error?.code === 'forbidden') {
+    return <Text color="muted">Only the app or team owner can manage browser origins.</Text>;
+  }
+  if (query.error) {
+    return (
+      <Alert variant="danger">
+        <AlertTitle>Could not load browser origins.</AlertTitle>
+        <Button onPress={() => query.refetch()}>Try again</Button>
+      </Alert>
+    );
+  }
+  if (!query.data) return <Loading />;
+
+  const origins = draft ?? query.data.origins;
+  const saved = new Set(query.data.origins);
+  const changed =
+    !!value.trim() || origins.length !== saved.size || origins.some(origin => !saved.has(origin));
+  const apply = (persist: boolean) => {
+    let next = origins;
+    if (value.trim()) {
+      const origin = normalizeBrowserOrigin(value);
+      if (!origin || origins.includes(origin)) {
+        setError(
+          origin
+            ? 'This origin is already listed.'
+            : 'Use only the protocol, host and optional port, like https://example.com:8443.',
+        );
+        input.current?.focus();
+        return;
+      }
+      next = [...origins, origin];
+    }
+    if (persist) {
+      save.mutate(next);
+    } else {
+      setDraft(next);
+      setValue('');
+      input.current?.focus();
+    }
+  };
+
+  return (
+    <form
+      aria-label="Allowed browser origins"
+      onSubmit={event => {
+        event.preventDefault();
+        if (value.trim() && !save.isPending) apply(false);
+      }}
+    >
+      <Column gap="4">
+        <div className={styles.originRow}>
+          <TextField
+            ref={input}
+            label="Browser origin"
+            placeholder="https://example.com"
+            autoComplete="off"
+            autoCapitalize="none"
+            dir="ltr"
+            spellCheck={false}
+            inputMode="url"
+            value={value}
+            isDisabled={save.isPending}
+            onChange={text => {
+              setValue(text);
+              setError('');
+            }}
+            aria-invalid={!!error}
+            aria-describedby={error ? 'origin-error' : undefined}
+          />
+          <Button type="submit" isDisabled={!value.trim() || save.isPending}>
+            Add
+          </Button>
+        </div>
+        {error && (
+          <div role="alert" id="origin-error" className={styles.originError}>
+            {error}
+          </div>
+        )}
+        <div aria-live="polite">
+          {origins.length ? (
+            <ul className={styles.origins}>
+              {origins.map(origin => (
+                <li key={origin} className={styles.originRow}>
+                  <bdi dir="ltr">{origin}</bdi>
+                  <Button
+                    aria-label={`Remove ${origin}`}
+                    isDisabled={save.isPending}
+                    onPress={() => {
+                      setDraft(origins.filter(item => item !== origin));
+                      setError('');
+                      input.current?.focus();
+                    }}
+                  >
+                    Remove
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <Text color="muted">No browser origins listed.</Text>
+          )}
+        </div>
+        {save.error && (
+          <div role="alert" className={styles.originError}>
+            Could not save browser origins. Check your access and try again.
+          </div>
+        )}
+        <FormButtons>
+          <Button
+            isDisabled={save.isPending}
+            onPress={() => {
+              setDraft(null);
+              setValue('');
+              setError('');
+              save.reset();
+            }}
+          >
+            {t(labels.cancel)}
+          </Button>
+          <LoadingButton
+            variant="primary"
+            isDisabled={save.isPending || !changed || !!error}
+            isLoading={save.isPending}
+            onPress={() => apply(true)}
+          >
+            Save origins
+          </LoadingButton>
+        </FormButtons>
+      </Column>
+    </form>
   );
 }
 
@@ -395,6 +562,13 @@ export default function Screen({ websiteId }: { websiteId: string }) {
           );
         }}
       </Form>
+
+      <SettingSection
+        title="Allowed browser origins"
+        description="Allow sites to send browser events to this app. The protocol, host and port must match exactly. Add subdomains separately."
+      >
+        <BrowserOriginEditor key={websiteId} websiteId={websiteId} canWrite={canManage} />
+      </SettingSection>
 
       <SettingSection
         title="Danger Zone"

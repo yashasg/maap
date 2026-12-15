@@ -358,7 +358,7 @@ function getPropertyFilterQuery(
 
   const parts: string[] = [];
   const params: Record<string, any> = {};
-  const table = propertyType === 'event' ? 'event_data' : 'session_data';
+  const table = propertyType === 'event' ? 'event_filter_data' : 'session_data';
   const column = propertyType === 'event' ? 'website_event_id' : 'session_id';
   const outerColumn =
     propertyType === 'event' ? 'website_event.event_id' : 'website_event.session_id';
@@ -590,7 +590,7 @@ function getEventPropertyFilterQuery(
   if (eventAlias) {
     return {
       sql: `and exists (
-        select 1 from event_data
+        select 1 from event_filter_data
         where website_id = ${eventAlias}.website_id and website_event_id = ${eventAlias}.event_id
           and data_key in (${keyRefs.join(', ')})
         having ${clauses.join('\n        and ')}
@@ -602,7 +602,7 @@ function getEventPropertyFilterQuery(
   return {
     sql: `and website_event.event_id in (
       select website_event_id
-      from event_data
+      from event_filter_data
       where website_id = {{websiteId::uuid}}
         and created_at between {{startDate}} and {{endDate}}
         and data_key in (${keyRefs.join(', ')})

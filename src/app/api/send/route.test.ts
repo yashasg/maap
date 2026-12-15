@@ -21,8 +21,10 @@ import {
   tryClaimAnonymousSession,
   updateSession,
 } from '@/queries/sql';
-import { POST } from './route';
+import { OPTIONS, POST } from './route';
 
+const lookup = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/prisma', () => ({ default: { writeRawQuery: lookup } }));
 vi.mock('@/lib/clickhouse', () => ({ default: { enabled: false } }));
 
 vi.mock('@/lib/detect', () => ({
@@ -157,7 +159,61 @@ describe('parseRequest error handling', () => {
 
 describe('browser collection isolation and visitor identity', () => {
   beforeEach(() => {
-    fetchWebsiteMock.mockResolvedValue({ id: WEBSITE_ID, domain: 'kashiworks.com' } as any);
+    lookup.mockResolvedValue([{ domain: 'kashiworks.com', listed: false }]);
+  });
+
+  test('checks the normalized origin on each send, including cached visits', async () => {
+    const origin = 'https://chaal.kashiworks.com';
+    const domain = 'https://apps.apple.com/app/id123';
+    const payload = { website: WEBSITE_ID, hostname: 'chaal.kashiworks.com', url: '/' };
+    lookup.mockResolvedValue([{ domain, listed: true }]);
+    const preflight = await OPTIONS(
+      new Request('https://collector.example/api/send', { headers: { origin } }),
+    );
+    expect(preflight.headers.get('Access-Control-Allow-Origin')).toBe(origin);
+    expect(lookup).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ origin, websiteId: null }),
+    );
+    const accepted = await callPOST({ type: 'event', payload }, { headers: { origin } });
+    expect(accepted.headers.get('Access-Control-Allow-Origin')).toBe(origin);
+    expect(accepted.headers.get('Vary')).toContain('Origin');
+    expect(lookup).toHaveBeenLastCalledWith(
+      expect.any(String),
+      expect.objectContaining({ origin, websiteId: WEBSITE_ID }),
+    );
+    expect(saveEventMock.mock.calls[0][0]).toMatchObject({
+      browserPageview: true,
+      eventData: undefined,
+    });
+    const headers = { origin, 'x-umami-cache': (await accepted.json()).cache };
+    await callPOST(
+      { type: 'event', payload: { ...payload, data: { platform: 'iOS' } } },
+      { headers },
+    );
+    expect(saveEventMock.mock.calls[1][0].browserPageview).toBe(false);
+    lookup.mockResolvedValue([{ domain, listed: false }]);
+    const denied = await callPOST({ type: 'event', payload }, { headers });
+    expect(denied.status).toBe(403);
+    expect(denied.headers.has('Access-Control-Allow-Origin')).toBe(false);
+    expect(saveEventMock).toHaveBeenCalledTimes(2);
+  });
+
+  test('preflight and POST retain legacy URL registrations without accepting substring matches', async () => {
+    const headers = { origin: 'https://example.org' };
+    const options = () => OPTIONS(new Request('https://collector.example/api/send', { headers }));
+    const unrelated = { domain: 'https://other.example.org/example.org', listed: false };
+    const registered = { domain: 'https://www.Example.org.:8443/products', listed: false };
+    lookup.mockResolvedValueOnce([unrelated]);
+    expect((await options()).headers.has('Access-Control-Allow-Origin')).toBe(false);
+    lookup.mockResolvedValueOnce([unrelated, registered]).mockResolvedValueOnce([registered]);
+    expect((await options()).headers.get('Access-Control-Allow-Origin')).toBe(headers.origin);
+    const response = await callPOST(
+      { type: 'event', payload: { website: WEBSITE_ID, url: '/' } },
+      { headers },
+    );
+    expect(response.headers.get('Access-Control-Allow-Origin')).toBe(headers.origin);
+    expect(saveEventMock.mock.calls[0][0].browserPageview).toBe(false);
   });
 
   test('blocks dashboard paths, including with a valid production cache token', async () => {

@@ -1,6 +1,8 @@
 use crate::{
     access::{website_pool, Access},
-    collection::{extract_client_ip, is_allowed_collection_origin, is_blocked_ip, is_bot},
+    collection::{
+        collection_origin, extract_client_ip, is_blocked_ip, is_bot, with_origin_approval,
+    },
     error_response, json_response, secret_hash, with_rust_header, AppState,
 };
 use axum::{
@@ -8,7 +10,7 @@ use axum::{
     extract::{Path, Query, Request, State},
     http::{header, HeaderMap, HeaderValue, StatusCode},
     response::{IntoResponse, Response},
-    routing::{get, post},
+    routing::get,
     Router,
 };
 use chrono::{DateTime, Duration, TimeZone, Utc};
@@ -102,7 +104,6 @@ struct CacheClaims {
 #[derive(Debug)]
 struct WebsiteRecorder {
     enabled: bool,
-    domain: Option<String>,
     config: Value,
 }
 
@@ -148,7 +149,6 @@ struct ReplayChunk {
 
 pub(super) fn register_routes(router: Router<AppState>) -> Router<AppState> {
     let router = router
-        .route("/api/record", post(record).options(cors_preflight))
         .route(
             "/api/websites/{website_id}/recorder",
             get(recorder_config).options(cors_preflight),
@@ -213,18 +213,21 @@ fn payload_too_large(size: Option<usize>) -> Response {
     if let Some(size) = size {
         error.insert("size".to_string(), json!(size));
     }
-    with_cors(with_rust_header(
+    with_rust_header(
         (
             StatusCode::PAYLOAD_TOO_LARGE,
             axum::Json(json!({ "error": error })),
         )
             .into_response(),
-    ))
+    )
 }
 
 fn validate_chunk_timestamp(timestamp: Option<i64>) -> Result<(), Response> {
     if timestamp.is_some_and(|value| !(0..=i32::MAX as i64).contains(&value)) {
-        return Err(cors_error(StatusCode::BAD_REQUEST, "Invalid timestamp."));
+        return Err(error_response(
+            StatusCode::BAD_REQUEST,
+            "Invalid timestamp.",
+        ));
     }
     Ok(())
 }
@@ -263,7 +266,7 @@ async fn load_recorder(
 ) -> Result<Option<WebsiteRecorder>, Response> {
     let row = sqlx::query(
         r#"
-        SELECT recorder_enabled, domain, replay_config::text AS replay_config
+        SELECT recorder_enabled, replay_config::text AS replay_config
         FROM website
         WHERE website_id = $1 AND deleted_at IS NULL
         "#,
@@ -274,7 +277,6 @@ async fn load_recorder(
     .map_err(|_| error_response(StatusCode::INTERNAL_SERVER_ERROR, "Unable to load website"))?;
     Ok(row.map(|row| WebsiteRecorder {
         enabled: row.get("recorder_enabled"),
-        domain: row.get("domain"),
         config: row
             .get::<Option<String>, _>("replay_config")
             .and_then(|value| serde_json::from_str(&value).ok())
@@ -290,7 +292,7 @@ fn config_bool(config: &Value, key: &str) -> bool {
         == Some(true)
 }
 
-async fn record(State(state): State<AppState>, request: Request) -> Response {
+pub(super) async fn record(State(state): State<AppState>, request: Request) -> Response {
     let (parts, body) = request.into_parts();
     let content_length = parts
         .headers
@@ -306,7 +308,7 @@ async fn record(State(state): State<AppState>, request: Request) -> Response {
     };
     let envelope = match serde_json::from_slice::<RecordEnvelope>(&bytes) {
         Ok(envelope) => envelope,
-        Err(_) => return cors_error(StatusCode::BAD_REQUEST, "Invalid request body"),
+        Err(_) => return error_response(StatusCode::BAD_REQUEST, "Invalid request body"),
     };
     let (website_id, event_count, timestamp) = match &envelope {
         RecordEnvelope::Record { payload } => {
@@ -317,39 +319,39 @@ async fn record(State(state): State<AppState>, request: Request) -> Response {
         }
     };
     if event_count == 0 {
-        return cors_error(StatusCode::BAD_REQUEST, "Events are required.");
+        return error_response(StatusCode::BAD_REQUEST, "Events are required.");
     }
     if event_count > MAX_EVENTS {
-        return cors_error(StatusCode::BAD_REQUEST, "Too many events.");
+        return error_response(StatusCode::BAD_REQUEST, "Too many events.");
     }
     if let Err(response) = validate_chunk_timestamp(timestamp) {
         return response;
     }
     let Some(cache_header) = parts.headers.get("x-umami-cache") else {
-        return cors_error(StatusCode::BAD_REQUEST, "Missing session token.");
+        return error_response(StatusCode::BAD_REQUEST, "Missing session token.");
     };
     if cache_header.to_str().is_err() {
-        return cors_error(StatusCode::BAD_REQUEST, "Invalid session token.");
+        return error_response(StatusCode::BAD_REQUEST, "Invalid session token.");
     }
     let Some(cache) = parse_cache(&parts.headers, website_id) else {
-        return cors_error(StatusCode::BAD_REQUEST, "Invalid session token.");
+        return error_response(StatusCode::BAD_REQUEST, "Invalid session token.");
     };
     let Some(pool) = state.db else {
-        return cors_error(StatusCode::SERVICE_UNAVAILABLE, "Database unavailable");
+        return error_response(StatusCode::SERVICE_UNAVAILABLE, "Database unavailable");
     };
     let website = match load_recorder(&pool, website_id).await {
         Ok(Some(website)) => website,
-        Ok(None) => return cors_error(StatusCode::BAD_REQUEST, "Website not found."),
-        Err(response) => return with_cors(response),
+        Ok(None) => return error_response(StatusCode::BAD_REQUEST, "Website not found."),
+        Err(response) => return response,
     };
-    if !is_allowed_collection_origin(&parts.headers, website.domain.as_deref(), None, None) {
-        return cors_error(
-            StatusCode::FORBIDDEN,
-            "Origin does not match the registered website domain.",
-        );
+    if let Err((status, _)) =
+        collection_origin(&pool, &parts.headers, Some(website_id), None, None).await
+    {
+        return error_response(status, "Unable to authorize recording origin.");
     }
+    let approved = |response| with_origin_approval(response, true);
     if !website.enabled {
-        return with_cors(json_response(json!({
+        return approved(json_response(json!({
             "ok": false,
             "reason": "recorder_disabled"
         })));
@@ -360,34 +362,34 @@ async fn record(State(state): State<AppState>, request: Request) -> Response {
         .and_then(|value| value.to_str().ok())
         .unwrap_or_default();
     if is_bot(user_agent) {
-        return with_cors(json_response(json!({ "beep": "boop" })));
+        return approved(json_response(json!({ "beep": "boop" })));
     }
     if is_blocked_ip(&extract_client_ip(&parts.headers)) {
-        return cors_error(StatusCode::FORBIDDEN, "Forbidden");
+        return approved(error_response(StatusCode::FORBIDDEN, "Forbidden"));
     }
     match envelope {
         RecordEnvelope::Record { payload } => {
             if !config_bool(&website.config, "replayEnabled") {
-                return with_cors(json_response(json!({
+                return approved(json_response(json!({
                     "ok": false,
                     "reason": "replay_disabled"
                 })));
             }
             match save_replay(&pool, cache, payload).await {
-                Ok(()) => with_cors(json_response(json!({ "ok": true }))),
-                Err(response) => with_cors(response),
+                Ok(()) => approved(json_response(json!({ "ok": true }))),
+                Err(response) => approved(response),
             }
         }
         RecordEnvelope::Heatmap { payload } => {
             if !config_bool(&website.config, "heatmapEnabled") {
-                return with_cors(json_response(json!({
+                return approved(json_response(json!({
                     "ok": false,
                     "reason": "heatmap_disabled"
                 })));
             }
             match save_heatmap(&pool, website_id, cache, payload).await {
-                Ok(()) => with_cors(json_response(json!({ "ok": true }))),
-                Err(response) => with_cors(response),
+                Ok(()) => approved(json_response(json!({ "ok": true }))),
+                Err(response) => approved(response),
             }
         }
     }

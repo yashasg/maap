@@ -362,7 +362,11 @@ async function main() {
     playwrightArgs.push(...options.passthrough);
 
     // The container is the server under test, so Playwright must not start `pnpm dev`.
-    const target = { PLAYWRIGHT_BASE_URL: BASE_URL, PLAYWRIGHT_SKIP_WEB_SERVER: '1' };
+    const target = {
+      PLAYWRIGHT_BASE_URL: BASE_URL,
+      PLAYWRIGHT_SKIP_WEB_SERVER: '1',
+      UMAMI_TEST_DB: profile,
+    };
 
     exitCode = run(
       process.execPath,
@@ -371,7 +375,6 @@ async function main() {
         ? target
         : {
             ...target,
-            UMAMI_TEST_DB: profile,
             API_COVERAGE:
               process.env.API_COVERAGE ??
               (options.grep || options.coverageReport ? 'report' : 'enforce'),

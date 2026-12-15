@@ -15,7 +15,6 @@ vi.mock('@/lib/clickhouse', () => ({ default: { enabled: false } }));
 vi.mock('@/lib/collection-session', () => ({
   resolveIdentifiedSession: mocks.resolveIdentifiedSession,
 }));
-vi.mock('@/lib/cors', () => ({ withCorsHeaders: (response: Response) => response }));
 vi.mock('@/lib/crypto', () => ({ secret: () => 'secret' }));
 vi.mock('@/lib/detect', () => ({
   getClientInfo: mocks.getClientInfo,
@@ -24,7 +23,10 @@ vi.mock('@/lib/detect', () => ({
 vi.mock('@/lib/errors/metrics', () => ({ recordErrorIngestion: mocks.recordErrorIngestion }));
 vi.mock('@/lib/jwt', () => ({ createToken: () => 'cache-token', parseToken: vi.fn() }));
 vi.mock('@/lib/prisma', () => ({
-  default: { client: { website: { findUnique: mocks.findUnique } } },
+  default: {
+    client: { website: { findUnique: mocks.findUnique } },
+    writeRawQuery: async () => [await mocks.findUnique()],
+  },
 }));
 vi.mock('@/queries/sql/errors/store', () => ({
   consumeErrorQuota: async () => true,
@@ -97,6 +99,16 @@ test('rejects dashboard error collection before creating a session', async () =>
   expect(response.status).toBe(403);
   expect(mocks.createSession).not.toHaveBeenCalled();
   expect(mocks.saveError).not.toHaveBeenCalled();
+});
+
+test('accepts errors from an explicitly listed app origin', async () => {
+  mocks.findUnique.mockResolvedValue({ id: payload.website, domain: 'app.ios', listed: true });
+  const request = createRequest();
+  request.headers.set('origin', 'https://chaal.kashiworks.com');
+  const response = await collectError(request, payload);
+  expect(response.status).toBe(200);
+  expect(response.headers.get('Access-Control-Allow-Origin')).toBe('https://chaal.kashiworks.com');
+  expect(mocks.saveError).toHaveBeenCalledOnce();
 });
 
 // After identify reuses the anonymous session, errors must land in that same session.

@@ -1,9 +1,9 @@
 use crate::{
     access::{website_pool, Access},
-    error_response, json_response, AppState,
+    check_bearer_auth, error_response, json_response, status_response, AppState,
 };
 use axum::{
-    extract::{Path, State},
+    extract::{rejection::JsonRejection, Path, State},
     http::{HeaderMap, StatusCode},
     response::Response,
     routing::get,
@@ -12,7 +12,46 @@ use axum::{
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sqlx::Row;
+use std::collections::BTreeSet;
+use url::Url;
 use uuid::Uuid;
+
+pub(crate) fn normalize_browser_origin(value: &str) -> Option<String> {
+    // Reject raw paths and credentials before the URL parser can discard them.
+    let input = value.trim();
+    let (scheme, rest) = input.split_once("://")?;
+    if !scheme.eq_ignore_ascii_case("http") && !scheme.eq_ignore_ascii_case("https") {
+        return None;
+    }
+    let authority = rest.strip_suffix('/').unwrap_or(rest);
+    if authority.is_empty()
+        || authority.ends_with(':')
+        || authority.contains(['/', '?', '#', '@', '\\', '*', '%'])
+        || authority
+            .chars()
+            .any(|c| c.is_whitespace() || c.is_control())
+    {
+        return None;
+    }
+    let url = Url::parse(input).ok()?;
+    if let Some(host) = url.domain() {
+        let domain = host.strip_suffix('.').unwrap_or(host);
+        if domain.len() > 253
+            || domain.split('.').any(|label| {
+                label.is_empty()
+                    || label.len() > 63
+                    || label.starts_with('-')
+                    || label.ends_with('-')
+                    || !label
+                        .bytes()
+                        .all(|c| c.is_ascii_alphanumeric() || c == b'-')
+            })
+        {
+            return None;
+        }
+    }
+    Some(url.origin().ascii_serialization())
+}
 
 const SELECT_SQL: &str = r#"
     SELECT overview_layout, color_scheme, revenue_display_mode
@@ -155,10 +194,114 @@ impl AppSettingsInput {
 }
 
 pub(super) fn register_routes(router: Router<AppState>) -> Router<AppState> {
-    router.route(
-        "/api/websites/{website_id}/app-settings",
-        get(get_app_settings).post(update_app_settings),
+    router
+        .route(
+            "/api/websites/{website_id}/app-settings",
+            get(get_app_settings).post(update_app_settings),
+        )
+        .route(
+            "/api/websites/{website_id}/browser-origins",
+            get(get_browser_origins).post(update_browser_origins),
+        )
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct BrowserOrigins {
+    origins: Vec<String>,
+}
+
+async fn get_browser_origins(
+    State(state): State<AppState>,
+    Path(website_id): Path<String>,
+    headers: HeaderMap,
+) -> Result<Response, Response> {
+    browser_origins(state, parse_uuid(&website_id)?, headers, None).await
+}
+
+async fn update_browser_origins(
+    State(state): State<AppState>,
+    Path(website_id): Path<String>,
+    headers: HeaderMap,
+    body: Result<Json<BrowserOrigins>, JsonRejection>,
+) -> Result<Response, Response> {
+    let Json(input) = body.map_err(|_| status_response(StatusCode::BAD_REQUEST))?;
+    let mut origins = BTreeSet::new();
+    for value in input.origins {
+        let origin = normalize_browser_origin(&value)
+            .ok_or_else(|| status_response(StatusCode::BAD_REQUEST))?;
+        if !origins.insert(origin) {
+            return Err(status_response(StatusCode::BAD_REQUEST));
+        }
+    }
+    browser_origins(
+        state,
+        parse_uuid(&website_id)?,
+        headers,
+        Some(origins.into_iter().collect()),
     )
+    .await
+}
+
+async fn browser_origins(
+    state: AppState,
+    website_id: Uuid,
+    headers: HeaderMap,
+    replacement: Option<Vec<String>>,
+) -> Result<Response, Response> {
+    let pool = website_pool(&state, &headers, website_id, Access::Write).await?;
+    let (user_id, _) = check_bearer_auth(&pool, &headers, "/api/websites")
+        .await
+        .ok_or_else(|| status_response(StatusCode::UNAUTHORIZED))?;
+    let db_error = |_: sqlx::Error| {
+        error_response(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Unable to access browser origins",
+        )
+    };
+    let mut tx = pool.begin().await.map_err(db_error)?;
+    // Lock the property even for an empty list so concurrent replacements cannot merge.
+    sqlx::query(
+        r#"SELECT w.website_id FROM website w
+           WHERE w.website_id = $1 AND w.deleted_at IS NULL
+             AND ((w.team_id IS NULL AND w.user_id = $2) OR EXISTS (
+               SELECT 1 FROM team t JOIN team_user tu ON tu.team_id = t.team_id
+               WHERE t.team_id = w.team_id AND t.deleted_at IS NULL
+                 AND tu.user_id = $2 AND tu.role = 'team-owner'
+             ))
+           FOR UPDATE"#,
+    )
+    .bind(website_id)
+    .bind(user_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(db_error)?
+    .ok_or_else(|| status_response(StatusCode::FORBIDDEN))?;
+
+    if let Some(origins) = replacement {
+        sqlx::query("DELETE FROM website_browser_origin WHERE website_id = $1")
+            .bind(website_id)
+            .execute(&mut *tx)
+            .await
+            .map_err(db_error)?;
+        sqlx::query(
+            "INSERT INTO website_browser_origin (website_id, origin) SELECT $1, unnest($2::text[])",
+        )
+        .bind(website_id)
+        .bind(origins)
+        .execute(&mut *tx)
+        .await
+        .map_err(db_error)?;
+    }
+    let origins = sqlx::query_scalar::<_, String>(
+        "SELECT origin FROM website_browser_origin WHERE website_id = $1 ORDER BY origin",
+    )
+    .bind(website_id)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(db_error)?;
+    tx.commit().await.map_err(db_error)?;
+    Ok(json_response(json!({ "origins": origins })))
 }
 
 fn parse_uuid(value: &str) -> Result<Uuid, Response> {
@@ -264,6 +407,40 @@ async fn update_app_settings(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn normalizes_only_exact_browser_origins() {
+        for (input, expected) in [
+            (" HTTPS://Chaal.Example:443/ ", "https://chaal.example"),
+            ("http://example.com:80", "http://example.com"),
+            ("https://example.com:8443", "https://example.com:8443"),
+            ("http://[::1]:3000/", "http://[::1]:3000"),
+            ("https://bücher.de", "https://xn--bcher-kva.de"),
+        ] {
+            assert_eq!(normalize_browser_origin(input).as_deref(), Some(expected));
+        }
+        for input in [
+            "null",
+            "*",
+            "example.com",
+            "ftp://example.com",
+            "https:///example.com",
+            "https://*.example.com",
+            "https://%2a.example.com",
+            "https://example.com/path/..",
+            "https://example.com?",
+            "https://example.com/#",
+            "https://user:pass@example.com",
+            "https://@example.com",
+            "https://example.com:",
+            "https://example.com:65536",
+            "https://example..com",
+            "https://bad\\host",
+            "https://ex\nample.com",
+        ] {
+            assert!(normalize_browser_origin(input).is_none(), "{input}");
+        }
+    }
 
     #[test]
     fn accepts_only_the_documented_finite_options() {

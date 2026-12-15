@@ -120,13 +120,17 @@ assert.equal(invalidMetric.headers.get('x-maap-server'), 'rust');
 
 const { key } = await (await request('/api/me/api-keys', { token, body: { name: 'CI' } })).json();
 assert.ok(key);
+await request(`/api/websites/${appID}/browser-origins`, {
+  token,
+  body: { origins: ['https://tracker.example'] },
+});
 const preflight = await fetch(`${origin}/api/send`, {
   method: 'OPTIONS',
   headers: { origin: 'https://tracker.example', 'access-control-request-method': 'POST',
     'access-control-request-headers': 'content-type,x-umami-website-id' },
 });
 assert.ok(preflight.ok);
-assert.equal(preflight.headers.get('access-control-allow-origin'), '*');
+assert.equal(preflight.headers.get('access-control-allow-origin'), 'https://tracker.example');
 assert.match(preflight.headers.get('access-control-allow-methods') || '', /POST/);
 // The stateless MCP transport can reply with JSON or an SSE message.
 const version = '2026-07-28';

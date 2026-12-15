@@ -1983,6 +1983,14 @@ export const operations = {
     ],
     hasBody: false,
   },
+  getWebsiteBrowserOrigins: {
+    operationId: 'getWebsiteBrowserOrigins',
+    method: 'get',
+    path: '/api/websites/{websiteId}/browser-origins',
+    pathParams: ['websiteId'],
+    queryParams: [],
+    hasBody: false,
+  },
   getWebsiteDateRange: {
     operationId: 'getWebsiteDateRange',
     method: 'get',
@@ -3575,6 +3583,14 @@ export const operations = {
     queryParams: [],
     hasBody: true,
   },
+  updateWebsiteBrowserOrigins: {
+    operationId: 'updateWebsiteBrowserOrigins',
+    method: 'post',
+    path: '/api/websites/{websiteId}/browser-origins',
+    pathParams: ['websiteId'],
+    queryParams: [],
+    hasBody: true,
+  },
   updateWebsiteErrorIssue: {
     operationId: 'updateWebsiteErrorIssue',
     method: 'patch',
@@ -4946,6 +4962,17 @@ export abstract class GeneratedUmamiClient {
   }
 
   /**
+   * List allowed browser origins (owner only)
+   * `GET /api/websites/{websiteId}/browser-origins`
+   */
+  getWebsiteBrowserOrigins(
+    input: OperationInput<'getWebsiteBrowserOrigins'>,
+    options?: RequestOptions,
+  ): Promise<OperationOutput<'getWebsiteBrowserOrigins'>> {
+    return this.execute('getWebsiteBrowserOrigins', input, options);
+  }
+
+  /**
    * Get the website's available date range
    * Returns the earliest and latest recorded event dates for the website.
    * `GET /api/websites/{websiteId}/daterange`
@@ -5837,6 +5864,18 @@ export abstract class GeneratedUmamiClient {
     options?: RequestOptions,
   ): Promise<OperationOutput<'updateWebsiteAppSettings'>> {
     return this.execute('updateWebsiteAppSettings', input, options);
+  }
+
+  /**
+   * Replace allowed browser origins (owner only)
+   * An empty array removes all origins. The public app URL is unchanged.
+   * `POST /api/websites/{websiteId}/browser-origins`
+   */
+  updateWebsiteBrowserOrigins(
+    input: OperationInput<'updateWebsiteBrowserOrigins'>,
+    options?: RequestOptions,
+  ): Promise<OperationOutput<'updateWebsiteBrowserOrigins'>> {
+    return this.execute('updateWebsiteBrowserOrigins', input, options);
   }
 
   /**

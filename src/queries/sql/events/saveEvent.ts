@@ -13,6 +13,7 @@ export interface SaveEventArgs {
   sessionId: string;
   visitId: string;
   eventType: number;
+  browserPageview?: boolean;
   createdAt?: Date;
 
   // Page
@@ -71,6 +72,7 @@ export async function saveEvent(args: SaveEventArgs) {
 }
 
 async function relationalQuery({
+  browserPageview,
   websiteId,
   sessionId,
   visitId,
@@ -138,7 +140,16 @@ async function relationalQuery({
     ttfb,
     createdAt,
   };
-  await prisma.client.websiteEvent.create({ data: row });
+  const create = prisma.client.websiteEvent.create({ data: row });
+  if (browserPageview) {
+    await prisma.client.$transaction([
+      create,
+      prisma.client
+        .$executeRaw`INSERT INTO browser_pageview (event_id) VALUES (${websiteEventId}::uuid)`,
+    ]);
+  } else {
+    await create;
+  }
 
   if (eventData) {
     await saveEventData({

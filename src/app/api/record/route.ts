@@ -1,9 +1,8 @@
 import { isbot } from 'isbot';
 import { serializeError } from 'serialize-error';
 import { z } from 'zod';
-import { isAllowedCollectionOrigin } from '@/lib/collection-origin';
+import { collectionCors, collectionOrigin } from '@/lib/collection-origin';
 import { CACHE_TOKEN_TYPE, HEATMAP_EVENT_TYPE } from '@/lib/constants';
-import { corsPreflight, withCorsHeaders } from '@/lib/cors';
 import { secret } from '@/lib/crypto';
 import { getClientInfo, hasBlockedIp } from '@/lib/detect';
 import { parseToken } from '@/lib/jwt';
@@ -105,11 +104,11 @@ async function getRequestBodySize(request: Request): Promise<number | null> {
   }
 }
 
-export function OPTIONS() {
-  return corsPreflight();
-}
+export { collectionPreflight as OPTIONS } from '@/lib/collection-origin';
 
 export async function POST(request: Request) {
+  let approved = false;
+  const withCorsHeaders = (response: Response) => collectionCors(request, response, approved);
   try {
     const requestBodySize = await getRequestBodySize(request);
 
@@ -166,11 +165,13 @@ export async function POST(request: Request) {
     if (!website) {
       return withCorsHeaders(badRequest({ message: 'Website not found.' }));
     }
-    if (!isAllowedCollectionOrigin(request.headers, website.domain)) {
+    const source = await collectionOrigin(request.headers, websiteId);
+    if (!source || source === 'missing') {
       return withCorsHeaders(
         forbidden({ message: 'Origin does not match the registered website domain.' }),
       );
     }
+    approved = true;
 
     const recorderConfig = getRecorderConfig(website.replayConfig);
     const replayEnabled = recorderConfig.replayEnabled === true;

@@ -1,4 +1,5 @@
 import { type NextRequest, NextResponse } from 'next/server';
+import { publicApiHeaders } from '@/lib/cors';
 import { getContentSecurityPolicy } from '@/lib/csp';
 import { matchesConfiguredPath } from '@/lib/match-configured-path';
 
@@ -11,14 +12,6 @@ const RECORDER_PATH = '/recorder.js';
 const COLLECT_PATH = '/api/send';
 const LOGIN_PATH = '/login';
 const BASE_PATH = process.env.BASE_PATH || '';
-
-const apiHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': '*',
-  'Access-Control-Allow-Methods': 'GET, DELETE, POST, PUT, PATCH, OPTIONS',
-  'Access-Control-Max-Age': process.env.CORS_MAX_AGE || '86400',
-  'Cache-Control': 'no-cache',
-};
 
 const trackerHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -36,7 +29,7 @@ function customCollectEndpoint(request: NextRequest) {
 
     if (matchesConfiguredPath(url.pathname, collectEndpoint, BASE_PATH)) {
       url.pathname = COLLECT_PATH;
-      return NextResponse.rewrite(url, { headers: apiHeaders });
+      return NextResponse.rewrite(url);
     }
   }
 }
@@ -94,7 +87,11 @@ export default function middleware(req: NextRequest) {
     }
   }
 
-  res ??= NextResponse.next();
+  if (!res) {
+    const path = req.nextUrl.pathname;
+    const publicApi = path.startsWith('/api/') && !/^\/api\/(send|batch|record)\/?$/.test(path);
+    res = NextResponse.next(publicApi ? { headers: publicApiHeaders } : undefined);
+  }
   applyStaticScriptHeaders(req, res);
 
   // Set the CSP here, not only at build time in next.config.ts, so

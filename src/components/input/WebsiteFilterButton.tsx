@@ -143,6 +143,12 @@ export function PlatformFilter({ websiteId }: { websiteId: string }) {
   const selectedOverflow = more.includes(selected) ? selected : undefined;
   const label = t('appReportsNav.platform');
   const all = t(labels.all);
+  const platformLabel = (value: string) => {
+    if (value === 'web') return 'Web';
+    if (value === all || (value === 'Web' && platforms.has('web'))) return `"${value}"`;
+    return value || all;
+  };
+  const overflowLabel = selectedOverflow ? platformLabel(selectedOverflow) : undefined;
   const select = (value: string) => {
     if (value === selected) return;
     const next = eventPropertyFilters.filter(filter => filter.propertyName !== 'platform');
@@ -177,7 +183,7 @@ export function PlatformFilter({ websiteId }: { websiteId: string }) {
           onPress={() => select(value)}
           className={styles.platform}
         >
-          <bdi title={value || all}>{value === all ? `"${value}"` : value || all}</bdi>
+          <bdi title={platformLabel(value)}>{platformLabel(value)}</bdi>
         </Button>
       ))}
       {more.length > 0 && (
@@ -188,7 +194,7 @@ export function PlatformFilter({ websiteId }: { websiteId: string }) {
             className={styles.platform}
             data-active={!!selectedOverflow}
           >
-            <bdi title={selectedOverflow}>{selectedOverflow ?? t(labels.more)}</bdi>
+            <bdi title={overflowLabel}>{overflowLabel ?? t(labels.more)}</bdi>
             <ChevronDown size={14} aria-hidden />
           </Button>
           <Popover side="bottom" align="end">
@@ -200,7 +206,7 @@ export function PlatformFilter({ websiteId }: { websiteId: string }) {
             >
               {more.map(value => (
                 <MenuItem key={value} id={value} onAction={() => select(value)}>
-                  <bdi>{value}</bdi>
+                  <bdi>{platformLabel(value)}</bdi>
                 </MenuItem>
               ))}
             </Menu>

@@ -1,9 +1,8 @@
 import { isbot } from 'isbot';
 import clickhouse from '@/lib/clickhouse';
-import { isAllowedCollectionOrigin } from '@/lib/collection-origin';
+import { collectionCors, collectionOrigin } from '@/lib/collection-origin';
 import { type CollectionCache, resolveIdentifiedSession } from '@/lib/collection-session';
 import { CACHE_TOKEN_TYPE } from '@/lib/constants';
-import { withCorsHeaders } from '@/lib/cors';
 import { secret } from '@/lib/crypto';
 import { getClientInfo, hasBlockedIp } from '@/lib/detect';
 import { type ErrorIngestionOutcome, recordErrorIngestion } from '@/lib/errors/metrics';
@@ -18,6 +17,7 @@ import { tryClaimAnonymousSession } from '@/queries/sql/sessions/tryClaimAnonymo
 const MAX_BYTES = 48000;
 
 export async function collectError(request: Request, payload: ErrorPayload) {
+  let approved = false;
   const respond = (response: Response, outcome?: ErrorIngestionOutcome) => {
     const outcomes: Record<number, ErrorIngestionOutcome> = {
       200: 'accepted',
@@ -27,7 +27,8 @@ export async function collectError(request: Request, payload: ErrorPayload) {
       429: 'throttled',
     };
     recordErrorIngestion(outcome || outcomes[response.status] || 'failed');
-    return withCorsHeaders(response, { 'Access-Control-Expose-Headers': 'Retry-After' });
+    response.headers.set('Access-Control-Expose-Headers', 'Retry-After');
+    return collectionCors(request, response, approved);
   };
   try {
     // Bound the actual stream, including requests without Content-Length.
@@ -46,11 +47,13 @@ export async function collectError(request: Request, payload: ErrorPayload) {
     const website = await prisma.client.website.findUnique({ where: { id: payload.website } });
     if (!website || website.deletedAt)
       return respond(badRequest({ message: 'Website not found.' }));
-    if (!isAllowedCollectionOrigin(request.headers, website.domain, payload)) {
+    const source = await collectionOrigin(request.headers, payload.website, payload);
+    if (!source || source === 'missing') {
       return respond(
         forbidden({ message: 'Origin does not match the registered website domain.' }),
       );
     }
+    approved = true;
     if (
       payload.timestamp > Date.now() + 300000 ||
       (website.resetAt && payload.timestamp <= +website.resetAt)

@@ -1,6 +1,7 @@
 import { expect, test } from './fixtures';
 import { EVENT_TYPE, UNKNOWN_UUID } from './helpers/constants';
 import { dateRange, TIMEZONE } from './helpers/dates';
+import { createWebsite, deleteWebsite } from './helpers/entities';
 
 const point = { x: expect.any(String), y: expect.any(Number) };
 
@@ -405,6 +406,74 @@ test.describe('Analytics', () => {
     expect(missingTimezone.status).toBe(400);
     expect(shared.status).toBe(200);
     expect(denied.status).toBe(401);
+  });
+
+  test('shared app dashboard filters verified pageviews and literal platforms at event scope', async ({
+    admin,
+    api,
+    seed,
+  }) => {
+    test.skip(seed.db !== 'postgres', 'Verified browser pageviews are stored in PostgreSQL.');
+    const { id } = await createWebsite(admin, { domain: 'app.ios' });
+    const base = `/api/websites/${id}`;
+    const origin = 'https://example.com';
+    const startAt = Date.now() - 60_000;
+    const send = async (payload: Record<string, unknown>, browser = false) => {
+      const response = await api.post(
+        '/api/send',
+        { type: 'event', payload: { website: id, hostname: 'example.com', url: '/', ...payload } },
+        browser ? { headers: { origin } } : {},
+      );
+      expect(response.status, response.text).toBe(200);
+    };
+    try {
+      await send({});
+      const allowed = await admin.post(`${base}/browser-origins`, { origins: [origin] });
+      expect(allowed.status, allowed.text).toBe(200);
+      await send({}, true);
+      await send({ tag: 'test' }, true);
+      const name = 'analysis_import';
+      const data = { entryPoint: 'notation_import', outcome: 'ready' };
+      await send({ name, data: { ...data, platform: 'iOS' } });
+      await send({ name, data: { ...data, platform: 'web' } }, true);
+      await send({ name, data: { ...data, platform: 'web', outcome: 'failed' } }, true);
+      const range = { startAt, endAt: Date.now() + 60_000, timezone: TIMEZONE };
+      const read = async (path: string, extra = {}) => {
+        const result = await admin.get(`${base}/${path}`, { params: { ...range, ...extra } });
+        expect(result.status, result.text).toBe(200);
+        return result.body;
+      };
+      const platform = { propertyName: 'platform', dataType: 1 };
+      expect(await read('event-data/fields')).toContainEqual({ ...platform, total: 4 });
+      expect(await read('event-data/values', platform)).toEqual([
+        { value: 'web', total: 3 },
+        { value: 'iOS', total: 1 },
+      ]);
+      expect(await read('event-data/values', { ...platform, tag: 'test' })).toEqual([
+        { value: 'web', total: 1 },
+      ]);
+      const web = await read('events', {
+        eventType: EVENT_TYPE.pageView,
+        epf0: '1.eq.platform.web',
+      });
+      expect(web.data).toHaveLength(1);
+      expect(await read(`event-data/${web.data[0].id}`)).toEqual([]);
+      for (const [scope, pageviews, events, ready] of [
+        [{}, 2, 5, 2],
+        [{ epf0: '1.eq.platform.iOS' }, 0, 1, 1],
+        [{ epf0: '1.eq.platform.web' }, 1, 3, 1],
+        [{ epf0: '1.eq.platform.web', epf1: '1.eq.platform.iOS' }, 0, 0, 0],
+      ] as const) {
+        expect((await read('stats', scope)).pageviews).toBe(pageviews);
+        expect(
+          (await read('app-reports/overview', { ...scope, summaryOnly: 'true' })).summary.events,
+        ).toBe(events);
+        const card = { ...scope, event: `eq.${name}`, epf2: '1.eq.outcome.ready' };
+        expect((await read('events/stats', card)).data.events).toBe(ready);
+      }
+    } finally {
+      await deleteWebsite(admin, id);
+    }
   });
 
   test('dashboard properties intersect on one event before ranking and aggregation', async ({

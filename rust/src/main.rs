@@ -1027,6 +1027,10 @@ pub fn build_router(state: AppState) -> Router {
             post(handle_batch).options(|| async { StatusCode::NO_CONTENT }),
         )
         .route(
+            "/api/record",
+            post(recording::record).options(|| async { StatusCode::NO_CONTENT }),
+        )
+        .route(
             "/v2",
             post(handle_v2).options(|| async { StatusCode::NO_CONTENT }),
         )
@@ -1038,28 +1042,9 @@ pub fn build_router(state: AppState) -> Router {
             "/v2/namespace/{*namespace}",
             post(handle_v2).options(|| async { StatusCode::NO_CONTENT }),
         )
-        .layer(axum::middleware::map_response(
-            |mut res: Response| async move {
-                let headers = res.headers_mut();
-                headers.insert(
-                    header::ACCESS_CONTROL_ALLOW_ORIGIN,
-                    HeaderValue::from_static("*"),
-                );
-                headers.insert(
-                    header::ACCESS_CONTROL_ALLOW_HEADERS,
-                    HeaderValue::from_static("*"),
-                );
-                headers.insert(
-                    header::ACCESS_CONTROL_ALLOW_METHODS,
-                    HeaderValue::from_static("POST, OPTIONS"),
-                );
-                headers.insert(
-                    header::ACCESS_CONTROL_MAX_AGE,
-                    HeaderValue::from_static("86400"),
-                );
-                headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
-                res
-            },
+        .layer(middleware::map_response_with_state(
+            state.clone(),
+            collection_cors,
         ));
     let router = Router::new()
         .merge(collection)
@@ -1232,7 +1217,7 @@ mod tests {
     use tower::ServiceExt;
 
     #[tokio::test]
-    async fn browser_ingestion_cors_covers_preflight_and_rejections() {
+    async fn browser_ingestion_cors_fails_closed_without_a_database() {
         let router = build_router(AppState {
             db: None,
             http: reqwest::Client::new(),
@@ -1284,17 +1269,18 @@ mod tests {
                     .await
                     .unwrap();
                 assert_eq!(response.status(), status, "{method} {path}");
-                assert_eq!(response.headers()[header::ACCESS_CONTROL_ALLOW_ORIGIN], "*");
-                assert_eq!(response.headers()[header::ACCESS_CONTROL_ALLOW_HEADERS], "*");
-                assert_eq!(
-                    response.headers()[header::ACCESS_CONTROL_ALLOW_METHODS],
-                    "POST, OPTIONS"
-                );
+                assert!(!response
+                    .headers()
+                    .contains_key(header::ACCESS_CONTROL_ALLOW_ORIGIN));
+                assert_eq!(response.headers()[header::VARY], "Origin");
                 assert!(!response
                     .headers()
                     .contains_key(header::ACCESS_CONTROL_ALLOW_CREDENTIALS));
                 if method == "OPTIONS" {
-                    assert!(to_bytes(response.into_body(), 1024).await.unwrap().is_empty());
+                    assert!(to_bytes(response.into_body(), 1024)
+                        .await
+                        .unwrap()
+                        .is_empty());
                 }
             }
         }

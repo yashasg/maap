@@ -1,6 +1,58 @@
 import { expect, test } from './fixtures';
 import { dateRange, TIMEZONE } from './helpers/dates';
-import { createWebsite, deleteWebsite, uniqueName } from './helpers/entities';
+import {
+  createTeam,
+  createWebsite,
+  deleteTeam,
+  deleteWebsite,
+  uniqueName,
+} from './helpers/entities';
+
+test('only owners can replace browser origins independently of app information', async ({
+  admin,
+  api,
+  user,
+  seed,
+}) => {
+  const team = await createTeam(admin);
+  const website = await createWebsite(admin, { teamId: team.id, domain: 'app.ios' });
+  const personal = await createWebsite(user);
+  const path = `/api/websites/${website.id}/browser-origins`;
+  const personalPath = `/api/websites/${personal.id}/browser-origins`;
+  const input = { origins: ['HTTPS://Example.org:443/', 'https://example.org:8443'] };
+  const normalized = { origins: ['https://example.org', 'https://example.org:8443'] };
+  try {
+    const member = await admin.post(`/api/teams/${team.id}/users`, {
+      userId: seed.user.id,
+      role: 'team-manager',
+    });
+    expect(member.status).toBe(200);
+    expect((await api.get(path)).status).toBe(401);
+    expect((await api.post(path, input)).status).toBe(401);
+    expect((await user.get(`/api/websites/${website.id}/app-settings`)).body.canWrite).toBe(true);
+    expect((await user.get(path)).status).toBe(403);
+    expect((await user.post(path, input)).status).toBe(403);
+    expect((await admin.post(personalPath, input)).status).toBe(403);
+    expect((await user.post(personalPath, input)).body).toEqual(normalized);
+    expect((await admin.get(path)).body).toEqual({ origins: [] });
+    expect((await admin.post(path, input)).body).toEqual(normalized);
+    for (const origins of [
+      ['https://*.example.org'],
+      ['https://example.org/path'],
+      ['https://example.org', 'https://EXAMPLE.org:443/'],
+    ]) {
+      expect((await admin.post(path, { origins })).status).toBe(400);
+    }
+    expect((await admin.get(path)).body).toEqual(normalized);
+    expect((await admin.get(`/api/websites/${website.id}`)).body.domain).toBe('app.ios');
+    expect((await admin.post(path, { origins: [] })).body).toEqual({ origins: [] });
+    expect((await user.get(personalPath)).body).toEqual(normalized);
+  } finally {
+    await deleteWebsite(user, personal.id);
+    await deleteWebsite(admin, website.id);
+    await deleteTeam(admin, team.id);
+  }
+});
 
 test('GET app report endpoints return data for an authorized user', async ({ admin, seed }) => {
   const base = `/api/websites/${seed.website.id}/app-reports`;

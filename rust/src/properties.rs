@@ -1063,7 +1063,7 @@ fn push_property_filters(
         builder.push(" AND EXISTS (SELECT 1 FROM ");
         match source {
             Source::Event => builder.push(
-                "event_data pf WHERE pf.website_id = e.website_id AND pf.website_event_id = e.event_id",
+                "event_filter_data pf WHERE pf.website_id = e.website_id AND pf.website_event_id = e.event_id",
             ),
             Source::Session => builder.push(
                 "session_data pf WHERE pf.website_id = e.website_id AND pf.session_id = e.session_id",
@@ -1910,6 +1910,8 @@ mod tests {
         for statement in [
             "CREATE TABLE website_event (event_id uuid PRIMARY KEY, website_id uuid NOT NULL, session_id uuid NOT NULL, visit_id uuid NOT NULL, created_at timestamptz NOT NULL, url_path varchar(500) NOT NULL, event_type integer NOT NULL, event_name varchar(50), tag varchar(50))",
             "CREATE TABLE event_data (event_data_id uuid PRIMARY KEY, website_id uuid NOT NULL, website_event_id uuid NOT NULL, data_key varchar(500) NOT NULL, string_value varchar(500), number_value numeric(19,4), date_value timestamptz, data_type integer NOT NULL, created_at timestamptz NOT NULL)",
+            "CREATE TABLE browser_pageview (event_id uuid PRIMARY KEY REFERENCES website_event(event_id) ON DELETE CASCADE)",
+            include_str!("../../prisma/migrations/35_event_filter_data/migration.sql"),
             "CREATE TABLE session_data (session_data_id uuid PRIMARY KEY, website_id uuid NOT NULL, session_id uuid NOT NULL, data_key varchar(500) NOT NULL, string_value varchar(500), number_value numeric(19,4), date_value timestamptz, data_type integer NOT NULL, distinct_id varchar(50), created_at timestamptz NOT NULL)",
         ] {
             sqlx::query(statement).execute(&pool).await.unwrap();
