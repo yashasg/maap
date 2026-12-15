@@ -1177,6 +1177,8 @@ fn analytics_slots(pool_size: u32) -> Arc<Semaphore> {
     Arc::new(Semaphore::new(pool_size.saturating_sub(3).max(1) as usize))
 }
 
+type AnalyticsSlot = Extension<Arc<tokio::sync::OwnedSemaphorePermit>>;
+
 async fn limit_analytics(
     State(slots): State<Arc<Semaphore>>,
     mut req: Request,
@@ -1256,6 +1258,10 @@ pub fn build_router(state: AppState) -> Router {
     let router = insights::register_routes(router);
     let router = workspace_card_metrics::register_routes(router);
     let router = router
+        .route(
+            "/api/websites/{website_id}/export",
+            get(website_ops::export),
+        )
         .route_layer(middleware::from_fn_with_state(
             slots.clone(),
             limit_analytics,

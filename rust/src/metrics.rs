@@ -4,7 +4,7 @@ use chrono::{Duration, Months, NaiveDate, NaiveDateTime};
 use sqlx::{Postgres, QueryBuilder};
 
 #[derive(Clone, Copy)]
-struct DateRange {
+pub(super) struct DateRange {
     start: DateTime<Utc>,
     end: DateTime<Utc>,
 }
@@ -859,7 +859,7 @@ fn pagination(params: &HashMap<String, String>) -> Result<(i64, i64), String> {
     Ok((limit, offset))
 }
 
-fn metric_query(
+pub(super) fn metric_query(
     website_id: Uuid,
     range: DateRange,
     kind: &str,
@@ -1185,16 +1185,15 @@ impl<'a> MetricRow<'a> {
     }
 }
 
-pub(super) async fn handle_website_metrics(
-    State(state): State<AppState>,
-    Path(website_id): Path<Uuid>,
-    Query(mut params): Query<HashMap<String, String>>,
-    headers: HeaderMap,
-    slot: Option<Extension<Arc<tokio::sync::OwnedSemaphorePermit>>>,
-) -> Response {
-    let pool = match crate::access::website_section_pool(
-        &state,
-        &headers,
+pub(super) async fn authorized_metrics(
+    state: &AppState,
+    website_id: Uuid,
+    params: &mut HashMap<String, String>,
+    headers: &HeaderMap,
+) -> Result<(PgPool, DateRange, Audience), Response> {
+    let pool = crate::access::website_section_pool(
+        state,
+        headers,
         website_id,
         &[
             crate::access::ShareSection::Overview,
@@ -1207,19 +1206,24 @@ pub(super) async fn handle_website_metrics(
         ],
         crate::access::ShareDataVisibility::Aggregate,
     )
-    .await
-    {
-        Ok(pool) => pool,
-        Err(response) => return response,
-    };
-    let audience = match Audience::resolve(&pool, website_id, &mut params).await {
-        Ok(audience) => audience,
-        Err(response) => return response,
-    };
-    let range = match request_date_range(&pool, website_id, &params).await {
-        Ok(range) => range,
-        Err(response) => return response,
-    };
+    .await?;
+    let audience = Audience::resolve(&pool, website_id, params).await?;
+    let range = request_date_range(&pool, website_id, params).await?;
+    Ok((pool, range, audience))
+}
+
+pub(super) async fn handle_website_metrics(
+    State(state): State<AppState>,
+    Path(website_id): Path<Uuid>,
+    Query(mut params): Query<HashMap<String, String>>,
+    headers: HeaderMap,
+    slot: AnalyticsSlot,
+) -> Response {
+    let (pool, range, audience) =
+        match authorized_metrics(&state, website_id, &mut params, &headers).await {
+            Ok(scope) => scope,
+            Err(response) => return response,
+        };
     let Some(kind) = params.get("type") else {
         return error_response(StatusCode::BAD_REQUEST, "Invalid metric type");
     };
