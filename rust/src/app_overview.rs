@@ -234,6 +234,54 @@ async fn summary_and_daily(
     ))
 }
 
+// A missing key is NULL; a present but empty/NULL value must stop the latest-value search.
+const RAW_DIMENSIONS: &str = r#"
+    SELECT
+      max(coalesce(string_value, '')) FILTER (WHERE data_key = 'TelemetryDeck.SDK.name') AS sdk_name,
+      max(coalesce(string_value, '')) FILTER (WHERE data_key = 'TelemetryDeck.SDK.version') AS sdk_version,
+      max(coalesce(string_value, '')) FILTER (WHERE data_key = 'TelemetryDeck.AppInfo.version') AS app_version,
+      max(coalesce(string_value, '')) FILTER (WHERE data_key = 'TelemetryDeck.AppInfo.buildNumber') AS build_number,
+      max(coalesce(string_value, '')) FILTER (WHERE data_key = 'TelemetryDeck.Device.systemVersion') AS system_version,
+      array_agg(string_value) FILTER (WHERE data_key = 'platform' AND data_type = 1 AND string_value IS NOT NULL) AS platforms
+    FROM event_data
+    WHERE NOT e.dimensions_ready AND website_id = e.website_id AND website_event_id = e.event_id
+"#;
+
+async fn backfill_batch(pool: &PgPool, cursor: Uuid) -> Result<Option<Uuid>, sqlx::Error> {
+    let sql = format!(
+        r#"WITH batch AS (
+             SELECT website_id, event_id, dimensions_ready FROM website_event
+             WHERE event_id >= $1 AND NOT dimensions_ready ORDER BY event_id LIMIT 500 FOR UPDATE
+           ), updated AS (
+             UPDATE website_event w SET
+               sdk_name = d.sdk_name, sdk_version = d.sdk_version, app_version = d.app_version,
+               build_number = d.build_number, system_version = d.system_version,
+               platforms = coalesce(d.platforms, '{{}}'), dimensions_ready = true
+             FROM batch e CROSS JOIN LATERAL ({RAW_DIMENSIONS}) d
+             WHERE w.event_id = e.event_id RETURNING w.event_id
+           ) SELECT event_id FROM updated ORDER BY event_id DESC LIMIT 1"#
+    );
+    sqlx::query_scalar(&sql)
+        .bind(cursor)
+        .fetch_optional(pool)
+        .await
+}
+
+pub(super) async fn backfill_dimensions(pool: PgPool) {
+    let mut cursor = Uuid::nil();
+    loop {
+        match backfill_batch(&pool, cursor).await {
+            Ok(Some(last)) => cursor = last,
+            Ok(None) => return,
+            Err(error) => {
+                eprintln!("Dimension backfill paused until restart: {error}");
+                return;
+            }
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+}
+
 async fn dimensions(
     pool: &PgPool,
     website_id: Uuid,
@@ -243,90 +291,51 @@ async fn dimensions(
     summary_only: bool,
     properties: &PropertyPredicates,
 ) -> Result<Map<String, Value>, sqlx::Error> {
-    let sql = if summary_only {
-        r#"
-        WITH scoped AS (
-          SELECT e.event_id, e.created_at, s.distinct_id
-          FROM website_event e
-          JOIN session s
-            ON s.website_id = e.website_id AND s.session_id = e.session_id
-          WHERE e.website_id = $1
-            AND e.created_at BETWEEN $2 AND $3
-            AND NULLIF(s.distinct_id, '') IS NOT NULL
-            AND (($4 AND e.tag = 'test') OR (NOT $4 AND COALESCE(e.tag, '') != 'test'))
-        ),
-        identities AS (
-          SELECT DISTINCT distinct_id FROM scoped
-        ),
-        latest AS (
-          SELECT DISTINCT ON (scoped.distinct_id)
-            scoped.distinct_id,
-            d.string_value
-          FROM scoped
-          JOIN event_data d
-            ON d.website_id = $1
-           AND d.website_event_id = scoped.event_id
-           AND d.data_key = 'TelemetryDeck.SDK.name'
-          ORDER BY scoped.distinct_id, scoped.created_at DESC, scoped.event_id DESC
-        )
-        SELECT
-          'sdkName'::text AS dimension,
-          COALESCE(NULLIF(latest.string_value, ''), 'Unknown') AS value,
-          count(*)::bigint AS users
-        FROM identities
-        LEFT JOIN latest
-          ON latest.distinct_id = identities.distinct_id
-        GROUP BY COALESCE(NULLIF(latest.string_value, ''), 'Unknown')
-        ORDER BY users DESC, value
-        "#
-    } else {
+    let sql = format!(
         r#"
         WITH identities AS (
-          SELECT array_agg(e.event_id ORDER BY e.created_at DESC, e.event_id DESC) AS event_ids
+          SELECT
+            (array_agg(coalesce(e.sdk_name, d.sdk_name) ORDER BY e.created_at DESC, e.event_id DESC)
+              FILTER (WHERE coalesce(e.sdk_name, d.sdk_name) IS NOT NULL))[1] AS sdk_name,
+            (array_agg(coalesce(e.sdk_version, d.sdk_version) ORDER BY e.created_at DESC, e.event_id DESC)
+              FILTER (WHERE NOT $5 AND coalesce(e.sdk_version, d.sdk_version) IS NOT NULL))[1] AS sdk_version,
+            (array_agg(coalesce(e.app_version, d.app_version) ORDER BY e.created_at DESC, e.event_id DESC)
+              FILTER (WHERE NOT $5 AND coalesce(e.app_version, d.app_version) IS NOT NULL))[1] AS app_version,
+            (array_agg(coalesce(e.build_number, d.build_number) ORDER BY e.created_at DESC, e.event_id DESC)
+              FILTER (WHERE NOT $5 AND coalesce(e.build_number, d.build_number) IS NOT NULL))[1] AS build_number,
+            (array_agg(coalesce(e.system_version, d.system_version) ORDER BY e.created_at DESC, e.event_id DESC)
+              FILTER (WHERE NOT $5 AND coalesce(e.system_version, d.system_version) IS NOT NULL))[1] AS system_version
           FROM website_event e
           JOIN session s
             ON s.website_id = e.website_id AND s.session_id = e.session_id
+          CROSS JOIN LATERAL ({RAW_DIMENSIONS}) d
           WHERE e.website_id = $1
             AND e.created_at BETWEEN $2 AND $3
             AND NULLIF(s.distinct_id, '') IS NOT NULL
             AND (($4 AND e.tag = 'test') OR (NOT $4 AND COALESCE(e.tag, '') != 'test'))
           GROUP BY s.distinct_id
-        ),
-        keys(data_key, dimension) AS (
-          VALUES
-            ('TelemetryDeck.SDK.name', 'sdkName'),
-            ('TelemetryDeck.SDK.version', 'sdkVersion'),
-            ('TelemetryDeck.AppInfo.version', 'appVersion'),
-            ('TelemetryDeck.AppInfo.buildNumber', 'buildNumber'),
-            ('TelemetryDeck.Device.systemVersion', 'systemVersion')
         )
         SELECT
           keys.dimension,
-          COALESCE(NULLIF(latest.string_value, ''), 'Unknown') AS value,
+          COALESCE(NULLIF(keys.val, ''), 'Unknown') AS value,
           count(*)::bigint AS users
         FROM identities
-        CROSS JOIN keys
-        -- Stop at the first event carrying each key, even if its value is empty.
-        LEFT JOIN LATERAL (
-          SELECT d.string_value
-          FROM unnest(identities.event_ids) WITH ORDINALITY AS x(event_id, ord)
-          JOIN event_data d
-            ON d.website_id = $1
-           AND d.website_event_id = x.event_id
-           AND d.data_key = keys.data_key
-          ORDER BY x.ord
-          LIMIT 1
-        ) latest ON true
-        GROUP BY keys.dimension, COALESCE(NULLIF(latest.string_value, ''), 'Unknown')
+        CROSS JOIN LATERAL (VALUES
+            ('sdkName', sdk_name), ('sdkVersion', sdk_version), ('appVersion', app_version),
+            ('buildNumber', build_number), ('systemVersion', system_version)
+        ) keys(dimension, val)
+        WHERE NOT $5 OR keys.dimension = 'sdkName'
+        GROUP BY keys.dimension, COALESCE(NULLIF(keys.val, ''), 'Unknown')
         ORDER BY keys.dimension, users DESC, value
         "#
-    };
+    );
 
-    let report = sqlx::query(sql)
+    let report = sqlx::query(&sql)
         .bind(website_id)
         .bind(start)
         .bind(end)
-        .bind(test_mode);
+        .bind(test_mode)
+        .bind(summary_only);
     let rows = properties.fetch_report(pool, report).await?;
 
     let mut result = empty_dimensions();
@@ -895,39 +904,80 @@ mod tests {
             .unwrap();
         sqlx::raw_sql(
             r#"
+            BEGIN;
+            CREATE SCHEMA dimensions_test;
+            SET LOCAL search_path TO dimensions_test;
             CREATE TEMP TABLE session AS
               SELECT '00000000-0000-0000-0000-000000000000'::uuid AS website_id, 1 AS session_id, 'a' AS distinct_id;
             CREATE TEMP TABLE website_event AS
-              SELECT website_id, session_id, id AS event_id, '2026-01-01'::timestamptz AS created_at, tag
+              SELECT website_id, session_id, md5(id::text)::uuid AS event_id, 2 AS event_type,
+                     '2026-01-01'::timestamptz + id * interval '1 second' AS created_at, tag
               FROM session CROSS JOIN (VALUES (1, NULL), (2, NULL), (3, 'test')) e(id, tag);
             CREATE TEMP TABLE event_data AS
-              SELECT website_id, id AS website_event_id, key AS data_key, val AS string_value
+              SELECT website_id, md5(id::text)::uuid AS website_event_id, key AS data_key, val AS string_value, 1 AS data_type
               FROM session CROSS JOIN (VALUES
                 (1, 'TelemetryDeck.SDK.name', 'Swift'),
                 (1, 'TelemetryDeck.SDK.version', 'old'),
+                (1, 'platform', 'iOS'),
                 (2, 'TelemetryDeck.SDK.version', ''),
+                (2, 'platform', 'Android'),
                 (3, 'TelemetryDeck.SDK.name', 'test-only')
               ) d(id, key, val);
+            CREATE TEMP VIEW event_filter_data AS SELECT * FROM event_data;
             "#,
         )
         .execute(&pool)
         .await
         .unwrap();
-        let dims = dimensions(
-            &pool,
-            Uuid::nil(),
-            DateTime::UNIX_EPOCH,
-            DateTime::<Utc>::MAX_UTC,
-            false,
-            false,
-            &PropertyPredicates::default(),
-        )
+        sqlx::raw_sql(include_str!(
+            "../../prisma/migrations/36_event_dimensions/migration.sql"
+        ))
+        .execute(&pool)
         .await
         .unwrap();
+        sqlx::raw_sql(r#"
+            INSERT INTO website_event (website_id, session_id, event_id, created_at, event_type)
+              SELECT website_id, session_id, md5('4')::uuid, '2026-01-02', 2 FROM session;
+            INSERT INTO event_data SELECT website_id, md5('4')::uuid, k, v, 1 FROM session
+              CROSS JOIN (VALUES ('platform', 'iOS'), ('TelemetryDeck.Device.systemVersion', '18')) d(k,v);
+            INSERT INTO event_data SELECT website_id, md5('4')::uuid, 'TelemetryDeck.AppInfo.buildNumber', '99', 1 FROM session;
+        "#).execute(&pool).await.unwrap();
+        let read = |test, summary, filters| {
+            let pool = pool.clone();
+            async move {
+                dimensions(
+                    &pool,
+                    Uuid::nil(),
+                    DateTime::UNIX_EPOCH,
+                    DateTime::<Utc>::MAX_UTC,
+                    test,
+                    summary,
+                    &filters,
+                )
+                .await
+                .unwrap()
+            }
+        };
+        let ios = PropertyPredicates::event_only(&HashMap::from([(
+            "epf0".into(),
+            "1.eq.platform.iOS".into(),
+        )]));
+        let before = read(false, false, ios.clone()).await;
+        assert_eq!(before["sdkVersion"], json!([{"value":"old","users":1}]));
+        assert_eq!(before["systemVersion"], json!([{"value":"18","users":1}]));
+        assert_eq!(before["buildNumber"], json!([{"value":"99","users":1}]));
+        assert!(backfill_batch(&pool, Uuid::nil()).await.unwrap().is_some());
+        assert!(backfill_batch(&pool, Uuid::nil()).await.unwrap().is_none());
+        assert_eq!(before, read(false, false, ios).await);
+        let test = read(true, true, PropertyPredicates::default()).await;
+        assert_eq!(test["sdkName"], json!([{"value":"test-only","users":1}]));
+        assert_eq!(test["sdkVersion"], json!([]));
+        let dims = read(false, false, PropertyPredicates::default()).await;
         assert_eq!(dims["sdkName"], json!([{"value":"Swift","users":1}]));
         for key in ["sdkVersion", "appVersion"] {
             assert_eq!(dims[key], json!([{"value":"Unknown","users":1}]));
         }
+        sqlx::query("ROLLBACK").execute(&pool).await.unwrap();
     }
 
     #[test]

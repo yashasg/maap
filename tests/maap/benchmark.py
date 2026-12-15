@@ -118,6 +118,10 @@ def workload(port, samples, users, contention):
                          for day in range(begin // 1440 * 1440, finish, 1440)])
             require((summary["events"], summary["users"]), expected)
             require(summary["errors"], 0)
+            if name != "previous":
+                for key, value in (("sdkName", "Swift"), ("sdkVersion", "2.0"), ("appVersion", "1.1"),
+                                   ("buildNumber", "101"), ("systemVersion", "18.0")):
+                    require(data["dimensions"][key], [{"value": value, "users": expected[1]}])
 
     with ThreadPoolExecutor(max_workers=len(timings)) as workers:
         for wave in range(samples + 1):

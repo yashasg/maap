@@ -1343,6 +1343,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .expect("bind listener");
     println!("maap-server (rust) listening on http://{addr}");
     tokio::spawn(log_latencies());
+    if let Some(pool) = &state.db {
+        tokio::spawn(app_overview::backfill_dimensions(pool.clone()));
+    }
     axum::serve(listener, build_router(state)).await?;
     Ok(())
 }
