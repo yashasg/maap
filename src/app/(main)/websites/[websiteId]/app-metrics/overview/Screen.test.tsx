@@ -1,5 +1,7 @@
+import { colorManipulator, ThemeContext } from '@grafana/data';
 import { act, fireEvent } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
+import { themes } from '@/app/GrafanaTheme';
 import { getTestRouter } from '@/test/navigation';
 import { render, screen, within } from '@/test/render';
 import { AppReportControls } from '../AppReportControls';
@@ -511,7 +513,7 @@ test('renders overview metrics immediately while app-settings is loading and reu
   const overview = screen.getByRole('region', { name: 'Overview' });
   expect(screen.getByRole('heading', { name: 'Daily Active App Identities' })).toBeInTheDocument();
   expect(overview).toHaveAttribute('data-overview-layout', 'website');
-  expect(overview).toHaveAttribute('data-color-scheme', 'emo');
+  expect(overview).not.toHaveAttribute('data-color-scheme');
 });
 
 test('surfaces a non-blocking settings failure notice with Retry while keeping Overview usable', async () => {
@@ -544,18 +546,42 @@ test('renders an Overview-specific error recovery panel preserving scope with a 
   expect(refetch).toHaveBeenCalledTimes(1);
 });
 
-test('applies the persisted overview layout and color scheme as presentation only', () => {
-  settings.overviewLayout = 'website';
-  settings.colorScheme = 'emo';
+test.each(['light', 'dark'] as const)(
+  'uses the %s Grafana theme for both series, ignoring legacy palettes while preserving layout',
+  mode => {
+    const theme = themes[mode];
+    const dashboard = () => (
+      <ThemeContext.Provider value={theme}>
+        <OverviewScreen websiteId="website-1" />
+      </ThemeContext.Provider>
+    );
+    const { rerender } = render(dashboard(), {
+      route: '/websites/website-1?date=7day&compare=prev',
+    });
+    const chart = screen.getByRole('group', { name: 'Chart series' }).parentElement;
+    const series = () =>
+      ['current', 'comparison'].map(name => chart.style.getPropertyValue(`--series-${name}`));
+    const colors = series();
+    const palette = theme.visualization.palette.map(theme.visualization.getColorByName);
+    expect(new Set(colors).size).toBe(2);
+    for (const color of colors) {
+      expect(palette).toContain(color);
+      for (const surface of [theme.colors.background.primary, theme.colors.background.secondary]) {
+        expect(colorManipulator.getContrastRatio(color, surface)).toBeGreaterThanOrEqual(3);
+      }
+    }
+    settings.overviewLayout = 'website';
+    settings.colorScheme = 'emo';
+    rerender(dashboard());
 
-  render(<OverviewScreen websiteId="website-1" />);
-
-  const overview = screen.getByRole('region', { name: 'Overview' });
-  expect(overview).toHaveAttribute('data-overview-layout', 'website');
-  expect(overview).toHaveAttribute('data-color-scheme', 'emo');
-  expect(screen.getByText('App identities in the last hour')).toBeInTheDocument();
-  expect(screen.queryByText(/^Sessions$/)).not.toBeInTheDocument();
-});
+    const overview = screen.getByRole('region', { name: 'Overview' });
+    expect(overview).toHaveAttribute('data-overview-layout', 'website');
+    expect(overview).not.toHaveAttribute('data-color-scheme');
+    expect(series()).toEqual(colors);
+    expect(screen.getByText('App identities in the last hour')).toBeInTheDocument();
+    expect(screen.queryByText(/^Sessions$/)).not.toBeInTheDocument();
+  },
+);
 
 test('refreshes both periods without hiding loaded results or allowing duplicate requests', async () => {
   const { user, rerender } = render(<OverviewScreen websiteId="website-1" />, {

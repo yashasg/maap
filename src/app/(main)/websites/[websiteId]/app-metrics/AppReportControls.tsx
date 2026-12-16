@@ -1,5 +1,5 @@
 'use client';
-import { Button, Dropdown, Menu, Modal, Spinner } from '@grafana/ui';
+import { Button, ButtonGroup, Dropdown, Menu, Modal, Spinner } from '@grafana/ui';
 import { differenceInCalendarDays, endOfDay, startOfDay, subDays } from 'date-fns';
 import { useTranslations } from 'next-intl';
 import { lazy, Suspense, useState } from 'react';
@@ -104,22 +104,24 @@ export function AppReportControls({
       {refresh && (
         <>
           <div className={overview.rangeActions}>
-            <Button
-              variant="secondary"
-              aria-label={`${label('timezone')}: ${zone}`}
-              onClick={() => setShowTimezone(true)}
-            >
-              {zone}
-            </Button>
-            {!isAllTime && (
+            <ButtonGroup aria-label={t('range-actions')} role="group">
               <Button
                 variant="secondary"
-                icon="search-minus"
-                aria-label={t('zoom-out')}
-                title={t('zoom-out')}
-                onClick={zoomOut}
-              />
-            )}
+                aria-label={`${label('timezone')}: ${zone}`}
+                onClick={() => setShowTimezone(true)}
+              >
+                {zone}
+              </Button>
+              {!isAllTime && (
+                <Button
+                  variant="secondary"
+                  icon="search-minus"
+                  aria-label={t('zoom-out')}
+                  title={t('zoom-out')}
+                  onClick={zoomOut}
+                />
+              )}
+            </ButtonGroup>
           </div>
           <div className={overview.rangeMenu}>
             <Dropdown
@@ -139,8 +141,10 @@ export function AppReportControls({
           </div>
           <Button
             variant="secondary"
+            className={overview.refresh}
             icon="sync"
             aria-label={t('refresh-overview')}
+            title={t('refresh-overview')}
             aria-busy={refreshing}
             disabled={refreshing}
             onClick={refresh}
