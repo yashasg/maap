@@ -41,4 +41,17 @@ VALUES (:'board', 'website', 'Release health', '', md5('reader')::uuid,
 INSERT INTO share (share_id, entity_id, name, share_type, slug, parameters)
 VALUES (md5('public board')::uuid, :'board', 'Shared board', 4, 'bench-board', '{}'),
        (md5('public site')::uuid, :'app', 'Shared site', 1, 'bench-site', '{"overview":true,"events":true}');
+
+\if :extended
+INSERT INTO link (link_id, name, slug, url, user_id)
+VALUES ('cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'Launch link', 'launch-link', 'http://127.0.0.1/launch', md5('reader')::uuid);
+INSERT INTO pixel (pixel_id, name, slug, user_id)
+VALUES ('dddddddd-dddd-4ddd-8ddd-dddddddddddd', 'Launch pixel', 'launch-pixel', md5('reader')::uuid);
+
+INSERT INTO session_replay (replay_id, website_id, session_id, visit_id, chunk_index,
+                            events, event_count, started_at, ended_at, created_at)
+SELECT md5('replay')::uuid, website_id, session_id, visit_id, 0, decode(:'replay', 'base64'), 3,
+       created_at, created_at + interval '8 seconds', created_at
+FROM website_event WHERE event_id = md5('0')::uuid;
+\endif
 ANALYZE;

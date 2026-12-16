@@ -29,6 +29,19 @@ Use `MAAP_SERVER=node` for a separate Next run. Use `MOBILE=1` for 390×844, 4×
 
 JSON contains per-run request/resource traces and per-scenario median and p75 deltas. Sizes are encoded response body bytes (cache hits count zero); Rust JS/CSS is checked against `.br` files. `readyJs`/`readyStatic` stop at usable content; `js`/`staticBytes` include another 750 ms. `firstMs` and `usableMs` use visible seeded content, `nextPaintMs` is a two-frame lab proxy, not field INP. Expected anonymous verification 401s and RSC probes remain counted. Failed data loads or missing content abort; page errors and any positive candidate p75 delta exit 2 after writing JSON. Investigate increases individually, including timing noise. These journeys alone do not establish full release parity.
 
+### Extended journeys
+
+Run separately from stage smoke, with the same two snapshots. Start with one baseline-against-itself pair; add `MOBILE=1` or `MAAP_SERVER=node` as above.
+
+```sh
+EXTENDED=1 node tests/maap/browser-benchmark.mjs "$base" "$base" 1 > /tmp/maap-extended-noise.json
+EXTENDED=1 node tests/maap/browser-benchmark.mjs "$base" "$candidate" 1 > /tmp/maap-extended.json
+```
+
+This adds a local link, pixel and eight-second synthetic rrweb recording to the disposable fixture and sets `ENABLE_TEST_CONSOLE=1` on the local servers. Compare profile and website management, tool lists and add dialogs, console preview, Events → Activity, Recent Events → Inspect, Replays → a rendered recording, and board design. No external destinations are visited or edits persisted.
+
+After one warm-up, `navigation-growth` repeats Overview → Versions → Back three times; `editor-growth` repeats opening a widget, drafting a title and cancelling three times. Each keeps four post-GC Chromium snapshots. Compare last minus first for JS heap bytes, DOM nodes, event listeners, style elements, canvases and renderer task time (ms, including measurement overhead). Inspect the raw deltas before diagnosing a leak. These are representative journeys, not timer counts, full recording playback, privileged admin/2FA, every route, or a substitute for save/reload tests.
+
 ## Backend tests
 
 Run `python3 tests/maap/benchmark.py` with Cargo and PostgreSQL (including `pg_stat_statements`) on PATH for a disposable mixed-load run. Add `--contention` to overlap the original six requests with an identical Overview, adjacent current/previous periods and Versions. Use `--pool 1 --smoke` for a small-pool correctness check. Compare like-for-like runs: SQL counters cover the trial database through the last wave, Rust CPU and peak RSS are sampled with `ps`, and pool acquisition is cumulative per ingestion batch logged at 1 ms or slower. HTTP or data mismatches abort the run.
