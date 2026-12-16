@@ -163,6 +163,23 @@ export function AcquisitionSkeleton() {
   );
 }
 
+export function VersionsLayout({ children }: { children: ReactNode }) {
+  return (
+    <section className={versions.screen} aria-labelledby="versions-title">
+      <div className={versions.intro} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <Text element="h2" id="versions-title">
+          Versions
+        </Text>
+        <Text color="secondary">
+          See which app, build, and SDK versions generated events in the selected date range and
+          Test Mode scope.
+        </Text>
+      </div>
+      <div className={versions.panels}>{children}</div>
+    </section>
+  );
+}
+
 export function VersionSkeleton() {
   const { t, labels } = useMessages();
   return (
@@ -243,25 +260,13 @@ export function ReportSkeleton({ screen }: { screen: AppReport }) {
   }
   if (screen === 'versions') {
     return (
-      <section className={versions.screen}>
-        <div
-          className={versions.intro}
-          style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
-        >
-          <Text element="h2">Versions</Text>
-          <Text color="secondary">
-            See which app, build, and SDK versions generated events in the selected date range and
-            Test Mode scope.
-          </Text>
-        </div>
-        <div className={versions.panels}>
-          {['App Versions', 'Build Numbers', 'SDK Versions'].map(title => (
-            <Panel className={versions.panel} title={title} key={title}>
-              <VersionSkeleton />
-            </Panel>
-          ))}
-        </div>
-      </section>
+      <VersionsLayout>
+        {['App Versions', 'Build Numbers', 'SDK Versions'].map(title => (
+          <Panel className={versions.panel} title={title} key={title}>
+            <VersionSkeleton />
+          </Panel>
+        ))}
+      </VersionsLayout>
     );
   }
   return (

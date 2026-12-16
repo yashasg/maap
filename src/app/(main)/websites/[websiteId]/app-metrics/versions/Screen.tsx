@@ -5,7 +5,7 @@ import { LoadingPanel } from '@/components/common/LoadingPanel';
 import { Panel } from '@/components/common/Panel';
 import { useAnalyticsQuery } from '@/components/hooks/queries/useAnalyticsQuery';
 import { formatLongNumber } from '@/lib/format';
-import { VersionSkeleton } from '../ReportSkeleton';
+import { VersionSkeleton, VersionsLayout } from '../ReportSkeleton';
 import styles from './Versions.module.css';
 
 type Dimension = 'appVersion' | 'buildNumber' | 'sdkVersion';
@@ -111,21 +111,10 @@ function VersionPanel({ websiteId, dimension, title }: VersionPanelProps) {
 
 export default function VersionsScreen({ websiteId }: { websiteId: string }) {
   return (
-    <section className={styles.screen} aria-labelledby="versions-title">
-      <div className={styles.intro} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        <Text element="h2" id="versions-title">
-          Versions
-        </Text>
-        <Text color="secondary">
-          See which app, build, and SDK versions generated events in the selected date range and
-          Test Mode scope.
-        </Text>
-      </div>
-      <div className={styles.panels}>
-        <VersionPanel websiteId={websiteId} dimension="appVersion" title="App Versions" />
-        <VersionPanel websiteId={websiteId} dimension="buildNumber" title="Build Numbers" />
-        <VersionPanel websiteId={websiteId} dimension="sdkVersion" title="SDK Versions" />
-      </div>
-    </section>
+    <VersionsLayout>
+      <VersionPanel websiteId={websiteId} dimension="appVersion" title="App Versions" />
+      <VersionPanel websiteId={websiteId} dimension="buildNumber" title="Build Numbers" />
+      <VersionPanel websiteId={websiteId} dimension="sdkVersion" title="SDK Versions" />
+    </VersionsLayout>
   );
 }
