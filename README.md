@@ -61,6 +61,8 @@ pnpm run build
 
 The build step will create tables in your database if you are installing for the first time. It will also create a login user with username **admin** and password **umami**. You will be required to change this password after signing in.
 
+The dashboard bundles [Inter](public/licenses/inter-OFL.txt) and [Roboto Mono](public/licenses/roboto-mono-OFL.txt) under the SIL Open Font License 1.1. Keep the notices in `public/licenses` with redistributed builds. Neither server downloads fonts at startup.
+
 ### Start the Application
 
 ```bash

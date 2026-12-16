@@ -118,8 +118,11 @@ jobs:
             test ! -e prisma
             test ! -e server.js
             test -s /etc/ssl/certs/ca-certificates.crt
-            test ! -e public/fonts/satoshi-variable.woff2
-            test -w public/fonts
+            set -- .next/static/media/*.woff2
+            test "$#" -ge 2
+            for font do test -s "$font"; done
+            test -s public/licenses/inter-OFL.txt
+            test -s public/licenses/roboto-mono-OFL.txt
           '
           export COLLECT_API_ENDPOINT=/ci-collect
           trap 'docker compose down --volumes' EXIT

@@ -2,25 +2,25 @@
 
 ## Browser performance comparison
 
-From each clean revision, build once and preserve a **local** snapshot outside git. Keep the same toolchain, flags and local font setup on both sides. Never redistribute the licensed font. Run builds serially.
+From each clean revision, build once and preserve a **local** snapshot outside git. Keep the same toolchain and flags on both sides. Run builds serially. For older revisions requiring a runtime font, retain the licensed local copy with that snapshot only.
 
 ```sh
 export NEXT_TELEMETRY_DISABLED=1 RAYON_NUM_THREADS=2 CIRCLE_NODE_TOTAL=3 TOKIO_WORKER_THREADS=2 TZ=UTC
 export SKIP_BUILD_GEO=1 DATABASE_URL=postgresql://bench@127.0.0.1:45834/postgres
 pnpm build:docker
-# Ensure the revision's runtime fonts are present in public/fonts before copying.
+cargo build --locked --release -j 2 --manifest-path rust/Cargo.toml --target-dir rust/target
 dest=$(mktemp -d /tmp/maap-assets-XXXXXX)
 cp -R .next/standalone/. "$dest/"
 cp -R public "$dest/"
 cp -R .next/static "$dest/.next/"
+cp rust/target/release/maap-server "$dest/"
 git rev-parse HEAD > "$dest/REVISION"
 echo "$dest"
 ```
 
-Set `base` and `candidate` to those directories. Use Node 22.23.4+, Playwright Chromium and PostgreSQL with `pgcrypto` on PATH as a non-root user. The runner creates a private Unix-socket cluster, applies the migrations and `browser-seed.sql`, and runs two loopback servers on 45831–45832. No existing database or running application is used.
+Set `base` and `candidate` to those trusted directories. Each snapshot runs its own `maap-server`; snapshots without a binary use the checkout's `rust/target/release/maap-server`. Use Node 22.23.4+, Playwright Chromium and PostgreSQL with `pgcrypto` on PATH as a non-root user. The runner creates a private Unix-socket cluster, applies the migrations and `browser-seed.sql`, and runs two loopback servers on 45831–45832. No existing database or running application is used.
 
 ```sh
-cargo build --locked --release -j 2 --manifest-path rust/Cargo.toml --target-dir rust/target
 node tests/maap/browser-benchmark.mjs "$base" "$base" 3 > /tmp/maap-noise.json
 node tests/maap/browser-benchmark.mjs "$base" "$candidate" 3 > /tmp/maap-comparison.json
 ```
