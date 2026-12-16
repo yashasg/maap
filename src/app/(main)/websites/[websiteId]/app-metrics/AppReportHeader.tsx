@@ -82,7 +82,7 @@ export function AppReportHeader({
   ].filter(Boolean);
 
   return (
-    <>
+    <header>
       {isOverview && <title>{pageTitle}</title>}
       {testMode && (
         <div role="status" data-scope="test" className={styles.testBanner}>
@@ -105,7 +105,7 @@ export function AppReportHeader({
           </button>
         </div>
       )}
-      <header className={styles.masthead}>
+      <div className={styles.masthead}>
         <div
           style={{
             display: 'flex',
@@ -139,7 +139,9 @@ export function AppReportHeader({
               overflowWrap: 'anywhere',
               fontSize: '0.8125rem',
               fontWeight: testMode ? 600 : 500,
-              color: testMode ? 'var(--zen-status-error)' : 'var(--zen-fg-muted)',
+              color: testMode
+                ? 'var(--report-test-label, var(--zen-status-error))'
+                : 'var(--zen-fg-muted)',
             }}
           >
             {scopeParts.join(' · ')}
@@ -150,8 +152,8 @@ export function AppReportHeader({
         ) : (
           <WebsiteSummary websiteId={websiteId} />
         )}
-      </header>
-    </>
+      </div>
+    </header>
   );
 }
 

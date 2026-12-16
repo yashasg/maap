@@ -1,3 +1,9 @@
+import { readFileSync } from 'node:fs';
+import {
+  PHASE_DEVELOPMENT_SERVER,
+  PHASE_PRODUCTION_BUILD,
+  PHASE_PRODUCTION_SERVER,
+} from 'next/constants';
 import {
   getRedirectUrl,
   unstable_getResponseFromNextConfig,
@@ -9,10 +15,20 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
+test('serves both motion variants of Grafana loading icons but only registers the gallery in dev', async () => {
+  const { default: configure } = await import('../../next.config');
+  expect(configure(PHASE_DEVELOPMENT_SERVER).pageExtensions).toContain('dev.tsx');
+  expect(configure(PHASE_PRODUCTION_BUILD).pageExtensions ?? []).not.toContain('dev.tsx');
+  for (const icon of ['spinner', 'hourglass']) {
+    expect(readFileSync(`public/grafana/img/icons/unicons/${icon}.svg`, 'utf8')).toContain('<svg');
+  }
+});
+
 test('Docker applies public API headers only after resolving runtime collection aliases', async () => {
   vi.stubEnv('MAAP_DOCKER_PROXY', '1');
   vi.resetModules();
-  const { default: nextConfig } = await import('../../next.config');
+  const { default: configure } = await import('../../next.config');
+  const nextConfig = configure(PHASE_PRODUCTION_SERVER);
   const url = 'https://collector.example/api/runtime-alias';
   const response = await unstable_getResponseFromNextConfig({ url, nextConfig });
   expect(response.headers.has('Access-Control-Allow-Origin')).toBe(false);
@@ -36,10 +52,10 @@ test.each(['', '/analytics'])(
     const responseForPath = async (path: string) => {
       // Next's route loader mutates patterns when applying the base path.
       vi.resetModules();
-      const { default: nextConfig } = await import('../../next.config');
+      const { default: configure } = await import('../../next.config');
       return unstable_getResponseFromNextConfig({
         url: `https://collector.example${basePath}${path}`,
-        nextConfig,
+        nextConfig: configure(PHASE_PRODUCTION_SERVER),
       });
     };
 

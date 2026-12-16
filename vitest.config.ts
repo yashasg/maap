@@ -17,6 +17,8 @@ export default defineConfig({
     },
   },
   test: {
+    // Grafana's ESM entry points import CSS and named exports from CommonJS.
+    server: { deps: { inline: ['@grafana/ui', '@grafana/data'] } },
     environment: 'jsdom',
     include: ['src/**/*.test.{ts,tsx}', 'tests/api/coverage/**/*.test.ts'],
     setupFiles: ['./src/test/setup.ts'],

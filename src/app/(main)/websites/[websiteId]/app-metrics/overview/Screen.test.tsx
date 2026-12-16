@@ -7,11 +7,16 @@ import OverviewScreen from './Screen';
 
 const refetch = vi.fn();
 const refetchSettings = vi.fn();
+const refetchAnnotations = vi.fn();
 const overviewState = vi.hoisted(() => ({
   hasData: true,
   empty: false,
+  eventsOnly: false,
   error: null as Error | null,
   compareError: null as Error | null,
+  annotationError: null as Error | null,
+  days: undefined as Array<{ x: string; y: number }> | undefined,
+  compareDays: undefined as Array<{ x: string; y: number }> | undefined,
   isLoading: false,
   isFetching: false,
   annotations: [] as Array<{ id: string; date: string; note: string }>,
@@ -51,6 +56,8 @@ vi.mock('@/components/hooks/queries/useAppSettingsQuery', async importOriginal =
 vi.mock('@/components/hooks/queries/useWebsiteAnnotationsQuery', () => ({
   useWebsiteAnnotationsQuery: () => ({
     data: { data: overviewState.annotations },
+    error: overviewState.annotationError,
+    refetch: refetchAnnotations,
     isLoading: false,
     isFetching: false,
   }),
@@ -66,15 +73,6 @@ vi.mock('@/components/hooks/queries/useAnalyticsQuery', () => ({
       return { data: undefined, error: null, isLoading: false, isFetching: false, refetch };
     }
     if (params.comparison === 'true' && params.startDate && params.endDate) {
-      if (overviewState.compareError) {
-        return {
-          data: undefined,
-          error: overviewState.compareError,
-          isLoading: false,
-          isFetching: false,
-          refetch,
-        };
-      }
       return {
         data: overviewState.hasData
           ? {
@@ -91,7 +89,7 @@ vi.mock('@/components/hooks/queries/useAnalyticsQuery', () => ({
                 errors: null,
                 mostUsedSdk: 'TelemetryDeckSwift',
               },
-              dailyUsers: [
+              dailyUsers: overviewState.compareDays ?? [
                 { x: '2026-11-15', y: 1 },
                 { x: '2026-11-16', y: 1 },
                 { x: '2026-11-17', y: 2 },
@@ -110,7 +108,7 @@ vi.mock('@/components/hooks/queries/useAnalyticsQuery', () => ({
               },
             }
           : undefined,
-        error: null,
+        error: overviewState.compareError,
         isLoading: false,
         isFetching: false,
         refetch,
@@ -128,7 +126,7 @@ vi.mock('@/components/hooks/queries/useAnalyticsQuery', () => ({
           summary: {
             users: 0,
             usersLastHour: 0,
-            events: 0,
+            events: overviewState.eventsOnly ? 10 : 0,
             errors: null,
             mostUsedSdk: null,
           },
@@ -172,7 +170,7 @@ vi.mock('@/components/hooks/queries/useAnalyticsQuery', () => ({
               errors: null,
               mostUsedSdk: 'TelemetryDeckSwift',
             },
-            dailyUsers: [
+            dailyUsers: overviewState.days ?? [
               { x: '2026-11-18', y: 1 },
               { x: '2026-11-19', y: 2 },
               { x: '2026-11-20', y: 2 },
@@ -212,10 +210,15 @@ beforeEach(() => {
   window.localStorage.clear();
   refetch.mockClear();
   refetchSettings.mockClear();
+  refetchAnnotations.mockClear();
   overviewState.hasData = true;
   overviewState.empty = false;
+  overviewState.eventsOnly = false;
   overviewState.error = null;
   overviewState.compareError = null;
+  overviewState.annotationError = null;
+  overviewState.days = undefined;
+  overviewState.compareDays = undefined;
   overviewState.isLoading = false;
   overviewState.isFetching = false;
   overviewState.annotations = [];
@@ -256,6 +259,8 @@ test('switches app and system version groupings without changing identity totals
   const { user } = render(<OverviewScreen websiteId="website-1" />);
 
   await user.click(screen.getByRole('button', { name: 'Builds' }));
+  expect(screen.getByRole('button', { name: 'Builds', pressed: true })).toHaveFocus();
+  expect(screen.getByRole('button', { name: 'Versions', pressed: false })).toBeVisible();
   expect(screen.getByText('200')).toBeInTheDocument();
 
   await user.click(screen.getByRole('button', { name: 'Minor' }));
@@ -312,6 +317,43 @@ test('exposes role="group" on segmented controls', () => {
 
   expect(screen.getByRole('group', { name: 'App version grouping' })).toBeInTheDocument();
   expect(screen.getByRole('group', { name: 'System version grouping' })).toBeInTheDocument();
+});
+
+test('shows exact localized counts and distinct years in the readout and table', async () => {
+  overviewState.days = [{ x: '2027-11-15', y: 12345 }];
+  const { user } = render(<OverviewScreen websiteId="website-1" />, {
+    locale: 'de-DE',
+    route: '/websites/website-1?date=7day&compare=yoy',
+  });
+  const legend = screen.getByRole('group', { name: 'Chart series' });
+  expect(legend).toHaveTextContent('2027');
+  expect(legend).toHaveTextContent('2026');
+  act(() => screen.getByRole('listbox').focus());
+  expect(screen.getByRole('status')).toHaveTextContent(/2027: 12\.345 .*2026: 1/);
+  await user.click(screen.getByText('View daily data table'));
+  expect(within(screen.getByRole('table')).getByText('12.345')).toBeVisible();
+});
+
+test('does not offer an empty chart or table when the daily series is missing', () => {
+  overviewState.days = [];
+  render(<OverviewScreen websiteId="website-1" />);
+  expect(screen.getByText(/No daily data for this period/)).toBeVisible();
+  expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+  expect(screen.getByText('Total app identities')).toBeVisible();
+});
+
+test('labels summary-only comparisons with the report range in its timezone, without a phantom series', () => {
+  overviewState.days = [{ x: '2027-11-15', y: 3 }];
+  overviewState.compareDays = [];
+  render(<OverviewScreen websiteId="website-1" />, {
+    route: '/websites/website-1?date=7day&compare=yoy',
+  });
+
+  expect(screen.getByText(/App identities moved from/)).toHaveTextContent(
+    'vs Nov 14, 2026 – Nov 17, 2026.',
+  );
+  expect(screen.getByText(/^\+50\.0%/)).toHaveTextContent('in Nov 14, 2026 – Nov 17, 2026');
+  expect(screen.getByRole('group', { name: 'Chart series' })).toHaveTextContent(/^Nov 15, 2027$/);
 });
 
 test('renders overview metrics immediately while app-settings is loading and reuses cached settings to avoid layout shift', () => {
@@ -374,14 +416,29 @@ test('applies the persisted overview layout and color scheme as presentation onl
   expect(screen.queryByText(/^Sessions$/)).not.toBeInTheDocument();
 });
 
+test('refreshes both periods without hiding loaded results or allowing duplicate requests', async () => {
+  const { user, rerender } = render(<OverviewScreen websiteId="website-1" />, {
+    route: '/websites/website-1?date=7day&compare=prev',
+  });
+  const button = screen.getByRole('button', { name: 'Refresh overview' });
+  await user.click(button);
+  expect(refetch).toHaveBeenCalledTimes(2);
+  overviewState.isFetching = true;
+  rerender(<OverviewScreen websiteId="website-1" />);
+  expect(button).toBeDisabled();
+  expect(button).toHaveAttribute('aria-busy', 'true');
+  expect(button).toHaveTextContent('Refreshing…');
+  expect(screen.getByRole('listbox')).toBeVisible();
+});
+
 test('shows explicit period comparison labels, KPI deltas, paired chart data, and non-causality reminder', async () => {
   const { user } = render(<OverviewScreen websiteId="website-1" />, {
     route: '/websites/website-1?date=7day&compare=prev&testMode=true',
   });
 
-  expect(
-    screen.getByText('Nov 18 – Nov 20 vs Nov 15 – Nov 17 (Previous period)'),
-  ).toBeInTheDocument();
+  const legend = screen.getByRole('group', { name: 'Chart series' });
+  expect(within(legend).getByText('Nov 18 – Nov 20')).toBeVisible();
+  expect(within(legend).getByText('Nov 15 – Nov 17 (Previous period)')).toBeVisible();
   expect(screen.getByText('+50.0% (+1 vs 2 in Nov 15 – Nov 17)')).toBeInTheDocument();
   expect(screen.getByText('+37.5% (+3 vs 8 in Nov 15 – Nov 17)')).toBeInTheDocument();
   expect(
@@ -404,7 +461,7 @@ test('shows explicit period comparison labels, KPI deltas, paired chart data, an
   expect(within(table).getByText('Nov 16: 1')).toBeVisible();
 });
 
-test('renders timeline annotations when present and omits them when empty', () => {
+test('renders timeline annotations when present and omits them when empty', async () => {
   const { unmount } = render(<OverviewScreen websiteId="website-1" />);
   expect(screen.queryByRole('list', { name: 'Timeline markers' })).not.toBeInTheDocument();
   unmount();
@@ -412,9 +469,16 @@ test('renders timeline annotations when present and omits them when empty', () =
   overviewState.annotations = [
     { id: 'ann-1', date: '2026-11-19T18:00:00.000Z', note: 'Shipped v2.0.0' },
   ];
-  render(<OverviewScreen websiteId="website-1" />);
+  const { user } = render(<OverviewScreen websiteId="website-1" />);
   const markers = screen.getByRole('list', { name: 'Timeline markers' });
   expect(markers).toHaveTextContent('Nov 19 — Shipped v2.0.0');
+  await user.click(screen.getByText('View daily data table'));
+  const table = screen.getByRole('table');
+  expect(within(table).getAllByRole('columnheader')).toHaveLength(3);
+  expect(within(table).getByRole('cell', { name: 'Shipped v2.0.0' })).toHaveAttribute(
+    'dir',
+    'auto',
+  );
   expect(
     screen.getByText(
       'A change after a release or across periods shows timing, not proof the release caused it.',
@@ -495,6 +559,27 @@ test('renders evidence-grounded synthesis items with scoped report links and hon
   ).toBeInTheDocument();
 });
 
+test('keeps a tapped day readable after touch release until dismissed', async () => {
+  const { user } = render(<OverviewScreen websiteId="website-1" />);
+  const plot = screen.getByRole('listbox');
+  act(() => plot.focus());
+  const touch = { pointerId: 1, pointerType: 'touch' };
+  fireEvent.pointerDown(plot, touch);
+  fireEvent.pointerUp(plot, touch);
+  fireEvent.pointerLeave(plot, touch);
+  expect(screen.getByRole('status')).toHaveTextContent('Nov 18: 1 app identity');
+  await user.keyboard('{Escape}');
+  expect(screen.queryByRole('status')).not.toBeInTheDocument();
+});
+
+test('does not claim there was no traffic when events arrived without identities', () => {
+  overviewState.empty = true;
+  overviewState.eventsOnly = true;
+  render(<OverviewScreen websiteId="website-1" />);
+  expect(screen.getByText(/enough detail to summarize/)).toBeVisible();
+  expect(screen.queryByText(/No app identities or events/)).not.toBeInTheDocument();
+});
+
 test('isolates active drag pointer and recovers cleanly after pointercancel and window blur', () => {
   render(<OverviewScreen websiteId="website-1" />);
 
@@ -540,9 +625,37 @@ test('shows non-blocking retry notice when comparison query fails while primary 
   });
 
   expect(screen.getByRole('heading', { name: 'Daily Active App Identities' })).toBeInTheDocument();
-  const notice = screen.getByText('Comparison period unavailable; showing selected period only.');
-  expect(notice).toBeInTheDocument();
-  const retry = within(notice.parentElement as HTMLElement).getByRole('button', { name: 'Retry' });
+  const notice = screen.getByRole('status');
+  expect(notice).toHaveTextContent('Comparison period unavailable; showing selected period only.');
+  expect(screen.queryByText(/App identities moved from/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/Nov 15 – Nov 17/)).not.toBeInTheDocument();
+  const retry = within(notice).getByRole('button', { name: 'Retry' });
   await user.click(retry);
   expect(refetch).toHaveBeenCalledTimes(1);
+});
+
+test('marks cached results as stale and restores comparisons after a successful refresh', async () => {
+  overviewState.error = new Error('Offline');
+  const { user, rerender } = render(<OverviewScreen websiteId="website-1" />, {
+    route: '/websites/website-1?date=7day&compare=prev',
+  });
+  expect(screen.getByRole('status')).toHaveTextContent('Showing the last available data');
+  expect(screen.getByRole('listbox')).toBeVisible();
+  expect(screen.queryByText(/App identities moved from/)).not.toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Retry' }));
+  expect(refetch).toHaveBeenCalledTimes(2);
+  overviewState.error = null;
+  rerender(<OverviewScreen websiteId="website-1" />);
+  expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  expect(screen.getByText(/App identities moved from/)).toBeVisible();
+});
+
+test('retries missing timeline markers without refreshing the chart', async () => {
+  overviewState.annotationError = new Error('Offline');
+  const { user } = render(<OverviewScreen websiteId="website-1" />);
+  const notice = screen.getByRole('status');
+  expect(notice).toHaveTextContent('Timeline markers couldn’t load');
+  await user.click(within(notice).getByRole('button', { name: 'Retry' }));
+  expect(refetchAnnotations).toHaveBeenCalledTimes(1);
+  expect(refetch).not.toHaveBeenCalled();
 });
