@@ -239,36 +239,6 @@ export const ROLE_PERMISSIONS = {
   [ROLES.teamViewOnly]: [],
 } as const;
 
-export const THEME_COLORS = {
-  light: {
-    primary: '#2680eb',
-    text: '#838383',
-    line: '#d9d9d9',
-    fill: '#f9f9f9',
-  },
-  dark: {
-    primary: '#2680eb',
-    text: '#7b7b7b',
-    line: '#3a3a3a',
-    fill: '#191919',
-  },
-} as const;
-
-export const CHART_COLORS = [
-  '#2680eb',
-  '#9256d9',
-  '#44b556',
-  '#e68619',
-  '#e34850',
-  '#f7bd12',
-  '#01bad7',
-  '#6734bc',
-  '#89c541',
-  '#ffc301',
-  '#ec1562',
-  '#ffec16',
-];
-
 export const DOMAIN_REGEX =
   /^(localhost(:[1-9]\d{0,4})?|((?=[a-z0-9-_]{1,63}\.)(xn--)?[a-z0-9-_]+(-[a-z0-9-_]+)*\.)+(xn--)?[a-z0-9-_]{2,63}|(?:https?:\/\/)?(?:(?:apps|itunes)\.apple\.com\/(?:[a-z]{2}\/)?(?:mac-)?app\/(?:[^/\s?#]+\/)?id\d+(?:[/?#][^\s]*)?|play\.google\.com\/store\/apps\/details\?(?:[^#\s]*&)?id=[a-zA-Z0-9._]+(?:[&#][^\s]*)?))$/i;
 export const SHARE_ID_REGEX = /^[a-zA-Z0-9]{8,50}$/;

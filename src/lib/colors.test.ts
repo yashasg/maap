@@ -1,5 +1,7 @@
+import { createTheme } from '@grafana/data';
+import { colord } from 'colord';
 import { describe, expect, test } from 'vitest';
-import { getColor, getThemeColors, hex2RGB, hex6, rgb2Hex } from './colors';
+import { getColor, getSeriesColors, getThemeColors, hex2RGB, hex6, rgb2Hex } from './colors';
 
 describe('hex6', () => {
   test('is deterministic for the same input', () => {
@@ -56,18 +58,30 @@ describe('getColor', () => {
   });
 });
 
-describe('getThemeColors', () => {
-  test('builds a color structure for the light theme', () => {
-    const result = getThemeColors('light');
+describe.each(['light', 'dark'] as const)('%s visualization colors', mode => {
+  const theme = createTheme({ colors: { mode } });
 
-    expect(result.colors.theme).toMatchObject({ primary: '#2680eb' });
-    expect(result.colors.map.baseColor).toBe('#2680eb');
-    expect(result.colors.chart.views.backgroundColor).toContain('rgba');
-    expect(result.colors.chart.text).toBeDefined();
+  test('resolves every ordered palette name to a renderer-ready color', () => {
+    const series = getSeriesColors(theme);
+    expect(series).toHaveLength(theme.visualization.palette.length);
+    expect(series.every(color => colord(color).isValid())).toBe(true);
+    expect(
+      getSeriesColors(
+        createTheme({ colors: { mode }, visualization: { palette: ['red', 'blue'] } }),
+      ),
+    ).toEqual([
+      theme.visualization.getColorByName('red'),
+      theme.visualization.getColorByName('blue'),
+    ]);
   });
 
-  test('builds a color structure for the dark theme', () => {
-    const result = getThemeColors('dark');
-    expect(result.colors.theme).toMatchObject({ fill: '#191919' });
+  test('uses the current surface, text and accent for chart and map renderers', () => {
+    const { colors } = getThemeColors(theme);
+    expect(colors.map.fillColor).toBe(theme.colors.background.secondary);
+    expect(colors.map.baseColor).toBe(theme.colors.primary.main);
+    expect(colors.chart.text).toBe(theme.colors.text.secondary);
+    expect(colord(colors.chart.visitors.backgroundColor).alpha()).toBeGreaterThan(
+      colord(colors.chart.views.backgroundColor).alpha(),
+    );
   });
 });
