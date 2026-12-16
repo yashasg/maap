@@ -1,10 +1,11 @@
 'use client';
-import { Loading, useToast } from '@umami/react-zen';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { v4 as uuid } from 'uuid';
 import { BoardContext, type LayoutGetter } from '@/app/(main)/boards/BoardProvider';
 import { getComponentDefinition } from '@/app/(main)/boards/boardComponentRegistry';
+import { PageLoading } from '@/app/PageLoading';
 import { useApi, useDashboardQuery, useMessages, useModified } from '@/components/hooks';
+import { useToast } from '@/components/hooks/useToast';
 import { BOARD_TYPES } from '@/lib/boards';
 import type { Board, BoardParameters } from '@/lib/types';
 
@@ -100,7 +101,7 @@ export function DashboardProvider({
   }, [board, labels.dashboard, messages.saved, mutateAsync, t, toast, touch]);
 
   if (isFetching && isLoading) {
-    return <Loading placement="absolute" />;
+    return <PageLoading />;
   }
 
   return (

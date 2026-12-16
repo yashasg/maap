@@ -1,17 +1,10 @@
-import {
-  Column,
-  Form,
-  FormButtons,
-  FormField,
-  FormSubmitButton,
-  Heading,
-  Icon,
-  PasswordField,
-  TextField,
-} from '@umami/react-zen';
+import { Button, Field, Input, Stack, Text } from '@grafana/ui';
 import { useRouter } from 'next/navigation';
-import { useMessages, useUpdateQuery } from '@/components/hooks';
-import { Logo } from '@/components/svg';
+import { useForm } from 'react-hook-form';
+import { PasswordInput } from '@/app/PasswordInput';
+import { useUpdateQuery } from '@/components/hooks/queries/useUpdateQuery';
+import { useMessages } from '@/components/hooks/useMessages';
+import Logo from '@/components/svg/Logo';
 import { setClientAuthToken } from '@/lib/client';
 import { consumeReturnUrl } from '@/lib/return-url';
 import { setUser } from '@/store/app';
@@ -20,8 +13,13 @@ export function LoginForm() {
   const { t, labels, getErrorMessage } = useMessages();
   const router = useRouter();
   const { mutate, error, isPending } = useUpdateQuery('/auth/login');
+  const {
+    register,
+    handleSubmit,
+    formState: { errors },
+  } = useForm<{ username: string; password: string }>();
 
-  const handleSubmit = (data: Record<string, string>) => {
+  const login = (data: { username: string; password: string }) => {
     mutate(data, {
       onSuccess: response => {
         if (response.requiresTwoFactor) {
@@ -37,45 +35,46 @@ export function LoginForm() {
   };
 
   return (
-    <Column justifyContent="center" alignItems="center" gap="6">
-      <Icon size="lg">
-        <Logo />
-      </Icon>
-      <Heading>maap</Heading>
-      <Form
-        onSubmit={handleSubmit}
-        error={getErrorMessage(error)}
-        defaultValues={{ username: '', password: '' }}
-        style={{ minWidth: 300 }}
-      >
-        <FormField
+    <Stack direction="column" alignItems="center" gap={3}>
+      <Logo aria-hidden />
+      <Text element="h1" variant="h2">
+        maap
+      </Text>
+      <form onSubmit={handleSubmit(login)} style={{ width: 'min(300px, 92vw)' }}>
+        {error && <p role="alert">{getErrorMessage(error)}</p>}
+        <Field
           label={t(labels.username)}
           data-test="input-username"
-          name="username"
-          rules={{ required: t(labels.required) }}
+          invalid={!!errors.username}
+          error={errors.username?.message}
         >
-          <TextField autoComplete="username" autoFocus />
-        </FormField>
-
-        <FormField
+          <Input
+            {...register('username', { required: t(labels.required) })}
+            autoComplete="username"
+            autoFocus
+          />
+        </Field>
+        <Field
           label={t(labels.password)}
           data-test="input-password"
-          name="password"
-          rules={{ required: t(labels.required) }}
+          invalid={!!errors.password}
+          error={errors.password?.message}
         >
-          <PasswordField autoComplete="current-password" />
-        </FormField>
-        <FormButtons>
-          <FormSubmitButton
-            data-test="button-submit"
-            variant="primary"
-            style={{ flex: 1 }}
-            isDisabled={isPending}
-          >
-            {t(labels.login)}
-          </FormSubmitButton>
-        </FormButtons>
-      </Form>
-    </Column>
+          <PasswordInput
+            {...register('password', { required: t(labels.required) })}
+            autoComplete="current-password"
+          />
+        </Field>
+        <Button
+          type="submit"
+          fullWidth
+          data-test="button-submit"
+          disabled={isPending}
+          aria-busy={isPending}
+        >
+          {t(labels.login)}
+        </Button>
+      </form>
+    </Stack>
   );
 }

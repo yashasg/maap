@@ -1,7 +1,7 @@
-import { DataColumn, DataTable, Text } from '@umami/react-zen';
 import { DateDistance } from '@/components/common/DateDistance';
 import { EmptyPlaceholder } from '@/components/common/EmptyPlaceholder';
 import { LoadingPanel } from '@/components/common/LoadingPanel';
+import { type RecordColumn, RecordsTable } from '@/components/common/RecordsTable';
 import { type ApiKeyData, useApiKeysQuery, useMessages } from '@/components/hooks';
 import { KeyRound } from '@/components/icons';
 import { ApiKeyDeleteButton } from './ApiKeyDeleteButton';
@@ -9,6 +9,37 @@ import { ApiKeyDeleteButton } from './ApiKeyDeleteButton';
 export function ApiKeysTable() {
   const { t, labels, messages } = useMessages();
   const { data, isLoading, error } = useApiKeysQuery();
+
+  const columns: RecordColumn<ApiKeyData>[] = [
+    { id: 'name', label: t(labels.name), render: row => row.name },
+    {
+      id: 'keyPrefix',
+      label: t(labels.apiKey),
+      render: (row: ApiKeyData) => <code>{row.keyPrefix}…</code>,
+    },
+    {
+      id: 'createdAt',
+      label: t(labels.created),
+      render: (row: ApiKeyData) => <DateDistance date={new Date(row.createdAt)} />,
+    },
+    {
+      id: 'lastUsedAt',
+      label: t(labels.lastUsed),
+      render: (row: ApiKeyData) =>
+        row.lastUsedAt ? (
+          <DateDistance date={new Date(row.lastUsedAt)} />
+        ) : (
+          <span>{t(labels.never)}</span>
+        ),
+    },
+    {
+      id: 'action',
+      label: ' ',
+      align: 'end',
+      width: '48px',
+      render: (row: ApiKeyData) => <ApiKeyDeleteButton keyId={row.id} name={row.name} />,
+    },
+  ];
 
   return (
     <LoadingPanel
@@ -20,27 +51,7 @@ export function ApiKeysTable() {
         <EmptyPlaceholder icon={<KeyRound />} description={t(messages.noApiKeys)} />
       )}
     >
-      <DataTable data={data ?? []}>
-        <DataColumn id="name" label={t(labels.name)} />
-        <DataColumn id="keyPrefix" label={t(labels.apiKey)}>
-          {(row: ApiKeyData) => <code>{row.keyPrefix}…</code>}
-        </DataColumn>
-        <DataColumn id="createdAt" label={t(labels.created)}>
-          {(row: ApiKeyData) => <DateDistance date={new Date(row.createdAt)} />}
-        </DataColumn>
-        <DataColumn id="lastUsedAt" label={t(labels.lastUsed)}>
-          {(row: ApiKeyData) =>
-            row.lastUsedAt ? (
-              <DateDistance date={new Date(row.lastUsedAt)} />
-            ) : (
-              <Text color="muted">{t(labels.never)}</Text>
-            )
-          }
-        </DataColumn>
-        <DataColumn id="action" label=" " align="end" width="48px">
-          {(row: ApiKeyData) => <ApiKeyDeleteButton keyId={row.id} name={row.name} />}
-        </DataColumn>
-      </DataTable>
+      <RecordsTable data={data ?? []} columns={columns} getRowId={row => row.id} />
     </LoadingPanel>
   );
 }

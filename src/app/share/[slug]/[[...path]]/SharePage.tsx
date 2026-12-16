@@ -1,5 +1,4 @@
 'use client';
-import { Column, Grid, Row, useTheme } from '@umami/react-zen';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { WebsiteHeader } from '@/app/(main)/websites/[websiteId]/WebsiteHeader';
@@ -11,14 +10,15 @@ import {
   sharedReports,
   WebsitePage,
 } from '@/app/analyticsPages';
-import { GrafanaTheme } from '@/app/GrafanaTheme';
 import { PageBody } from '@/components/common/PageBody';
 import { useShare } from '@/components/hooks';
+import { useTheme } from '@/components/hooks/useTheme';
 import { MobileMenuButton } from '@/components/input/MobileMenuButton';
 import { ENTITY_TYPE } from '@/lib/constants';
 import { getShareTheme } from '@/lib/share';
 import { ShareFooter } from './ShareFooter';
 import { ShareNav } from './ShareNav';
+import styles from './SharePage.module.css';
 
 const PAGE_COMPONENTS: Record<string, typeof WebsitePage> = {
   '': WebsitePage,
@@ -39,14 +39,6 @@ function getSharePath(pathname: string) {
 }
 
 export function SharePage() {
-  return (
-    <GrafanaTheme>
-      <ShareContent />
-    </GrafanaTheme>
-  );
-}
-
-function ShareContent() {
   const [navCollapsed, setNavCollapsed] = useState(
     () => typeof window !== 'undefined' && localStorage.getItem('share:navCollapsed') === 'true',
   );
@@ -100,10 +92,10 @@ function ShareContent() {
 
   if (entityPage) {
     return (
-      <Column>
+      <div style={{ display: 'flex', flexDirection: 'column' }}>
         {entityPage}
         <ShareFooter />
-      </Column>
+      </div>
     );
   }
 
@@ -112,29 +104,29 @@ function ShareContent() {
   }
 
   return (
-    <Grid columns={{ base: '1fr', lg: `${navCollapsed ? '60px' : '240px'} 1fr` }} width="100%">
-      <Row display={{ base: 'flex', lg: 'none' }} alignItems="center" gap padding="3">
+    <div className={styles.layout} data-collapsed={navCollapsed}>
+      <div className={styles.mobile}>
         <MobileMenuButton>
           {({ close }) => {
             return <ShareNav onItemClick={close} onToggleTheme={onToggleTheme} />;
           }}
         </MobileMenuButton>
-      </Row>
-      <Column display={{ base: 'none', lg: 'flex' }} marginRight="2">
+      </div>
+      <div className={styles.desktop}>
         <ShareNav
           collapsed={navCollapsed}
           onCollapse={handleCollapse}
           onToggleTheme={onToggleTheme}
         />
-      </Column>
+      </div>
       <PageBody gap>
         <WebsiteProvider websiteId={websiteId}>
-          <Column>
+          <div style={{ display: 'flex', flexDirection: 'column' }}>
             <WebsiteHeader showActions={false} allowLink={false} />
             <PageComponent key={websiteId} websiteId={websiteId} />
-          </Column>
+          </div>
         </WebsiteProvider>
       </PageBody>
-    </Grid>
+    </div>
   );
 }

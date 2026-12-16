@@ -1,6 +1,7 @@
-import { Button, Dialog, DialogTrigger, Icon, Modal, Text, useToast } from '@umami/react-zen';
 import { useMessages } from '@/components/hooks';
+import { useToast } from '@/components/hooks/useToast';
 import { LockKeyhole } from '@/components/icons';
+import { DialogButton } from '@/components/input/DialogButton';
 import { PasswordEditForm } from './PasswordEditForm';
 
 export function PasswordChangeButton() {
@@ -12,18 +13,8 @@ export function PasswordChangeButton() {
   };
 
   return (
-    <DialogTrigger>
-      <Button>
-        <Icon>
-          <LockKeyhole />
-        </Icon>
-        <Text>{t(labels.changePassword)}</Text>
-      </Button>
-      <Modal>
-        <Dialog title={t(labels.changePassword)} style={{ width: 400 }}>
-          {({ close }) => <PasswordEditForm onSave={handleSave} onClose={close} />}
-        </Dialog>
-      </Modal>
-    </DialogTrigger>
+    <DialogButton icon={<LockKeyhole />} label={t(labels.changePassword)} width="400px">
+      {({ close }) => <PasswordEditForm onSave={handleSave} onClose={close} />}
+    </DialogButton>
   );
 }

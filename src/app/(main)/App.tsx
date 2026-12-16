@@ -5,7 +5,6 @@ import { MobileNav } from '@/app/(main)/MobileNav';
 import { SideNav } from '@/app/(main)/SideNav';
 import { TopNav } from '@/app/(main)/TopNav';
 import { isPropertyPath } from '@/app/(main)/websites/[websiteId]/app-metrics/report-layout';
-import { GrafanaTheme } from '@/app/GrafanaTheme';
 import { PageLoading } from '@/app/PageLoading';
 import {
   useConfig,
@@ -154,44 +153,42 @@ function AppShell({ children }) {
   }
 
   return (
-    <GrafanaTheme>
-      <div className={standalone ? styles.standalone : styles.shell}>
-        {!standalone && navigation}
-        <div className={styles.content}>
-          <TopNav propertyReports={propertyReports} workspaceHome={workspaceHome} />
-          <div
-            className={styles.page}
-            aria-hidden={accessBlocked || undefined}
-            style={accessBlocked ? { pointerEvents: 'none' } : undefined}
-          >
-            {children}
-          </div>
+    <div className={standalone ? styles.standalone : styles.shell}>
+      {!standalone && navigation}
+      <div className={styles.content}>
+        <TopNav propertyReports={propertyReports} workspaceHome={workspaceHome} />
+        <div
+          className={styles.page}
+          aria-hidden={accessBlocked || undefined}
+          style={accessBlocked ? { pointerEvents: 'none' } : undefined}
+        >
+          {children}
         </div>
-        {needsTwoFactorSetup && <TwoFactorSetupModal required={true} />}
-        {passwordChangeRequired && !needsTwoFactorSetup && <PasswordChangeRequiredModal />}
-        <UpdateNotice user={user} config={config} />
-        {process.env.NODE_ENV === 'production' && !pathname.includes('/share/') && (
-          <Script src={`${process.env.basePath || ''}/telemetry.js`} />
-        )}
-        {process.env.selfTrack && (
-          <Script
-            async
-            data-website-id={process.env.selfTrack}
-            src={`${process.env.basePath || ''}/script.js`}
-            data-cache="true"
-            data-performance="true"
-            data-errors="true"
-          />
-        )}
-        {process.env.selfRecord && (
-          <Script
-            async
-            data-website-id={process.env.selfRecord}
-            data-sample-rate="1"
-            src={`${process.env.basePath || ''}/recorder.js`}
-          />
-        )}
       </div>
-    </GrafanaTheme>
+      {needsTwoFactorSetup && <TwoFactorSetupModal required={true} />}
+      {passwordChangeRequired && !needsTwoFactorSetup && <PasswordChangeRequiredModal />}
+      <UpdateNotice user={user} config={config} />
+      {process.env.NODE_ENV === 'production' && !pathname.includes('/share/') && (
+        <Script src={`${process.env.basePath || ''}/telemetry.js`} />
+      )}
+      {process.env.selfTrack && (
+        <Script
+          async
+          data-website-id={process.env.selfTrack}
+          src={`${process.env.basePath || ''}/script.js`}
+          data-cache="true"
+          data-performance="true"
+          data-errors="true"
+        />
+      )}
+      {process.env.selfRecord && (
+        <Script
+          async
+          data-website-id={process.env.selfRecord}
+          data-sample-rate="1"
+          src={`${process.env.basePath || ''}/recorder.js`}
+        />
+      )}
+    </div>
   );
 }

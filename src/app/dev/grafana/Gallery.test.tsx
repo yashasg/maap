@@ -1,15 +1,16 @@
-import { fireEvent, render, screen } from '@testing-library/react';
-import { useTheme } from '@umami/react-zen';
+import { fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { expect, test } from 'vitest';
+import { useTheme } from '@/components/hooks/useTheme';
 import Gallery from './Gallery';
 
 test('previews a different theme without changing the app theme', () => {
-  const initial = useTheme.getState().theme;
+  const { result } = renderHook(useTheme);
+  const initial = result.current.theme;
   render(<Gallery />);
   const preview = screen.getByRole('radio', { name: initial === 'dark' ? 'Light' : 'Dark' });
   fireEvent.click(preview);
   expect(preview).toBeChecked();
-  expect(useTheme.getState().theme).toBe(initial);
+  expect(result.current.theme).toBe(initial);
 });
 
 test('retry keeps the comparison, while clearing an empty result resets the filters', () => {

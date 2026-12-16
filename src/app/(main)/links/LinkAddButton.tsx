@@ -1,7 +1,12 @@
+import { clientComponent } from '@/app/clientComponent';
 import { useMessages } from '@/components/hooks';
 import { Plus } from '@/components/icons';
 import { DialogButton } from '@/components/input/DialogButton';
-import { LinkEditForm } from './LinkEditForm';
+
+const LinkEditForm = clientComponent(
+  async () => (await import('./LinkEditForm')).LinkEditForm,
+  <progress aria-label="Loading" />,
+);
 
 export function LinkAddButton({ teamId }: { teamId?: string }) {
   const { t, labels } = useMessages();

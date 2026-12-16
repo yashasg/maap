@@ -1,7 +1,13 @@
-import { Button, Dialog, DialogTrigger, Icon, Modal, Text, useToast } from '@umami/react-zen';
+import { clientComponent } from '@/app/clientComponent';
 import { useMessages, useModified } from '@/components/hooks';
+import { useToast } from '@/components/hooks/useToast';
 import { Plus } from '@/components/icons';
-import { TeamAddForm } from './TeamAddForm';
+import { DialogButton } from '@/components/input/DialogButton';
+
+const TeamAddForm = clientComponent(
+  async () => (await import('./TeamAddForm')).TeamAddForm,
+  <progress aria-label="Loading" />,
+);
 
 export function TeamsAddButton({
   onSave,
@@ -21,18 +27,8 @@ export function TeamsAddButton({
   };
 
   return (
-    <DialogTrigger>
-      <Button variant="primary">
-        <Icon>
-          <Plus />
-        </Icon>
-        <Text>{t(labels.createTeam)}</Text>
-      </Button>
-      <Modal>
-        <Dialog title={t(labels.createTeam)} style={{ width: 400 }}>
-          {({ close }) => <TeamAddForm onSave={handleSave} onClose={close} isAdmin={isAdmin} />}
-        </Dialog>
-      </Modal>
-    </DialogTrigger>
+    <DialogButton variant="primary" icon={<Plus />} label={t(labels.createTeam)} width="400px">
+      {({ close }) => <TeamAddForm onSave={handleSave} onClose={close} isAdmin={isAdmin} />}
+    </DialogButton>
   );
 }

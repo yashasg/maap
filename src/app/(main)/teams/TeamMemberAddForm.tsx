@@ -1,17 +1,8 @@
-import {
-  Button,
-  Form,
-  FormButtons,
-  FormField,
-  FormSubmitButton,
-  ListItem,
-  Select,
-} from '@umami/react-zen';
+import { Button, Field, Modal } from '@grafana/ui';
+import { Controller, useForm } from 'react-hook-form';
+import { RoleField } from '@/app/(main)/RoleField';
 import { useMessages, useUpdateQuery } from '@/components/hooks';
 import { UserSelect } from '@/components/input/UserSelect';
-import { ROLES } from '@/lib/constants';
-
-const roles = [ROLES.teamManager, ROLES.teamMember, ROLES.teamViewOnly];
 
 export function TeamMemberAddForm({
   teamId,
@@ -23,50 +14,63 @@ export function TeamMemberAddForm({
   onClose?: () => void;
 }) {
   const { t, labels, getErrorMessage } = useMessages();
-  const { mutateAsync, error, isPending } = useUpdateQuery(`/teams/${teamId}/users`);
-
-  const handleSubmit = async (data: any) => {
-    await mutateAsync(data, {
-      onSuccess: async () => {
+  const { mutate, error, isPending } = useUpdateQuery(`/teams/${teamId}/users`);
+  const { control, handleSubmit } = useForm<{ userId: string; role: string }>();
+  const required = t(labels.required);
+  const submit = handleSubmit(data =>
+    mutate(data, {
+      onSuccess: () => {
         onSave?.();
         onClose?.();
       },
-    });
-  };
-
-  const renderRole = role => {
-    switch (role) {
-      case ROLES.teamManager:
-        return t(labels.manager);
-      case ROLES.teamMember:
-        return t(labels.member);
-      case ROLES.teamViewOnly:
-        return t(labels.viewOnly);
-    }
-  };
-
+    }),
+  );
   return (
-    <Form onSubmit={handleSubmit} error={getErrorMessage(error)}>
-      <FormField name="userId" label={t(labels.username)} rules={{ required: 'Required' }}>
-        <UserSelect teamId={teamId} />
-      </FormField>
-      <FormField name="role" label={t(labels.role)} rules={{ required: 'Required' }}>
-        <Select>
-          {roles.map(value => (
-            <ListItem key={value} id={value}>
-              {renderRole(value)}
-            </ListItem>
-          ))}
-        </Select>
-      </FormField>
-      <FormButtons>
-        <Button isDisabled={isPending} onPress={onClose}>
+    <form onSubmit={submit}>
+      {error && <p role="alert">{getErrorMessage(error)}</p>}
+      <Controller
+        control={control}
+        name="userId"
+        rules={{ required }}
+        render={({ field, fieldState }) => (
+          <Field
+            label={t(labels.username)}
+            htmlFor="member-user"
+            invalid={fieldState.invalid}
+            error={fieldState.error?.message}
+          >
+            <UserSelect
+              {...field}
+              teamId={teamId}
+              id="member-user"
+              aria-label={t(labels.username)}
+              aria-invalid={fieldState.invalid}
+            />
+          </Field>
+        )}
+      />
+      <Controller
+        control={control}
+        name="role"
+        rules={{ required }}
+        render={({ field, fieldState }) => (
+          <RoleField
+            team
+            inputRef={field.ref}
+            value={field.value}
+            onChange={field.onChange}
+            error={fieldState.error?.message}
+          />
+        )}
+      />
+      <Modal.ButtonRow>
+        <Button variant="secondary" disabled={isPending} onClick={onClose}>
           {t(labels.cancel)}
         </Button>
-        <FormSubmitButton variant="primary" isDisabled={isPending}>
+        <Button type="submit" disabled={isPending} aria-busy={isPending}>
           {t(labels.save)}
-        </FormSubmitButton>
-      </FormButtons>
-    </Form>
+        </Button>
+      </Modal.ButtonRow>
+    </form>
   );
 }

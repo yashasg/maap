@@ -1,11 +1,13 @@
 'use client';
-import { Button, Loading, useToast } from '@umami/react-zen';
+import { Button } from '@grafana/ui';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { v4 as uuid } from 'uuid';
+import { PageLoading } from '@/app/PageLoading';
 import { EmptyPlaceholder } from '@/components/common/EmptyPlaceholder';
 import { useApi, useMessages, useModified, useNavigation } from '@/components/hooks';
 import { BoardContext } from '@/components/hooks/context/useBoard';
 import { useBoardQuery } from '@/components/hooks/queries/useBoardQuery';
+import { useToast } from '@/components/hooks/useToast';
 import { BOARD_TYPES, getBoardType } from '@/lib/boards';
 import type { Board, BoardParameters } from '@/lib/types';
 import { getComponentDefinition } from './boardComponentRegistry';
@@ -144,7 +146,7 @@ export function BoardProvider({
   }, [mutateAsync, toast, t, labels.untitled, messages.saved, touch, router, renderUrl]);
 
   if (boardId && isFetching && isLoading) {
-    return <Loading placement="absolute" />;
+    return <PageLoading />;
   }
 
   if (boardId && error && !editing) {
@@ -153,7 +155,7 @@ export function BoardProvider({
         title={t('appReportsNav.dashboard-error')}
         description={getErrorMessage(error)}
       >
-        <Button variant="outline" isDisabled={isFetching} onPress={() => refetch()}>
+        <Button fill="outline" disabled={isFetching} onClick={() => refetch()}>
           {t('appReportsNav.retry')}
         </Button>
       </EmptyPlaceholder>

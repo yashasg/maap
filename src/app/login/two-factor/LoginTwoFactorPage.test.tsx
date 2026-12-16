@@ -82,10 +82,18 @@ test('keeps focus on the code while it is being verified', async () => {
   expect(screen.getByLabelText('Digit 6')).not.toHaveAttribute('readonly');
 });
 
-test('focuses the backup code field when switching to backup codes', async () => {
+test('focuses and submits a backup code instead of the partial OTP', async () => {
+  mockVerify.mockRejectedValue(new Error('Invalid code'));
   const { user } = render(<LoginTwoFactorPage />);
 
+  await user.keyboard('12');
   await user.click(screen.getByRole('button', { name: 'twoFactorUseBackup' }));
 
   expect(screen.getByLabelText('twoFactorBackupCode')).toHaveFocus();
+  await user.keyboard('backup-value{Enter}');
+  expect(mockVerify).toHaveBeenCalledExactlyOnceWith({
+    partialToken: 'partial-token',
+    token: undefined,
+    backupCode: 'backup-value',
+  });
 });

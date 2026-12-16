@@ -1,6 +1,5 @@
 import { fireEvent } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
-import { GrafanaTheme } from '@/app/GrafanaTheme';
 import { render, screen, within } from '@/test/render';
 import { BoardEditBody } from './BoardEditBody';
 import { BoardEditColumn } from './BoardEditColumn';
@@ -46,15 +45,13 @@ vi.mock('./BoardComponentRenderer', () => ({ BoardComponentRenderer: () => null 
 test('edits a saved multi-event widget in one modal and preserves earlier event names', async () => {
   const save = vi.fn();
   const { user } = render(
-    <GrafanaTheme>
-      <BoardEditColumn
-        id="a"
-        canEdit
-        component={{ type: 'EventsChart', title: 'Checkout', props: { eventNames: 'signup, pur' } }}
-        onRemove={vi.fn()}
-        onSetComponent={save}
-      />
-    </GrafanaTheme>,
+    <BoardEditColumn
+      id="a"
+      canEdit
+      component={{ type: 'EventsChart', title: 'Checkout', props: { eventNames: 'signup, pur' } }}
+      onRemove={vi.fn()}
+      onSetComponent={save}
+    />,
   );
   const editButton = screen.getByRole('button', { name: 'Edit' });
   editButton.focus();
@@ -82,15 +79,13 @@ test('edits a saved multi-event widget in one modal and preserves earlier event 
 test('requires a denominator before saving a ratio and discards cancelled edits', async () => {
   const save = vi.fn();
   const { user } = render(
-    <GrafanaTheme>
-      <BoardEditColumn
-        id="a"
-        canEdit
-        component={{ type: 'EventStatCard', props: { mode: 'ratio' } }}
-        onRemove={vi.fn()}
-        onSetComponent={save}
-      />
-    </GrafanaTheme>,
+    <BoardEditColumn
+      id="a"
+      canEdit
+      component={{ type: 'EventStatCard', props: { mode: 'ratio' } }}
+      onRemove={vi.fn()}
+      onSetComponent={save}
+    />,
   );
   await user.click(screen.getByRole('button', { name: 'Edit' }));
   const button = screen.getByRole('button', { name: 'Save' });

@@ -33,6 +33,20 @@ function createMember(id: string, username: string, role: string) {
 }
 
 describe('AdminTeamsTable', () => {
+  test('forwards the card display mode without adding actions for a read-only table', () => {
+    render(
+      <AdminTeamsTable
+        displayMode="cards"
+        showActions={false}
+        data={[
+          { id: 't', name: 'Mobile', createdAt: '2026-01-01', _count: { members: 2, websites: 7 } },
+        ]}
+      />,
+    );
+    expect(screen.getByRole('listitem')).toHaveTextContent('Members2Websites7');
+    expect(screen.getByRole('link', { name: 'Mobile' })).toHaveAttribute('href', '/admin/teams/t');
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  });
   test('shows the member with the team owner role as owner, regardless of member order', () => {
     render(
       <AdminTeamsTable

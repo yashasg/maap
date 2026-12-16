@@ -1,16 +1,7 @@
-import {
-  Button,
-  Checkbox,
-  Column,
-  Form,
-  FormField,
-  FormSubmitButton,
-  Row,
-  TextField,
-} from '@umami/react-zen';
-import { useState } from 'react';
-import { useApi, useMessages, useModified } from '@/components/hooks';
-import { ThemeModeSelector } from '@/components/input/ThemeModeSelector';
+import { Button, Checkbox, Field, Input, Stack } from '@grafana/ui';
+import { Controller, useForm } from 'react-hook-form';
+import { useMessages, useModified, useUpdateQuery } from '@/components/hooks';
+import { type ThemeMode, ThemeModeSelector } from '@/components/input/ThemeModeSelector';
 
 export function BoardShareCreateForm({
   boardId,
@@ -21,67 +12,74 @@ export function BoardShareCreateForm({
   onSave?: () => void;
   onCancel?: () => void;
 }) {
-  const { post } = useApi();
   const { touch } = useModified();
   const { t, labels, getErrorMessage } = useMessages();
-  const [isPending, setIsPending] = useState(false);
-  const [error, setError] = useState<any>(null);
-
-  const handleSubmit = async (data: { name: string; allowFilter?: boolean; theme?: string }) => {
-    setIsPending(true);
-    setError(null);
-
-    try {
-      await post(`/boards/${boardId}/shares`, {
-        name: data.name,
-        parameters: {
-          allowFilter: data.allowFilter ?? true,
-          theme: data.theme === 'system' ? undefined : data.theme,
+  const { mutate, error, isPending } = useUpdateQuery(`/boards/${boardId}/shares`);
+  const {
+    register,
+    control,
+    handleSubmit,
+    formState: { errors },
+  } = useForm<{ name: string; allowFilter: boolean; theme: ThemeMode }>({
+    defaultValues: { name: '', allowFilter: true, theme: 'system' },
+  });
+  const submit = handleSubmit(({ name, allowFilter, theme }) =>
+    mutate(
+      {
+        name,
+        parameters: { allowFilter, theme: theme === 'system' ? undefined : theme },
+      },
+      {
+        onSuccess: () => {
+          touch('shares');
+          onSave?.();
         },
-      });
-
-      touch('shares');
-      onSave?.();
-    } catch (e) {
-      setError(e);
-    } finally {
-      setIsPending(false);
-    }
-  };
-
+      },
+    ),
+  );
   return (
-    <Form
-      onSubmit={handleSubmit}
-      error={getErrorMessage(error)}
-      defaultValues={{ name: '', allowFilter: true, theme: 'system' }}
-    >
-      {({ watch, setValue }) => (
-        <Column gap="4">
-          <FormField label={t(labels.name)} name="name" rules={{ required: t(labels.required) }}>
-            <TextField autoComplete="off" autoFocus />
-          </FormField>
-          <FormField name="allowFilter">
-            <Checkbox>{t(labels.filters)}</Checkbox>
-          </FormField>
-          <FormField label={t(labels.theme)} name="theme">
-            <ThemeModeSelector
-              value={watch('theme')}
-              includeSystem
-              onChange={value => setValue('theme', value, { shouldDirty: true })}
+    <form onSubmit={submit}>
+      {error && <p role="alert">{getErrorMessage(error)}</p>}
+      <Field label={t(labels.name)} invalid={!!errors.name} error={errors.name?.message}>
+        <Input
+          {...register('name', { required: t(labels.required) })}
+          autoComplete="off"
+          autoFocus
+        />
+      </Field>
+      <Stack direction="column" gap={2}>
+        <Controller
+          name="allowFilter"
+          control={control}
+          render={({ field }) => (
+            <Checkbox
+              value={field.value}
+              label={t(labels.filters)}
+              onChange={event => field.onChange(event.currentTarget.checked)}
             />
-          </FormField>
-          <Row justifyContent="flex-end" gap="3">
-            {onCancel && (
-              <Button isDisabled={isPending} onPress={onCancel}>
-                {t(labels.cancel)}
-              </Button>
+          )}
+        />
+        <fieldset>
+          <legend>{t(labels.theme)}</legend>
+          <Controller
+            name="theme"
+            control={control}
+            render={({ field }) => (
+              <ThemeModeSelector value={field.value} includeSystem onChange={field.onChange} />
             )}
-            <FormSubmitButton variant="primary" isDisabled={isPending}>
-              {t(labels.add)}
-            </FormSubmitButton>
-          </Row>
-        </Column>
-      )}
-    </Form>
+          />
+        </fieldset>
+        <Stack justifyContent="flex-end" gap={1.5}>
+          {onCancel && (
+            <Button variant="secondary" disabled={isPending} onClick={onCancel}>
+              {t(labels.cancel)}
+            </Button>
+          )}
+          <Button type="submit" disabled={isPending} aria-busy={isPending}>
+            {t(labels.add)}
+          </Button>
+        </Stack>
+      </Stack>
+    </form>
   );
 }

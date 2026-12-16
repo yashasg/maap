@@ -2,7 +2,7 @@
 import { usePathname, useRouter } from 'next/navigation';
 import { type PropsWithChildren, useEffect } from 'react';
 import { PageLoading } from '@/app/PageLoading';
-import { useLoginQuery } from '@/components/hooks';
+import { useLoginQuery } from '@/components/hooks/queries/useLoginQuery';
 import { LogoutPage } from '../logout/LogoutPage';
 import { LoginForm } from './LoginForm';
 

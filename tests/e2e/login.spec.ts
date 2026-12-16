@@ -9,8 +9,8 @@ test.describe('Login tests', () => {
   });
 
   test('logs user in with correct credentials and logs user out', async ({ page }) => {
-    await page.getByTestId('input-username').locator('input').fill(umamiUser.username);
-    await page.getByTestId('input-password').locator('input').fill(umamiUser.password);
+    await page.getByRole('textbox', { name: 'Username' }).fill(umamiUser.username);
+    await page.getByLabel('Password', { exact: true }).fill(umamiUser.password);
     await page.getByTestId('button-submit').click();
 
     await expect(page).toHaveURL(/\/websites$/);
@@ -24,6 +24,12 @@ test.describe('Login tests', () => {
     await page.getByTestId('button-submit').click();
     await expect(page.getByTestId('input-username').getByText(/Required/i)).toBeVisible();
     await expect(page.getByTestId('input-password').getByText(/Required/i)).toBeVisible();
+    await expect(page.getByLabel('Username', { exact: true })).toHaveAccessibleDescription(
+      /Required/i,
+    );
+    await expect(page.getByLabel('Password', { exact: true })).toHaveAccessibleDescription(
+      /Required/i,
+    );
 
     await page.getByTestId('input-username').locator('input').fill(umamiUser.username);
     await page.getByTestId('input-password').locator('input').fill('wrongpassword');

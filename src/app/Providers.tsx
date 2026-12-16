@@ -1,12 +1,14 @@
 'use client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { RouterProvider, ZenProvider } from '@umami/react-zen';
 import { NextIntlClientProvider } from 'next-intl';
-import { type ReactNode, useEffect } from 'react';
+import { type ReactNode, useEffect, useLayoutEffect } from 'react';
 import { ErrorBoundary } from '@/components/common/ErrorBoundary';
 import { type Config, ConfigContext } from '@/components/hooks/useConfig';
 import { FlagsContext, type FlagValues } from '@/components/hooks/useFlag';
 import { useLocaleMessages } from '@/components/hooks/useLocale';
+import { useTheme } from '@/components/hooks/useTheme';
+import { ToastProvider } from '@/components/hooks/useToast';
+import { GrafanaTheme } from './GrafanaTheme';
 import { PageLoading } from './PageLoading';
 
 const client = new QueryClient({
@@ -57,18 +59,23 @@ export function Providers({
   flags: FlagValues;
   children: ReactNode;
 }) {
+  const { initTheme } = useTheme();
+  useLayoutEffect(() => {
+    initTheme();
+  }, [initTheme]);
+
   return (
     <ConfigContext.Provider value={config}>
       <FlagsContext.Provider value={flags}>
-        <ZenProvider>
-          <RouterProvider>
-            <MessagesProvider>
-              <QueryClientProvider client={client}>
+        <GrafanaTheme>
+          <MessagesProvider>
+            <QueryClientProvider client={client}>
+              <ToastProvider>
                 <ErrorBoundary>{children}</ErrorBoundary>
-              </QueryClientProvider>
-            </MessagesProvider>
-          </RouterProvider>
-        </ZenProvider>
+              </ToastProvider>
+            </QueryClientProvider>
+          </MessagesProvider>
+        </GrafanaTheme>
       </FlagsContext.Provider>
     </ConfigContext.Provider>
   );

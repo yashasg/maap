@@ -1,7 +1,13 @@
-import { Button, Dialog, DialogTrigger, Icon, Modal, Text, useToast } from '@umami/react-zen';
+import { clientComponent } from '@/app/clientComponent';
 import { useMessages, useModified } from '@/components/hooks';
+import { useToast } from '@/components/hooks/useToast';
 import { Plus } from '@/components/icons';
-import { UserAddForm } from './UserAddForm';
+import { DialogButton } from '@/components/input/DialogButton';
+
+const UserAddForm = clientComponent(
+  async () => (await import('./UserAddForm')).UserAddForm,
+  <progress aria-label="Loading" />,
+);
 
 export function UserAddButton({ onSave }: { onSave?: () => void }) {
   const { t, labels, messages } = useMessages();
@@ -15,18 +21,14 @@ export function UserAddButton({ onSave }: { onSave?: () => void }) {
   };
 
   return (
-    <DialogTrigger>
-      <Button variant="primary" data-test="button-create-user">
-        <Icon>
-          <Plus />
-        </Icon>
-        <Text>{t(labels.createUser)}</Text>
-      </Button>
-      <Modal>
-        <Dialog title={t(labels.createUser)} style={{ width: 400 }}>
-          {({ close }) => <UserAddForm onSave={handleSave} onClose={close} />}
-        </Dialog>
-      </Modal>
-    </DialogTrigger>
+    <DialogButton
+      variant="primary"
+      data-test="button-create-user"
+      icon={<Plus />}
+      label={t(labels.createUser)}
+      width="400px"
+    >
+      {({ close }) => <UserAddForm onSave={handleSave} onClose={close} />}
+    </DialogButton>
   );
 }

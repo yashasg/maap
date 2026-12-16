@@ -1,5 +1,5 @@
-import { useToast } from '@umami/react-zen';
 import { useMessages, useModified } from '@/components/hooks';
+import { useToast } from '@/components/hooks/useToast';
 import { Edit } from '@/components/icons';
 import { DialogButton } from '@/components/input/DialogButton';
 import { TeamMemberEditForm } from './TeamMemberEditForm';

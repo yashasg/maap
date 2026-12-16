@@ -3,14 +3,14 @@ import { render, screen, userEvent, waitFor } from '@/test/render';
 import { ApiKeyAddButton } from './ApiKeyAddButton';
 import { ApiKeyAddForm } from './ApiKeyAddForm';
 
-const mockMutateAsync = vi.fn();
+const mutate = vi.fn();
 
 vi.mock('@/components/hooks', async () => {
   const actual = await vi.importActual<typeof import('@/components/hooks')>('@/components/hooks');
 
   return {
     ...actual,
-    useUpdateQuery: () => ({ mutateAsync: mockMutateAsync, error: null, isPending: false }),
+    useUpdateQuery: () => ({ mutate, error: null, isPending: false }),
   };
 });
 
@@ -26,7 +26,7 @@ test('opens a single create dialog and returns focus on Escape', async () => {
 });
 
 test('shows the generated API key once after creation and calls onSave', async () => {
-  mockMutateAsync.mockImplementation(async (data, { onSuccess }) => {
+  mutate.mockImplementation(async (data, { onSuccess }) => {
     await onSuccess({ id: 'key-1', name: data.name, key: 'umami_secretkey1234567890' });
   });
   const onSave = vi.fn();

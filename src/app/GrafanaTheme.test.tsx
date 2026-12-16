@@ -1,10 +1,40 @@
 import { Modal, Portal, useTheme2 } from '@grafana/ui';
 import { act, render, renderHook, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useTheme } from '@umami/react-zen';
 import { useState } from 'react';
+import { renderToString } from 'react-dom/server';
 import { expect, test, vi } from 'vitest';
+import { useTheme } from '@/components/hooks/useTheme';
 import { GrafanaTheme } from './GrafanaTheme';
+import { Providers } from './Providers';
+
+test('the root shell has one portal and applies the saved mode before showing its children', async () => {
+  const config = {
+    cloudMode: false,
+    privateMode: false,
+    sessionDeletionEnabled: false,
+    telemetryDisabled: true,
+    updatesDisabled: true,
+  };
+  function Page() {
+    const { isDark } = useTheme2();
+    return <h1>{isDark ? 'Dark' : 'Light'}</h1>;
+  }
+  const app = (
+    <Providers config={config} flags={{}}>
+      <Page />
+    </Providers>
+  );
+  localStorage.setItem('theme', 'dark');
+  try {
+    expect(renderToString(app).match(/id="grafana-portal-container"/g)).toHaveLength(1);
+    render(app);
+    expect(await screen.findByRole('heading', { name: 'Dark' })).toBeVisible();
+    expect(document.querySelectorAll('#grafana-portal-container')).toHaveLength(1);
+  } finally {
+    localStorage.removeItem('theme');
+  }
+});
 
 test('a portaled menu action stays inside its modal, while Escape and outside presses dismiss', async () => {
   const user = userEvent.setup();
@@ -45,17 +75,18 @@ test('a portaled menu action stays inside its modal, while Escape and outside pr
 });
 
 test('follows mode changes and reuses the stock Grafana themes', () => {
-  const initial = useTheme.getState().theme;
+  const { result: mode } = renderHook(useTheme);
+  const initial = mode.current.theme;
   try {
-    useTheme.setState({ theme: 'light' });
+    act(() => mode.current.setTheme('light'));
     const { result } = renderHook(useTheme2, { wrapper: GrafanaTheme });
     const light = result.current;
     expect(light.isLight).toBe(true);
-    act(() => useTheme.setState({ theme: 'dark' }));
+    act(() => mode.current.setTheme('dark'));
     expect(result.current.isDark).toBe(true);
-    act(() => useTheme.setState({ theme: 'light' }));
+    act(() => mode.current.setTheme('light'));
     expect(result.current).toBe(light);
   } finally {
-    act(() => useTheme.setState({ theme: initial }));
+    act(() => mode.current.setTheme(initial));
   }
 });

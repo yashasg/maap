@@ -27,15 +27,9 @@ const initTheme = vi.fn();
 const setTheme = vi.fn();
 const reports = vi.hoisted(() => ({ websitePending: false, sessions: vi.fn(), realtime: vi.fn() }));
 
-vi.mock('@umami/react-zen', async importOriginal => {
-  const actual = await importOriginal<typeof import('@umami/react-zen')>();
-
-  return {
-    ...actual,
-    useTheme: (select?: (state: { theme: string }) => string) =>
-      select ? select({ theme: 'light' }) : { initTheme, theme: 'light', setTheme },
-  };
-});
+vi.mock('@/components/hooks/useTheme', () => ({
+  useTheme: () => ({ initTheme, theme: 'light', setTheme }),
+}));
 
 vi.mock('@/components/hooks', async importOriginal => {
   const actual = await importOriginal<typeof import('@/components/hooks')>();
@@ -212,7 +206,7 @@ describe('SharePage', () => {
 
   test('keeps navigation and the website header visible while loading an allowed report', async () => {
     const chart = vi.spyOn(eventTabs.chart, 'preload').mockResolvedValue(undefined);
-    const { user, rerender } = render(
+    const { user, rerender, unmount } = render(
       <ShareProvider slug="slug">
         <SharePage />
       </ShareProvider>,
@@ -239,5 +233,8 @@ describe('SharePage', () => {
       </ShareProvider>,
     );
     expect(screen.queryByRole('button', { name: 'Theme' })).not.toBeInTheDocument();
+    expect(initTheme).toHaveBeenLastCalledWith('light', 'system');
+    unmount();
+    expect(initTheme).toHaveBeenLastCalledWith(undefined, 'system');
   });
 });

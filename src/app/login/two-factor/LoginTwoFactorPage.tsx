@@ -1,21 +1,10 @@
 'use client';
-import {
-  Button,
-  Column,
-  Form,
-  FormButtons,
-  FormField,
-  FormSubmitButton,
-  Heading,
-  Icon,
-  Text,
-  TextField,
-} from '@umami/react-zen';
+import { Button, Field, Input, Stack, Text } from '@grafana/ui';
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { OtpInput } from '@/components/common/OtpInput';
 import { useMessages, useTwoFactorVerifyMutation } from '@/components/hooks';
-import { Logo } from '@/components/svg';
+import Logo from '@/components/svg/Logo';
 import { setClientAuthToken } from '@/lib/client';
 import { consumeReturnUrl } from '@/lib/return-url';
 import { setUser } from '@/store/app';
@@ -75,10 +64,13 @@ export function LoginTwoFactorPage() {
     }
   };
 
-  const handleSubmit = async (data: any) => {
-    await submitVerification(
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (isPending || lockUntil || (!useBackup && (otpValue.length !== 6 || error))) return;
+    const backupCode = new FormData(event.currentTarget).get('backupCode');
+    return submitVerification(
       useBackup ? undefined : otpValue,
-      useBackup ? data.backupCode : undefined,
+      typeof backupCode === 'string' ? backupCode : undefined,
     );
   };
 
@@ -89,28 +81,24 @@ export function LoginTwoFactorPage() {
     : null;
 
   return (
-    <Column justifyContent="center" alignItems="center" gap="6">
-      <Icon size="lg">
-        <Logo />
-      </Icon>
-      <Heading>maap</Heading>
-      <Column gap="4" style={{ minWidth: 300 }}>
-        <Heading size="xl">{t(labels.twoFactorLogin)}</Heading>
+    <Stack direction="column" alignItems="center" gap={3}>
+      <Logo aria-hidden />
+      <Text element="h1" variant="h2">
+        maap
+      </Text>
+      <div style={{ display: 'grid', gap: 16, width: 'min(360px, 92vw)' }}>
+        <Text element="h2" variant="h3">
+          {t(labels.twoFactorLogin)}
+        </Text>
         <Text>{t(messages.twoFactorLoginDescription)}</Text>
 
-        {!!lockUntil && lockMessage && (
-          <Text style={{ color: 'var(--zen-status-error)' }}>{lockMessage}</Text>
-        )}
+        {!!lockUntil && lockMessage && <p role="alert">{lockMessage}</p>}
 
-        <Form
-          onSubmit={handleSubmit}
-          error={error ?? undefined}
-          defaultValues={{ backupCode: '' }}
-          style={{ minWidth: 300 }}
-        >
+        <form onSubmit={handleSubmit}>
+          {error && <p role="alert">{error}</p>}
           {!useBackup ? (
-            <Column gap="2">
-              <Text weight="bold">{t(labels.twoFactorEnterCode)}</Text>
+            <fieldset style={{ marginBottom: 16 }}>
+              <legend>{t(labels.twoFactorEnterCode)}</legend>
               <OtpInput
                 value={otpValue}
                 onChange={val => {
@@ -122,30 +110,35 @@ export function LoginTwoFactorPage() {
                 readOnly={isPending}
                 autoFocus
               />
-            </Column>
+            </fieldset>
           ) : (
-            <FormField label={t(labels.twoFactorBackupCode)} name="backupCode">
-              <TextField autoComplete="off" autoFocus />
-            </FormField>
+            <Field label={t(labels.twoFactorBackupCode)}>
+              <Input
+                name="backupCode"
+                autoComplete="off"
+                autoFocus
+                disabled={!!lockUntil}
+                readOnly={isPending}
+              />
+            </Field>
           )}
 
-          <FormButtons>
-            <FormSubmitButton
-              variant="primary"
-              style={{ flex: 1 }}
-              isDisabled={
-                !!lockUntil || isPending || (!useBackup && (otpValue.length !== 6 || !!error))
-              }
-            >
-              {t(labels.twoFactorVerify)}
-            </FormSubmitButton>
-          </FormButtons>
-        </Form>
+          <Button
+            type="submit"
+            fullWidth
+            aria-busy={isPending}
+            disabled={
+              !!lockUntil || isPending || (!useBackup && (otpValue.length !== 6 || !!error))
+            }
+          >
+            {t(labels.twoFactorVerify)}
+          </Button>
+        </form>
 
-        <Button variant="quiet" onPress={() => setUseBackup(v => !v)}>
+        <Button fill="text" onClick={() => setUseBackup(v => !v)}>
           {useBackup ? t(labels.twoFactorLogin) : t(labels.twoFactorUseBackup)}
         </Button>
-      </Column>
-    </Column>
+      </div>
+    </Stack>
   );
 }

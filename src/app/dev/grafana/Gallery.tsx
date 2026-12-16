@@ -12,16 +12,17 @@ import {
   Text,
   Tooltip,
 } from '@grafana/ui';
-import { useTheme } from '@umami/react-zen';
 import { useState } from 'react';
 import { MaapGrafanaProvider } from '@/components/grafana/MaapGrafanaProvider';
+import { useTheme } from '@/components/hooks/useTheme';
 import { overviewColors } from '@/lib/app-settings';
 
 const platforms = ['All platforms', 'iOS', 'Web'].map(value => ({ value, label: value }));
 const states = ['Ready', 'Loading', 'Empty', 'Error'].map(value => ({ value, label: value }));
 
 export default function Gallery() {
-  const [theme, setTheme] = useState(() => useTheme.getState().theme);
+  const { theme: currentTheme } = useTheme();
+  const [theme, setTheme] = useState(currentTheme);
   const colors = overviewColors(theme === 'dark');
   const [platform, setPlatform] = useState(platforms[0].value);
   const [compare, setCompare] = useState(false);
@@ -43,7 +44,6 @@ export default function Gallery() {
           padding: 'clamp(16px, 5vw, 48px) max(5vw, (100% - 704px) / 2)',
         }}
       >
-        <div id="grafana-portal-container" />
         <Stack direction="column" gap={4}>
           <Stack justifyContent="space-between" alignItems="center" wrap="wrap">
             <Text element="h1" weight="bold">

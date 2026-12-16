@@ -47,7 +47,9 @@ test('creates an app dashboard from its visible trigger and reopens it after rel
     const appDashboardUrl = page.url();
     await page.getByText('Design dashboard', { exact: true }).click();
     await page.getByRole('button', { name: 'Select component', exact: true }).click();
-    await dialog.getByText('Events chart', { exact: true }).click();
+    const widget = dialog.getByRole('button', { name: /^Events chart\b/ });
+    await widget.click();
+    await expect(widget).toHaveAttribute('aria-pressed', 'true');
     await dialog.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(dialog).toHaveCount(0);
     const changed = page.waitForResponse(
