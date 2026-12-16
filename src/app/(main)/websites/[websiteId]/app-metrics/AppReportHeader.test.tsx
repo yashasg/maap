@@ -76,7 +76,7 @@ test('renders persistent Test data only banner with Exit Test Mode action when T
     route: '/websites/app-1?date=30day&testMode=true',
   });
 
-  const banner = screen.getByRole('status');
+  const banner = within(screen.getByRole('banner')).getByRole('status');
   expect(banner).toHaveTextContent('Test data only');
   expect(screen.getByTestId('masthead-scope')).toHaveTextContent('Test data');
 

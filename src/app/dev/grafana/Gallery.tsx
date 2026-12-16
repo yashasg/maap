@@ -21,7 +21,7 @@ const platforms = ['All platforms', 'iOS', 'Web'].map(value => ({ value, label: 
 const states = ['Ready', 'Loading', 'Empty', 'Error'].map(value => ({ value, label: value }));
 
 export default function Gallery() {
-  const { theme, initTheme } = useTheme();
+  const [theme, setTheme] = useState(() => useTheme.getState().theme);
   const colors = overviewColors(theme === 'dark');
   const [platform, setPlatform] = useState(platforms[0].value);
   const [compare, setCompare] = useState(false);
@@ -33,28 +33,30 @@ export default function Gallery() {
   };
 
   return (
-    <MaapGrafanaProvider>
+    <MaapGrafanaProvider preview={theme}>
       <main
         style={{
           background: colors.canvas,
           color: colors.text,
+          colorScheme: theme,
           minHeight: '100dvh',
           padding: 'clamp(16px, 5vw, 48px) max(5vw, (100% - 704px) / 2)',
         }}
       >
+        <div id="grafana-portal-container" />
         <Stack direction="column" gap={4}>
           <Stack justifyContent="space-between" alignItems="center" wrap="wrap">
             <Text element="h1" weight="bold">
               Grafana UI in Maap
             </Text>
-            <RadioButtonGroup
+            <RadioButtonGroup<typeof theme>
               aria-label="Theme"
               value={theme}
               options={[
                 { label: 'Light', value: 'light' },
                 { label: 'Dark', value: 'dark' },
               ]}
-              onChange={initTheme}
+              onChange={setTheme}
             />
           </Stack>
           <Stack direction="column" gap={1}>

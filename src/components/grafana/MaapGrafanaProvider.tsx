@@ -24,6 +24,9 @@ function maapTheme(mode: 'light' | 'dark') {
       mode,
       primary,
       accent: primary,
+      // Grafana layers the same tint on the banner and its hovered action.
+      error: { text: dark ? '#ff91b3' : '#820c3e' },
+      warning: { text: dark ? colors.secondary : '#743c00' },
       secondary: {
         main: colors.secondary,
         contrastText: colors.onSecondary,
@@ -34,6 +37,7 @@ function maapTheme(mode: 'light' | 'dark') {
       text: {
         primary: colors.text,
         secondary: colors.muted,
+        disabled: dark ? colors.muted : '#4a4b55',
         link: primary.main,
       },
       background: {
@@ -66,7 +70,13 @@ function maapTheme(mode: 'light' | 'dark') {
 
 const themes = { light: maapTheme('light'), dark: maapTheme('dark') };
 
-export function MaapGrafanaProvider({ children }: { children: ReactNode }) {
+export function MaapGrafanaProvider({
+  children,
+  preview,
+}: {
+  children: ReactNode;
+  preview?: 'light' | 'dark';
+}) {
   const theme = useTheme(state => state.theme);
-  return <ThemeContext.Provider value={themes[theme]}>{children}</ThemeContext.Provider>;
+  return <ThemeContext.Provider value={themes[preview ?? theme]}>{children}</ThemeContext.Provider>;
 }

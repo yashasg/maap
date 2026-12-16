@@ -82,7 +82,7 @@ export function AppReportHeader({
   ].filter(Boolean);
 
   return (
-    <>
+    <header>
       {isOverview && <title>{pageTitle}</title>}
       {testMode && (
         <div role="status" data-scope="test" className={styles.testBanner}>
@@ -105,7 +105,7 @@ export function AppReportHeader({
           </button>
         </div>
       )}
-      <header className={styles.masthead}>
+      <div className={styles.masthead}>
         <div
           style={{
             display: 'flex',
@@ -152,8 +152,8 @@ export function AppReportHeader({
         ) : (
           <WebsiteSummary websiteId={websiteId} />
         )}
-      </header>
-    </>
+      </div>
+    </header>
   );
 }
 
