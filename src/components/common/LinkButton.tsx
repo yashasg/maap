@@ -1,39 +1,57 @@
-import { Button, type ButtonProps } from '@umami/react-zen';
-import type { ReactNode } from 'react';
+import type { AnchorHTMLAttributes, MouseEventHandler } from 'react';
 import Link from '@/components/common/Link';
 import { useLocale } from '@/components/hooks';
+import styles from './Links.module.css';
 
-export interface LinkButtonProps extends ButtonProps {
+export interface LinkButtonProps extends AnchorHTMLAttributes<HTMLAnchorElement> {
   href: string;
-  target?: string;
   scroll?: boolean;
-  variant?: any;
+  variant?: 'primary' | 'quiet' | 'outline' | 'default';
   prefetch?: boolean;
   asAnchor?: boolean;
-  children?: ReactNode;
+  disabled?: boolean;
+  isDisabled?: boolean;
+  onPress?: MouseEventHandler<HTMLAnchorElement>;
 }
 
 export function LinkButton({
   href,
-  variant,
+  variant = 'default',
   scroll = true,
   target,
   prefetch,
   children,
   asAnchor,
+  className,
+  disabled,
+  isDisabled = disabled,
+  onClick,
+  onPress,
   ...props
 }: LinkButtonProps) {
   const { dir } = useLocale();
 
-  const linkElement = asAnchor ? (
-    <a href={href} target={target}>
+  const linkProps = {
+    ...props,
+    className: [styles.button, className].filter(Boolean).join(' '),
+    'data-variant': variant,
+    'aria-disabled': isDisabled,
+    tabIndex: isDisabled ? -1 : props.tabIndex,
+    target,
+    onClick: event => {
+      if (isDisabled) return event.preventDefault();
+      onClick?.(event);
+      if (!event.defaultPrevented) onPress?.(event);
+    },
+  } satisfies AnchorHTMLAttributes<HTMLAnchorElement> & { 'data-variant': string };
+
+  return asAnchor ? (
+    <a {...linkProps} href={href}>
       {children}
     </a>
   ) : (
-    <Link href={href} dir={dir} scroll={scroll} target={target} prefetch={prefetch}>
+    <Link {...linkProps} href={href} dir={dir} scroll={scroll} prefetch={prefetch}>
       {children}
     </Link>
   );
-
-  return <Button {...props} variant={variant} nativeButton={false} render={linkElement} />;
 }

@@ -1,6 +1,5 @@
 'use client';
 
-import { Icon } from '@umami/react-zen';
 import type { ReactNode } from 'react';
 import { useNavigation } from '@/components/hooks';
 import { ChevronDown, ChevronUp } from '@/components/icons';
@@ -44,7 +43,16 @@ export function SortableLabel({ label, sortKey, defaultDirection = 'asc' }: Sort
     <button
       type="button"
       onClick={handleSort}
-      className="inline-flex appearance-none items-center gap-1 border-0 bg-transparent p-0 text-inherit"
+      style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: 4,
+        border: 0,
+        background: 'transparent',
+        padding: 0,
+        color: 'inherit',
+        cursor: 'pointer',
+      }}
       aria-pressed={isActive}
     >
       <span>{label}</span>
@@ -67,9 +75,7 @@ export function SortableLabel({ label, sortKey, defaultDirection = 'asc' }: Sort
             transformOrigin: 'center',
           }}
         >
-          <Icon size="sm" color={direction === 'asc' ? undefined : 'muted'}>
-            <ChevronUp />
-          </Icon>
+          <ChevronUp size={16} />
         </span>
         <span
           style={{
@@ -80,9 +86,7 @@ export function SortableLabel({ label, sortKey, defaultDirection = 'asc' }: Sort
             transformOrigin: 'center',
           }}
         >
-          <Icon size="sm" color={direction === 'desc' ? undefined : 'muted'}>
-            <ChevronDown />
-          </Icon>
+          <ChevronDown size={16} />
         </span>
       </span>
     </button>

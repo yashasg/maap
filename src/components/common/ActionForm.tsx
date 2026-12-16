@@ -1,15 +1,13 @@
-import { Column, Row, Text } from '@umami/react-zen';
-
 export function ActionForm({ label, description, children }) {
   return (
-    <Row alignItems="center" justifyContent="space-between" gap>
-      <Column gap="2">
-        <Text weight="bold">{label}</Text>
-        <Text color="muted">{description}</Text>
-      </Column>
-      <Row alignItems="center" gap>
-        {children}
-      </Row>
-    </Row>
+    <div
+      style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}
+    >
+      <div style={{ display: 'grid', gap: 8 }}>
+        <strong>{label}</strong>
+        <span style={{ color: 'var(--zen-fg-muted)' }}>{description}</span>
+      </div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>{children}</div>
+    </div>
   );
 }

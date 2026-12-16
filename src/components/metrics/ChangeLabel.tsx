@@ -1,5 +1,4 @@
-import { Icon, Row, type RowProps, Text } from '@umami/react-zen';
-import type { ReactNode } from 'react';
+import type { HTMLAttributes, ReactNode } from 'react';
 import { ArrowRight } from '@/components/icons';
 
 const STYLES = {
@@ -19,9 +18,11 @@ const STYLES = {
 
 export function ChangeLabel({
   value,
-  size,
+  size = 'sm',
   reverseColors,
   children,
+  showPercentage,
+  style,
   ...props
 }: {
   value: number;
@@ -30,31 +31,35 @@ export function ChangeLabel({
   reverseColors?: boolean;
   showPercentage?: boolean;
   children?: ReactNode;
-} & RowProps) {
+} & HTMLAttributes<HTMLDivElement>) {
   const positive = value >= 0;
   const negative = value < 0;
   const neutral = value === 0 || Number.isNaN(value);
   const good = reverseColors ? negative : positive;
 
-  const style =
+  const colors =
     STYLES[good && 'positive'] || STYLES[!good && 'negative'] || STYLES[neutral && 'neutral'];
 
   return (
-    <Row
+    <div
       {...props}
-      style={style}
-      alignItems="center"
-      alignSelf="flex-start"
-      paddingX="2"
-      paddingY="1"
-      gap="2"
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        alignSelf: 'flex-start',
+        padding: '4px 8px',
+        gap: 8,
+        ...colors,
+        ...style,
+      }}
     >
       {!neutral && (
-        <Icon rotate={positive ? -90 : 90} size={size}>
-          <ArrowRight />
-        </Icon>
+        <ArrowRight
+          size={{ xs: 12, sm: 16, md: 20, lg: 24 }[size]}
+          style={{ transform: `rotate(${positive ? -90 : 90}deg)` }}
+        />
       )}
-      <Text>{children || value}</Text>
-    </Row>
+      {children || value}
+    </div>
   );
 }

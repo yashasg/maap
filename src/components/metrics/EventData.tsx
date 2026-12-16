@@ -1,4 +1,3 @@
-import { Column, Grid, Label, Text } from '@umami/react-zen';
 import { LoadingPanel } from '@/components/common/LoadingPanel';
 import { useEventDataQuery } from '@/components/hooks';
 import { getDisplayValue } from '@/lib/data';
@@ -8,16 +7,23 @@ export function EventData({ websiteId, eventId }: { websiteId: string; eventId: 
 
   return (
     <LoadingPanel isLoading={isLoading} error={error}>
-      <Grid columns="1fr 1fr" gap="5">
+      <dl
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+          gap: 20,
+          overflowWrap: 'anywhere',
+        }}
+      >
         {data?.map(row => {
           return (
-            <Column key={row.dataKey}>
-              <Label>{row.dataKey}</Label>
-              <Text>{getDisplayValue(row)}</Text>
-            </Column>
+            <div key={row.dataKey}>
+              <dt style={{ fontWeight: 500 }}>{row.dataKey}</dt>
+              <dd>{getDisplayValue(row)}</dd>
+            </div>
           );
         })}
-      </Grid>
+      </dl>
     </LoadingPanel>
   );
 }

@@ -1,0 +1,78 @@
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.truncate {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.external {
+  color: var(--zen-fg-muted);
+  flex-shrink: 0;
+}
+
+@media (hover: hover) {
+  .row:not(:hover, :focus-within) .external {
+    opacity: 0;
+  }
+}
+
+.icon {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.icon > svg {
+  width: 16px;
+  height: 16px;
+}
+
+.item,
+.button {
+  display: flex;
+  align-items: center;
+  padding: 8px 12px;
+  border-radius: var(--zen-radius);
+}
+
+.item:hover,
+.item[aria-current],
+.button:hover {
+  background: var(--zen-surface-sunken);
+}
+
+.item[aria-current] {
+  font-weight: bold;
+}
+
+.button {
+  display: inline-flex;
+  justify-content: center;
+  min-height: 32px;
+  padding-block: 4px;
+  font-weight: 500;
+}
+
+.button[data-variant="default"],
+.button[data-variant="outline"] {
+  border: 1px solid var(--zen-border);
+}
+
+.button[data-variant="primary"] {
+  background: var(--zen-primary);
+  color: var(--zen-primary-fg);
+}
+
+.button[data-variant="primary"]:hover {
+  background: var(--zen-primary-hover, var(--zen-primary));
+}
+
+.button[aria-disabled="true"] {
+  opacity: 0.5;
+  pointer-events: none;
+}
