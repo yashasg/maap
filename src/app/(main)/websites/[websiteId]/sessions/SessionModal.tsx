@@ -1,10 +1,14 @@
 'use client';
 import { Column, Dialog, Modal, type ModalProps } from '@umami/react-zen';
-import { SessionProfile } from '@/app/(main)/websites/[websiteId]/sessions/SessionProfile';
+import { clientComponent } from '@/app/clientComponent';
 import { ControlledDialog } from '@/components/common/ControlledDialog';
 import { useMobile, useNavigation } from '@/components/hooks';
 import { useApp } from '@/store/app';
 import styles from './SessionModal.module.css';
+
+const SessionProfile = clientComponent(
+  async () => (await import('./SessionProfile')).SessionProfile,
+);
 
 export interface SessionModalProps extends ModalProps {
   websiteId: string;

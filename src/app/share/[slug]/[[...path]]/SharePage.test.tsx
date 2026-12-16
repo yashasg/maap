@@ -1,9 +1,11 @@
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { eventTabs } from '@/app/(main)/websites/[websiteId]/events/eventTabs';
+import { sharedReports } from '@/app/analyticsPages';
 import { ShareProvider } from '@/app/share/ShareProvider';
 import { ENTITY_TYPE } from '@/lib/constants';
 import { setShareData } from '@/store/app';
-import { resetTestNavigation } from '@/test/navigation';
+import { getTestRouter, resetTestNavigation } from '@/test/navigation';
 import { render, screen, waitFor } from '@/test/render';
 import { SharePage } from './SharePage';
 
@@ -152,6 +154,7 @@ describe('SharePage', () => {
   beforeEach(() => {
     resetTestNavigation();
     mockShare.shareType = ENTITY_TYPE.website;
+    mockShare.parameters.events = true;
     reports.websitePending = false;
     initTheme.mockReset();
     setShareData(mockShare, { token: mockShare.token });
@@ -190,7 +193,23 @@ describe('SharePage', () => {
     expect(screen.queryByText('share nav')).not.toBeInTheDocument();
   });
 
+  test('does not preload Events or the chart on a restricted share', async () => {
+    mockShare.parameters.events = false;
+    const events = vi.spyOn(sharedReports.events, 'preload');
+    const chart = vi.spyOn(eventTabs.chart, 'preload');
+    render(
+      <ShareProvider slug="slug">
+        <SharePage />
+      </ShareProvider>,
+      { route: '/share/slug/events' },
+    );
+    await waitFor(() => expect(getTestRouter().replace).toHaveBeenCalledWith('/share/slug'));
+    expect(events).not.toHaveBeenCalled();
+    expect(chart).not.toHaveBeenCalled();
+  });
+
   test('keeps navigation and the website header visible while loading an allowed report', async () => {
+    const chart = vi.spyOn(eventTabs.chart, 'preload').mockResolvedValue(undefined);
     render(
       <ShareProvider slug="slug">
         <SharePage />
@@ -202,6 +221,7 @@ describe('SharePage', () => {
     expect(screen.getByText('website header')).toBeInTheDocument();
     expect(screen.getByRole('status', { name: 'Loading' })).toBeVisible();
     expect(await screen.findByText('events page')).toBeVisible();
+    expect(chart).toHaveBeenCalledOnce();
     expect(initTheme).toHaveBeenCalled();
   });
 });

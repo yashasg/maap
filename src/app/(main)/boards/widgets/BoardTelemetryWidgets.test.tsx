@@ -352,7 +352,7 @@ test('renders app version and build reports and retries a failed report', async 
   expect(mocks.retry).toHaveBeenCalledTimes(1);
 });
 
-test('passes event names, property filters, and grouping to the events series query', () => {
+test('passes event names, property filters, and grouping to the events series query', async () => {
   render(
     <EventsChart
       websiteId="website-1"
@@ -375,7 +375,7 @@ test('passes event names, property filters, and grouping to the events series qu
   expect(
     screen.getByText('signup, purchase · plan = pro · grouped by platform'),
   ).toBeInTheDocument();
-  expect(screen.getByTestId('events-chart')).toBeInTheDocument();
+  expect(await screen.findByTestId('events-chart')).toBeInTheDocument();
 });
 
 test('hardens against malformed filters, extreme limits, non-finite stats, and error status codes', () => {

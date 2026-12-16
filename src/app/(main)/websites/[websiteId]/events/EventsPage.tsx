@@ -1,25 +1,24 @@
 'use client';
 import { Column, Tab, TabList, TabPanel, Tabs } from '@umami/react-zen';
-import { type Key, useState } from 'react';
+import { useState } from 'react';
 import { SessionModal } from '@/app/(main)/websites/[websiteId]/sessions/SessionModal';
 import { WebsiteControls } from '@/app/(main)/websites/[websiteId]/WebsiteControls';
 import { Panel } from '@/components/common/Panel';
 import { useMessages } from '@/components/hooks';
 import { EventsChart } from '@/components/metrics/EventsChart';
 import { MetricsTable } from '@/components/metrics/MetricsTable';
-import { getItem, setItem } from '@/lib/storage';
-import { EventProperties } from './EventProperties';
-import { EventsDataTable } from './EventsDataTable';
+import { setItem } from '@/lib/storage';
 import { EventsMetricsBar } from './EventsMetricsBar';
+import { EVENTS_TAB_KEY, eventTabs, getEventsTab } from './eventTabs';
 
-const KEY_NAME = 'umami.events.tab';
+const { properties: EventProperties, activity: EventsDataTable } = eventTabs;
 
 export function EventsPage({ websiteId }) {
-  const [tab, setTab] = useState(getItem(KEY_NAME) || 'chart');
+  const [tab, setTab] = useState<string>(getEventsTab);
   const { t, labels } = useMessages();
 
-  const handleSelect = (value: Key) => {
-    setItem(KEY_NAME, value);
+  const handleSelect = (value: string) => {
+    setItem(EVENTS_TAB_KEY, value);
     setTab(value);
   };
 
@@ -30,7 +29,7 @@ export function EventsPage({ websiteId }) {
       <Panel minWidth="0" width="100%" style={{ overflow: 'hidden' }}>
         <Tabs
           selectedKey={tab}
-          onSelectionChange={key => handleSelect(key)}
+          onSelectionChange={handleSelect}
           style={{ minWidth: 0, width: '100%' }}
         >
           <TabList>

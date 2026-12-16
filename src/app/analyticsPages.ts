@@ -1,3 +1,4 @@
+import { eventTabs, getEventsTab } from './(main)/websites/[websiteId]/events/eventTabs';
 import { clientComponent } from './clientComponent';
 
 export const BoardViewPage = clientComponent(
@@ -15,9 +16,13 @@ export const WebsitePage = clientComponent(
 
 // Only reports available in both the signed-in and public dispatchers belong here.
 export const sharedReports = {
-  events: clientComponent(
-    async () => (await import('./(main)/websites/[websiteId]/events/EventsPage')).EventsPage,
-  ),
+  events: clientComponent(async () => {
+    // Start only the selected tab alongside the permitted page, without blocking its queries.
+    eventTabs[getEventsTab()]
+      .preload()
+      .catch(error => console.error('Unable to load Events tab', error));
+    return (await import('./(main)/websites/[websiteId]/events/EventsPage')).EventsPage;
+  }),
   sessions: clientComponent(
     async () => (await import('./(main)/websites/[websiteId]/sessions/SessionsPage')).SessionsPage,
   ),

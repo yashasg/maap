@@ -2,7 +2,8 @@ import { colord } from 'colord';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import styles from '@/app/(main)/boards/widgets/BoardTelemetryWidgets.module.css';
 import { formatFilterSummary } from '@/app/(main)/boards/widgets/eventFilters';
-import { BarChart, type BarChartProps } from '@/components/charts/BarChart';
+import { eventTabs } from '@/app/(main)/websites/[websiteId]/events/eventTabs';
+import type { BarChartProps } from '@/components/charts/BarChart';
 import { EmptyPlaceholder } from '@/components/common/EmptyPlaceholder';
 import { LoadingPanel } from '@/components/common/LoadingPanel';
 import {
@@ -17,6 +18,8 @@ import { hex6 } from '@/lib/colors';
 import { CHART_COLORS } from '@/lib/constants';
 import { generateTimeSeries } from '@/lib/date';
 import type { EventFilterSpec } from '@/lib/types';
+
+const BarChart = eventTabs.chart;
 
 export interface EventsChartProps extends BarChartProps {
   websiteId: string;
@@ -64,6 +67,11 @@ export function EventsChart({
   });
   const [label, setLabel] = useState<string>(focusLabel);
   const [hiddenLabels, setHiddenLabels] = useState<Set<string>>(() => new Set());
+
+  useEffect(() => {
+    if (isLoading)
+      BarChart.preload().catch(error => console.error('Unable to load Events chart', error));
+  }, [isLoading]);
 
   const handleLegendClick = useCallback((legendLabel: string, willBeHidden: boolean) => {
     setHiddenLabels(prev => {
