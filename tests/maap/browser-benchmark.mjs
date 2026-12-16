@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { globSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { existsSync, globSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { extname, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { gzipSync } from 'node:zlib';
@@ -628,27 +628,30 @@ try {
     '-f',
     'tests/maap/browser-seed.sql',
   );
-  for (const { port, root } of builds) {
-    const server = spawn(
-      next ? process.execPath : resolve('rust/target/release/maap-server'),
-      next ? ['server.js'] : [],
-      {
-        cwd: root,
-        stdio: ['ignore', 'pipe', 'inherit'],
-        env: {
-          ...env,
-          PORT: port,
-          HOSTNAME: '127.0.0.1',
-          APP_SECRET: randomUUID(),
-          PRIVATE_MODE: '1',
-          ENABLE_TEST_CONSOLE: extended ? '1' : '',
-          NEXT_TELEMETRY_DISABLED: '1',
-          HTTPS_PROXY: 'http://127.0.0.1:1',
-          TOKIO_WORKER_THREADS: '2',
-          DATABASE_URL: `postgresql://bench@localhost/postgres?host=${encodeURIComponent(tmp)}`,
-        },
+  for (const build of builds) {
+    const { port, root } = build;
+    const pinned = resolve(root, 'maap-server');
+    build.serverPath = next
+      ? process.execPath
+      : existsSync(pinned)
+        ? pinned
+        : resolve('rust/target/release/maap-server');
+    const server = spawn(build.serverPath, next ? ['server.js'] : [], {
+      cwd: root,
+      stdio: ['ignore', 'pipe', 'inherit'],
+      env: {
+        ...env,
+        PORT: port,
+        HOSTNAME: '127.0.0.1',
+        APP_SECRET: randomUUID(),
+        PRIVATE_MODE: '1',
+        ENABLE_TEST_CONSOLE: extended ? '1' : '',
+        NEXT_TELEMETRY_DISABLED: '1',
+        HTTPS_PROXY: 'http://127.0.0.1:1',
+        TOKIO_WORKER_THREADS: '2',
+        DATABASE_URL: `postgresql://bench@localhost/postgres?host=${encodeURIComponent(tmp)}`,
       },
-    );
+    });
     servers.push(server);
     await new Promise((ready, reject) => {
       server.once('error', reject);
