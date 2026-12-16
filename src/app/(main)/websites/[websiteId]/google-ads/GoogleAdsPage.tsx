@@ -1,12 +1,14 @@
 'use client';
-import { Button, Column, Heading, Loading, Tab, TabList, TabPanel, Tabs } from '@umami/react-zen';
+import { Button, Stack, Text } from '@grafana/ui';
 import { differenceInCalendarDays, format } from 'date-fns';
 import { useTranslations } from 'next-intl';
 import { useMemo, useState } from 'react';
 import { WebsiteControls } from '@/app/(main)/websites/[websiteId]/WebsiteControls';
+import { PageLoading } from '@/app/PageLoading';
 import { EmptyPlaceholder } from '@/components/common/EmptyPlaceholder';
 import { LoadingPanel } from '@/components/common/LoadingPanel';
 import { Panel } from '@/components/common/Panel';
+import { ReportTabs } from '@/components/common/ReportTabs';
 import {
   type GoogleAdsQueryError,
   type GoogleAdsRow,
@@ -54,7 +56,7 @@ export function GoogleAdsPage({ websiteId }: { websiteId: string }) {
   const isAllowed = !cloudMode || hasFeature('googleAds');
 
   if (isLoading) {
-    return <Loading placement="absolute" />;
+    return <PageLoading />;
   }
 
   if (!isAllowed) {
@@ -77,7 +79,7 @@ function UpgradePlaceholder() {
       >
         <Button
           variant="primary"
-          onPress={() => window.open(`${process.env.cloudUrl}/settings/billing`, '_blank')}
+          onClick={() => window.open(`${process.env.cloudUrl}/settings/billing`, '_blank')}
         >
           {tm(labels.upgrade)}
         </Button>
@@ -157,7 +159,7 @@ function GoogleAdsReport({ websiteId }: { websiteId: string }) {
   }
 
   return (
-    <Column gap>
+    <Stack direction="column" gap={1.5}>
       <WebsiteControls websiteId={websiteId} allowFilter={false} />
       {placeholder || (
         <>
@@ -197,7 +199,7 @@ function GoogleAdsReport({ websiteId }: { websiteId: string }) {
               )}
             </LoadingPanel>
           </Panel>
-          <Heading size="2xl">{t('conversions')}</Heading>
+          <Text element="h2">{t('conversions')}</Text>
           <LoadingPanel
             data={daily.data}
             isLoading={daily.isLoading}
@@ -241,43 +243,53 @@ function GoogleAdsReport({ websiteId }: { websiteId: string }) {
               endDate={endDate}
             />
           </Panel>
-          <Heading size="2xl">{t('ads')}</Heading>
+          <Text element="h2">{t('ads')}</Text>
           <Panel>
-            <Tabs>
-              <TabList>
-                <Tab id="campaign">{t('campaigns')}</Tab>
-                <Tab id="ad_group">{t('adGroups')}</Tab>
-                <Tab id="keyword">{t('keywords')}</Tab>
-              </TabList>
-              <TabPanel id="campaign">
-                <GoogleAdsTable
-                  websiteId={websiteId}
-                  startDate={startDate}
-                  endDate={endDate}
-                  dimension="campaign"
-                />
-              </TabPanel>
-              <TabPanel id="ad_group">
-                <GoogleAdsTable
-                  websiteId={websiteId}
-                  startDate={startDate}
-                  endDate={endDate}
-                  dimension="ad_group"
-                />
-              </TabPanel>
-              <TabPanel id="keyword">
-                <GoogleAdsTable
-                  websiteId={websiteId}
-                  startDate={startDate}
-                  endDate={endDate}
-                  dimension="keyword"
-                />
-              </TabPanel>
-            </Tabs>
+            <ReportTabs
+              aria-label={t('ads')}
+              items={[
+                {
+                  id: 'campaign',
+                  label: t('campaigns'),
+                  content: (
+                    <GoogleAdsTable
+                      websiteId={websiteId}
+                      startDate={startDate}
+                      endDate={endDate}
+                      dimension="campaign"
+                    />
+                  ),
+                },
+                {
+                  id: 'ad_group',
+                  label: t('adGroups'),
+                  content: (
+                    <GoogleAdsTable
+                      websiteId={websiteId}
+                      startDate={startDate}
+                      endDate={endDate}
+                      dimension="ad_group"
+                    />
+                  ),
+                },
+                {
+                  id: 'keyword',
+                  label: t('keywords'),
+                  content: (
+                    <GoogleAdsTable
+                      websiteId={websiteId}
+                      startDate={startDate}
+                      endDate={endDate}
+                      dimension="keyword"
+                    />
+                  ),
+                },
+              ]}
+            />
           </Panel>
         </>
       )}
-    </Column>
+    </Stack>
   );
 }
 
@@ -373,7 +385,7 @@ function GoogleAdsPlaceholder({ problem }: { problem: SetupProblem }) {
         title={t(problem)}
         description={t(`${problem}Description`)}
       >
-        <Button variant="primary" onPress={() => window.open(INTEGRATIONS_URL, '_blank')}>
+        <Button variant="primary" onClick={() => window.open(INTEGRATIONS_URL, '_blank')}>
           {t('manageIntegrations')}
         </Button>
       </EmptyPlaceholder>

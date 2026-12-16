@@ -1,6 +1,5 @@
 'use client';
-
-import { Button, Icon, ListItem, Select } from '@umami/react-zen';
+import { Button, Combobox } from '@grafana/ui';
 import { useTranslations } from 'next-intl';
 import { type FormEvent, type ReactNode, useMemo, useState } from 'react';
 import Link from '@/components/common/Link';
@@ -42,7 +41,10 @@ import { WebsiteAddButton } from './WebsiteAddButton';
 import { detectPlatform, formatPlatformDomain } from './WebsiteAddForm';
 import styles from './WorkspaceHome.module.css';
 
-const timezones = ['UTC', ...Intl.supportedValuesOf('timeZone').filter(value => value !== 'UTC')];
+const timezones = [
+  'UTC',
+  ...Intl.supportedValuesOf('timeZone').filter(value => value !== 'UTC'),
+].map(value => ({ value, label: value }));
 
 type WebsiteListResponse = {
   data: Website[];
@@ -59,16 +61,20 @@ function getPlatform(website: Website) {
   const platform = website.domain ? detectPlatform(website.domain.toLowerCase()) : 'website';
 
   if (platform === 'ios' || platform === 'macos') {
-    return { label: platform === 'ios' ? 'iOS' : 'macOS', icon: <Apple />, native: true };
+    return {
+      label: platform === 'ios' ? 'iOS' : 'macOS',
+      icon: <Apple size={16} aria-hidden />,
+      native: true,
+    };
   }
 
   if (platform === 'android') {
-    return { label: 'Android', icon: <Smartphone />, native: true };
+    return { label: 'Android', icon: <Smartphone size={16} aria-hidden />, native: true };
   }
 
   return {
     label: formatPlatformDomain(website.domain) || decodePunycodeDomain(website.domain),
-    icon: <Globe />,
+    icon: <Globe size={16} aria-hidden />,
     native: false,
   };
 }
@@ -85,7 +91,6 @@ function WorkspaceHome({ navigation }: { navigation: ReturnType<typeof useNaviga
   const { data: team, isError: teamError } = useTeamQuery(teamId, { placeholderData: undefined });
   const { startAt, endAt } = useDateParameters();
   const { timezone, saveTimezone } = useTimezone();
-  const [timezoneSearch, setTimezoneSearch] = useState('');
   const [selected, setSelected] = useState<string[] | null>(null);
   const [destination, setDestination] = useState('choose');
   const [moving, setMoving] = useState<Set<string>>(() => new Set());
@@ -170,11 +175,6 @@ function WorkspaceHome({ navigation }: { navigation: ReturnType<typeof useNaviga
   const validDestination =
     !destination || foldersQuery.folders.some(folder => folder.id === destination);
   const workspaceName = teamId ? team?.name || t('workspace') : user.username;
-  const filteredTimezones = timezoneSearch
-    ? timezones.filter(item =>
-        item.toLocaleLowerCase().includes(timezoneSearch.toLocaleLowerCase()),
-      )
-    : timezones;
 
   const handleTestMode = () => {
     router.push(
@@ -299,9 +299,7 @@ function WorkspaceHome({ navigation }: { navigation: ReturnType<typeof useNaviga
             <div className={styles.meta}>
               {appsReady && (!search || (!countError && countQuery.data != null)) && (
                 <span className={styles.metaItem} role="status">
-                  <Icon size="sm">
-                    <Globe />
-                  </Icon>
+                  <Globe size={16} aria-hidden />
                   {search
                     ? t('matching-count', {
                         matches:
@@ -336,22 +334,14 @@ function WorkspaceHome({ navigation }: { navigation: ReturnType<typeof useNaviga
 
         <div className={styles.controls} aria-label={t('report-controls')}>
           <WebsiteDateFilter showButtons={false} showAllTime={false} />
-          <Select
-            className={styles.timezone}
-            aria-label={t('timezone')}
-            value={timezone}
-            allowSearch
-            maxHeight={360}
-            onSearch={setTimezoneSearch}
-            onOpenChange={open => open && setTimezoneSearch('')}
-            onChange={(value: string | number) => saveTimezone(String(value))}
-          >
-            {filteredTimezones.map(item => (
-              <ListItem key={item} id={item}>
-                {item}
-              </ListItem>
-            ))}
-          </Select>
+          <div className={styles.timezone}>
+            <Combobox
+              aria-label={t('timezone')}
+              value={timezone}
+              options={timezones}
+              onChange={({ value }) => saveTimezone(value)}
+            />
+          </div>
           <button
             type="button"
             className={styles.testModeButton}
@@ -366,8 +356,9 @@ function WorkspaceHome({ navigation }: { navigation: ReturnType<typeof useNaviga
             foldersQuery.folders.length > 0 &&
             !selected && (
               <Button
-                isDisabled={moving.size > 0}
-                onPress={() => {
+                variant="secondary"
+                disabled={moving.size > 0}
+                onClick={() => {
                   setDestination('choose');
                   setSelected([]);
                 }}
@@ -400,8 +391,8 @@ function WorkspaceHome({ navigation }: { navigation: ReturnType<typeof useNaviga
               />
               <Button
                 variant="primary"
-                isDisabled={!appsReady || !moveIds.length || !validDestination || movingSelection}
-                onPress={() => {
+                disabled={!appsReady || !moveIds.length || !validDestination || movingSelection}
+                onClick={() => {
                   const ids = new Set(moveIds);
                   void handleMove(
                     visibleWebsites
@@ -413,7 +404,11 @@ function WorkspaceHome({ navigation }: { navigation: ReturnType<typeof useNaviga
               >
                 {movingSelection ? t('moving') : t('move')}
               </Button>
-              <Button isDisabled={movingSelection} onPress={() => setSelected(null)}>
+              <Button
+                variant="secondary"
+                disabled={movingSelection}
+                onClick={() => setSelected(null)}
+              >
                 {t('cancel')}
               </Button>
             </div>
@@ -681,7 +676,7 @@ function WebsiteCard({
     >
       <div className={styles.cardHeader}>
         <div className={styles.appIdentity}>
-          <Icon size="sm">{platform.icon}</Icon>
+          {platform.icon}
           <Link href={appUrl} title={website.name} dir="auto">
             {website.name}
           </Link>
@@ -716,9 +711,7 @@ function WebsiteCard({
               aria-label={t('edit-app', { name: website.name })}
               data-test="link-button-edit"
             >
-              <Icon size="sm">
-                <Pencil />
-              </Icon>
+              <Pencil size={16} aria-hidden />
               {t('edit')}
             </LinkButton>
           </div>
@@ -777,10 +770,10 @@ function FolderCreateButton({
             </p>
           )}
           <div className={styles.formActions}>
-            <Button onPress={close} isDisabled={isPending}>
+            <Button variant="secondary" onClick={close} disabled={isPending}>
               {t('cancel')}
             </Button>
-            <Button variant="primary" type="submit" isDisabled={isPending || !name.trim()}>
+            <Button variant="primary" type="submit" disabled={isPending || !name.trim()}>
               {isPending ? t('creating') : t('create-folder')}
             </Button>
           </div>

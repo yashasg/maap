@@ -3,12 +3,15 @@
   border-radius: 8px 8px 0 0;
 }
 
-.modal {
+.modal[role="dialog"] {
   width: min(calc(100dvw - 48px), 1320px);
   height: calc(100dvh - 80px);
+  max-height: 100dvh;
+  top: 50%;
+  transform: translateY(-50%);
   overflow: hidden;
 }
 
-.portrait {
+.portrait[role="dialog"] {
   width: min(calc(100dvw - 48px), 900px);
 }

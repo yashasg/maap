@@ -1,5 +1,5 @@
 'use client';
-import { Column, Grid, ListItem, Row, Select } from '@umami/react-zen';
+import { Combobox, Field, Grid, Stack } from '@grafana/ui';
 import { useState } from 'react';
 import { WebsiteControls } from '@/app/(main)/websites/[websiteId]/WebsiteControls';
 import { Panel } from '@/components/common/Panel';
@@ -40,22 +40,17 @@ export function JourneysPage({ websiteId }: { websiteId: string }) {
   ];
 
   return (
-    <Column gap>
+    <Stack direction="column" gap={1.5}>
       <WebsiteControls websiteId={websiteId} />
-      <Grid columns="repeat(3, 1fr)" gap>
-        <Select
-          label={t(labels.steps)}
-          value={steps}
-          defaultValue={steps}
-          onChange={value => setSteps(Number(value))}
-        >
-          {JOURNEY_STEPS.map(step => (
-            <ListItem key={step} id={step}>
-              {step}
-            </ListItem>
-          ))}
-        </Select>
-        <Column>
+      <Grid columns={{ xs: 1, md: 3 }} gap={1.5}>
+        <Field label={t(labels.steps)} noMargin>
+          <Combobox
+            value={steps}
+            options={JOURNEY_STEPS.map(value => ({ value, label: String(value) }))}
+            onChange={({ value }) => setSteps(value)}
+          />
+        </Field>
+        <Stack direction="column" gap={0}>
           <WebsiteValueComboBox
             label={t(labels.startStep)}
             websiteId={websiteId}
@@ -66,8 +61,8 @@ export function JourneysPage({ websiteId }: { websiteId: string }) {
             value={startStep}
             onChange={setStartStep}
           />
-        </Column>
-        <Column>
+        </Stack>
+        <Stack direction="column" gap={0}>
           <WebsiteValueComboBox
             label={t(labels.endStep)}
             websiteId={websiteId}
@@ -78,11 +73,11 @@ export function JourneysPage({ websiteId }: { websiteId: string }) {
             value={endStep}
             onChange={setEndStep}
           />
-        </Column>
+        </Stack>
       </Grid>
-      <Row justifyContent="flex-end">
+      <Stack gap={0} justifyContent="flex-end">
         <FilterButtons items={buttons} value={view} onChange={setView} />
-      </Row>
+      </Stack>
       <Panel height="900px" allowFullscreen>
         <Journey
           websiteId={websiteId}
@@ -94,6 +89,6 @@ export function JourneysPage({ websiteId }: { websiteId: string }) {
           view={view}
         />
       </Panel>
-    </Column>
+    </Stack>
   );
 }

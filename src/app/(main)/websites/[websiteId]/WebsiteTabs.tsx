@@ -1,4 +1,6 @@
-import { Icon, Row, Tab, TabList, Tabs, Text } from '@umami/react-zen';
+import { IconLabel } from '@/components/common/IconLabel';
+import Link from '@/components/common/Link';
+import styles from '@/components/common/Links.module.css';
 import { useMessages, useNavigation, useWebsite } from '@/components/hooks';
 import { ChartPie, Clock, Eye, User } from '@/components/icons';
 import { Lightning } from '@/components/svg';
@@ -48,21 +50,22 @@ export function WebsiteTabs() {
   const selectedKey = links.find(({ path }) => path && pathname.includes(path))?.id || 'overview';
 
   return (
-    <Row marginBottom="6">
-      <Tabs selectedKey={selectedKey}>
-        <TabList>
-          {links.map(({ id, label, icon, path }) => {
-            return (
-              <Tab key={id} id={id} href={renderUrl(`/websites/${website.id}${path}`, resetParams)}>
-                <Row alignItems="center" gap>
-                  <Icon>{icon}</Icon>
-                  <Text>{label}</Text>
-                </Row>
-              </Tab>
-            );
-          })}
-        </TabList>
-      </Tabs>
-    </Row>
+    <nav
+      aria-label={t(labels.reports)}
+      style={{ display: 'flex', marginBottom: 24, overflowX: 'auto' }}
+    >
+      {links.map(({ id, label, icon, path }) => {
+        return (
+          <Link
+            key={id}
+            className={styles.item}
+            aria-current={selectedKey === id ? 'page' : undefined}
+            href={renderUrl(`/websites/${website.id}${path}`, resetParams)}
+          >
+            <IconLabel icon={icon} label={label} />
+          </Link>
+        );
+      })}
+    </nav>
   );
 }

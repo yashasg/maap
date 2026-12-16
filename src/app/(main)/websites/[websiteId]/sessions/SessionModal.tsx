@@ -1,8 +1,7 @@
 'use client';
-import { Column, Dialog, Modal, type ModalProps } from '@umami/react-zen';
+import { Modal } from '@grafana/ui';
 import { clientComponent } from '@/app/clientComponent';
-import { ControlledDialog } from '@/components/common/ControlledDialog';
-import { useMobile, useNavigation } from '@/components/hooks';
+import { useMessages, useNavigation } from '@/components/hooks';
 import { useApp } from '@/store/app';
 import styles from './SessionModal.module.css';
 
@@ -10,18 +9,19 @@ const SessionProfile = clientComponent(
   async () => (await import('./SessionProfile')).SessionProfile,
 );
 
-export interface SessionModalProps extends ModalProps {
+export interface SessionModalProps {
   websiteId: string;
+  className?: string;
 }
 
-export function SessionModal({ websiteId, className, ...props }: SessionModalProps) {
+export function SessionModal({ websiteId, className }: SessionModalProps) {
   const {
     router,
     pathname,
     query: { session },
     updateParams,
   } = useNavigation();
-  const { isMobile } = useMobile();
+  const { t, labels } = useMessages();
   const isSharePage = pathname.includes('/share/');
   const shareParameters = useApp((state: any) => state.share?.parameters);
   // Session detail is only served to shares that include the Sessions section.
@@ -29,41 +29,24 @@ export function SessionModal({ websiteId, className, ...props }: SessionModalPro
     ([key, value]) => key !== 'allowFilter' && typeof value === 'boolean',
   );
   const canViewSession = !hasSectionParameters || shareParameters?.sessions === true;
-  const handleOpenChange = (isOpen: boolean) => {
-    if (!isOpen) {
-      router.replace(updateParams({ session: undefined }), { scroll: false });
-    }
+  if (!session || !canViewSession) return null;
+  const close = () => {
+    router.replace(updateParams({ session: undefined }), { scroll: false });
   };
 
   return (
-    <ControlledDialog>
-      <Modal
-        className={[styles.modal, className].filter(Boolean).join(' ')}
-        isOpen={!!session && canViewSession}
-        onOpenChange={handleOpenChange}
-        {...props}
-      >
-        <Column height="100%">
-          <Dialog className="h-full rounded-lg">
-            {({ close }) => (
-              <Column
-                paddingX={isMobile ? '6' : '10'}
-                paddingTop="6"
-                paddingBottom={isMobile ? '6' : '10'}
-                minWidth="0"
-                width="100%"
-              >
-                <SessionProfile
-                  websiteId={websiteId}
-                  sessionId={session}
-                  showReplays={!isSharePage}
-                  onClose={() => close()}
-                />
-              </Column>
-            )}
-          </Dialog>
-        </Column>
-      </Modal>
-    </ControlledDialog>
+    <Modal
+      title={t(labels.session)}
+      className={[styles.modal, className].filter(Boolean).join(' ')}
+      isOpen
+      onDismiss={close}
+    >
+      <SessionProfile
+        websiteId={websiteId}
+        sessionId={session}
+        showReplays={!isSharePage}
+        onClose={close}
+      />
+    </Modal>
   );
 }

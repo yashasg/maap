@@ -1,4 +1,4 @@
-import { Box, Column, Heading, Row, SearchField, StatusLight, Text } from '@umami/react-zen';
+import { Box, Input, Stack, Text, useTheme2 } from '@grafana/ui';
 import { useMemo, useState } from 'react';
 import { List, type RowComponentProps } from 'react-window';
 import { SessionModal } from '@/app/(main)/websites/[websiteId]/sessions/SessionModal';
@@ -37,6 +37,7 @@ const icons = {
 
 export function RealtimeLog({ data }: { data: any }) {
   const website = useWebsite();
+  const theme = useTheme2();
   const [search, setSearch] = useState('');
   const { t, labels, messages } = useMessages();
   const { formatValue } = useFormat();
@@ -171,36 +172,39 @@ export function RealtimeLog({ data }: { data: any }) {
     const row = logs[index];
     const isActive = activeSessions?.has(row.sessionId);
     return (
-      <Row alignItems="center" style={{ ...style, minWidth: 0 }} gap>
-        <Row minWidth="30px">
+      <div style={{ display: 'flex', gap: 12, ...style, minWidth: 0, alignItems: 'center' }}>
+        <Stack gap={0} minWidth="30px">
           <Link href={updateParams({ session: row.sessionId })}>
-            <Row position="relative">
+            <Box display="flex" gap={0} position="relative">
               <Avatar seed={row.sessionId} size={32} />
               {isActive && (
-                <Box
-                  position="absolute"
-                  right="-2px"
-                  bottom="-2px"
-                  borderRadius="full"
-                  backgroundColor="surface"
+                <span
                   role="img"
                   title={t(labels.online)}
                   aria-label={t(labels.online)}
                   data-testid="realtime-active-indicator"
-                >
-                  <StatusLight variant="success" />
-                </Box>
+                  style={{
+                    position: 'absolute',
+                    right: -2,
+                    bottom: -2,
+                    width: 12,
+                    height: 12,
+                    borderRadius: '50%',
+                    background: theme.colors.success.main,
+                    border: `2px solid ${theme.colors.background.primary}`,
+                  }}
+                />
               )}
-            </Row>
+            </Box>
           </Link>
-        </Row>
-        <Row minWidth="100px">
-          <Text wrap="nowrap">{getTime(row)}</Text>
-        </Row>
+        </Stack>
+        <Stack gap={0} minWidth="100px">
+          <span style={{ whiteSpace: 'nowrap' }}>{getTime(row)}</span>
+        </Stack>
         <IconLabel icon={getIcon(row)} style={{ minWidth: 0, flex: 1 }}>
           <Text truncate>{getDetail(row)}</Text>
         </IconLabel>
-      </Row>
+      </div>
     );
   };
 
@@ -238,35 +242,43 @@ export function RealtimeLog({ data }: { data: any }) {
   const listHeight = Math.min(logs.length * ROW_HEIGHT, MAX_LIST_HEIGHT);
 
   return (
-    <Column gap="3">
-      <Heading size="base">{t(labels.activity)}</Heading>
+    <Stack direction="column" gap={1.5}>
+      <Text element="h2" variant="h5">
+        {t(labels.activity)}
+      </Text>
       {isPhone ? (
         <>
-          <Row marginBottom="1">
-            <SearchField
-              value={search}
-              onSearch={setSearch}
-              placeholder={t(labels.search)}
-              className="w-full max-w-md"
-            />
-          </Row>
-          <Row>
+          <div style={{ display: 'flex', marginBottom: 4 }}>
+            <div style={{ width: '100%', maxWidth: '28rem' }}>
+              <Input
+                type="search"
+                aria-label={t(labels.search)}
+                value={search}
+                onChange={e => setSearch(e.currentTarget.value)}
+                placeholder={t(labels.search)}
+              />
+            </div>
+          </div>
+          <Stack gap={0}>
             <FilterButtons items={buttons} value={filter} onChange={setFilter} />
-          </Row>
+          </Stack>
         </>
       ) : (
-        <Row alignItems="center" justifyContent="space-between" gap="4">
-          <SearchField
-            value={search}
-            onSearch={setSearch}
-            placeholder={t(labels.search)}
-            className="w-full max-w-md"
-          />
+        <Stack gap={2} alignItems="center" justifyContent="space-between">
+          <div style={{ width: '100%', maxWidth: '28rem' }}>
+            <Input
+              type="search"
+              aria-label={t(labels.search)}
+              value={search}
+              onChange={e => setSearch(e.currentTarget.value)}
+              placeholder={t(labels.search)}
+            />
+          </div>
           <FilterButtons items={buttons} value={filter} onChange={setFilter} />
-        </Row>
+        </Stack>
       )}
 
-      <Column gap="3">
+      <Stack direction="column" gap={1.5}>
         {logs?.length === 0 && <Empty />}
         {logs.length > 0 && (
           <List
@@ -278,8 +290,8 @@ export function RealtimeLog({ data }: { data: any }) {
             style={{ width: '100%', height: listHeight }}
           />
         )}
-      </Column>
+      </Stack>
       <SessionModal websiteId={website.id} />
-    </Column>
+    </Stack>
   );
 }

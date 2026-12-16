@@ -89,6 +89,7 @@ test('selecting and hovering a node highlights flow counts without reordering co
 
   const rootNode = container.querySelector('[title="/"]') as HTMLElement;
   await user.click(rootNode);
+  expect(rootNode.closest('button')).toHaveAttribute('aria-pressed', 'true');
   await user.hover(rootNode);
 
   const step2Nodes = Array.from(

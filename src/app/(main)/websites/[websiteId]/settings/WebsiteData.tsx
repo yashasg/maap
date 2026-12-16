@@ -1,4 +1,5 @@
-import { Button, Column, Dialog, DialogTrigger, Modal } from '@umami/react-zen';
+import { Button, Modal, Stack } from '@grafana/ui';
+import { useState } from 'react';
 import { ActionForm } from '@/components/common/ActionForm';
 import {
   useLoginQuery,
@@ -14,6 +15,8 @@ import { WebsiteTransferForm } from './WebsiteTransferForm';
 
 export function WebsiteData({ websiteId, onSave }: { websiteId: string; onSave?: () => void }) {
   const { t, labels, messages } = useMessages();
+  const [action, setAction] = useState<'transfer' | 'reset' | 'delete' | null>(null);
+  const close = () => setAction(null);
   const { user } = useLoginQuery();
   const { touch } = useModified();
   const { router, pathname, teamId, renderUrl } = useNavigation();
@@ -47,49 +50,43 @@ export function WebsiteData({ websiteId, onSave }: { websiteId: string; onSave?:
   };
 
   return (
-    <Column gap="6">
+    <Stack direction="column" gap={3}>
       {!isAdmin && (
         <ActionForm label={t(labels.transferWebsite)} description={t(messages.transferWebsite)}>
-          <DialogTrigger>
-            <Button isDisabled={!canTransferWebsite}>{t(labels.transfer)}</Button>
-            <Modal>
-              <Dialog title={t(labels.transferWebsite)} style={{ width: 400 }}>
-                {({ close }) => (
-                  <WebsiteTransferForm websiteId={websiteId} onSave={handleSave} onClose={close} />
-                )}
-              </Dialog>
-            </Modal>
-          </DialogTrigger>
+          <Button
+            variant="secondary"
+            disabled={!canTransferWebsite}
+            onClick={() => setAction('transfer')}
+          >
+            {t(labels.transfer)}
+          </Button>
+          <Modal
+            title={t(labels.transferWebsite)}
+            isOpen={canTransferWebsite && action === 'transfer'}
+            onDismiss={close}
+          >
+            <WebsiteTransferForm websiteId={websiteId} onSave={handleSave} onClose={close} />
+          </Modal>
         </ActionForm>
       )}
 
       <ActionForm label={t(labels.resetWebsite)} description={t(messages.resetWebsiteWarning)}>
-        <DialogTrigger>
-          <Button>{t(labels.reset)}</Button>
-          <Modal>
-            <Dialog title={t(labels.resetWebsite)} style={{ width: 400 }}>
-              {({ close }) => (
-                <WebsiteResetForm websiteId={websiteId} onSave={handleReset} onClose={close} />
-              )}
-            </Dialog>
-          </Modal>
-        </DialogTrigger>
+        <Button variant="secondary" onClick={() => setAction('reset')}>
+          {t(labels.reset)}
+        </Button>
+        <Modal title={t(labels.resetWebsite)} isOpen={action === 'reset'} onDismiss={close}>
+          <WebsiteResetForm websiteId={websiteId} onSave={handleReset} onClose={close} />
+        </Modal>
       </ActionForm>
 
       <ActionForm label={t(labels.deleteWebsite)} description={t(messages.deleteWebsiteWarning)}>
-        <DialogTrigger>
-          <Button data-test="button-delete" variant="danger">
-            {t(labels.delete)}
-          </Button>
-          <Modal>
-            <Dialog title={t(labels.deleteWebsite)} style={{ width: 400 }}>
-              {({ close }) => (
-                <WebsiteDeleteForm websiteId={websiteId} onSave={handleSave} onClose={close} />
-              )}
-            </Dialog>
-          </Modal>
-        </DialogTrigger>
+        <Button data-test="button-delete" variant="destructive" onClick={() => setAction('delete')}>
+          {t(labels.delete)}
+        </Button>
+        <Modal title={t(labels.deleteWebsite)} isOpen={action === 'delete'} onDismiss={close}>
+          <WebsiteDeleteForm websiteId={websiteId} onSave={handleSave} onClose={close} />
+        </Modal>
       </ActionForm>
-    </Column>
+    </Stack>
   );
 }

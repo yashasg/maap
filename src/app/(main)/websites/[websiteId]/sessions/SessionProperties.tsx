@@ -1,4 +1,4 @@
-import { Column, Grid, Label, ListItem, Row } from '@umami/react-zen';
+import { Stack } from '@grafana/ui';
 import { useMemo, useState } from 'react';
 import { ComboBox } from '@/components/common/ComboBox';
 import { LoadingPanel } from '@/components/common/LoadingPanel';
@@ -67,49 +67,31 @@ export function SessionProperties({ websiteId }: { websiteId: string }) {
       error={error}
       minHeight="300px"
     >
-      <Column gap="6" minWidth="0">
+      <Stack direction="column" gap={3} minWidth="0">
         {data && (
-          <Grid
-            columns={{ base: '1fr', md: '1fr auto' }}
-            gap
-            alignItems="end"
-            marginBottom="3"
-            width="100%"
-            style={{ minWidth: 0 }}
+          <Stack
+            direction={{ xs: 'column', md: 'row' }}
+            gap={1.5}
+            alignItems={{ xs: 'stretch', md: 'end' }}
           >
-            <Grid
-              columns={{ base: '1fr', md: 'repeat(auto-fill, minmax(300px, 1fr))' }}
-              gap
-              width="100%"
-              style={{ flex: 1, minWidth: 0 }}
-            >
-              <Column gap="1" style={{ minWidth: 0 }}>
-                <Label>{t(labels.property)}</Label>
-                <ComboBox inputValue={propertyName} onInputValueChange={setPropertyName}>
-                  {properties.map((field: { propertyName: string }) => (
-                    <ListItem key={field.propertyName} id={field.propertyName}>
-                      {field.propertyName}
-                    </ListItem>
-                  ))}
-                </ComboBox>
-              </Column>
-            </Grid>
+            <Stack direction="column" grow={1} minWidth={0}>
+              <ComboBox
+                label={t(labels.property)}
+                items={properties.map(field => field.propertyName)}
+                inputValue={propertyName}
+                onInputValueChange={setPropertyName}
+              />
+            </Stack>
             {propertyName && (
-              <Row
-                width={{ base: '100%', md: 'auto' }}
-                marginTop={{ base: '2', md: '0' }}
-                style={{ minWidth: 0 }}
-              >
-                <PropertyFilterButton
-                  source="session"
-                  websiteId={websiteId}
-                  fields={scopedProperties}
-                  filters={propertyFilters}
-                  onApply={setPropertyFilters}
-                />
-              </Row>
+              <PropertyFilterButton
+                source="session"
+                websiteId={websiteId}
+                fields={scopedProperties}
+                filters={propertyFilters}
+                onApply={setPropertyFilters}
+              />
             )}
-          </Grid>
+          </Stack>
         )}
         {propertyName && (
           <PropertyFilterBar filters={propertyFilters} onChange={setPropertyFilters} />
@@ -164,7 +146,7 @@ export function SessionProperties({ websiteId }: { websiteId: string }) {
             />
           </Panel>
         )}
-      </Column>
+      </Stack>
     </LoadingPanel>
   );
 }

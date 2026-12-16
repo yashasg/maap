@@ -37,6 +37,16 @@ vi.mock('./ShareEditForm', () => ({
 }));
 
 describe('SharesTable', () => {
+  test('dismisses edit with Escape and restores focus to its trigger', async () => {
+    const { user } = render(<SharesTable data={[{ id: '1', name: 'hello', slug: 'world' }]} />);
+    const edit = screen.getByRole('button', { name: 'Edit' });
+    await user.click(edit);
+    expect(screen.getByRole('dialog', { name: 'Share' })).toHaveTextContent('share edit form');
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(edit).toHaveFocus();
+  });
+
   test('renders the share url content in the table row with actions', () => {
     render(<SharesTable data={[{ id: '1', name: 'hello', slug: 'world' }]} />, {
       route: 'https://app.umami.is/settings',

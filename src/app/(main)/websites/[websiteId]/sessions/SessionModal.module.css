@@ -1,4 +1,7 @@
-.modal {
+.modal[role="dialog"] {
   width: min(calc(100dvw - 48px), 1320px);
   height: calc(100dvh - 80px);
+  max-height: 100dvh;
+  top: 50%;
+  transform: translateY(-50%);
 }

@@ -177,7 +177,7 @@ async function recordFrames(page: Page, selector: string) {
         const counts = [...root.querySelectorAll('[title="80"]')].filter(visible);
         window.transitionFrames.push({
           height: root.getBoundingClientRect().height,
-          panels: [...root.querySelectorAll('[data-slot="tabs-panel"]')].filter(visible).length,
+          panels: [...root.querySelectorAll('[role="tabpanel"]')].filter(visible).length,
           numbers: counts.map(node => node.textContent ?? ''),
           percentages: counts.map(node => {
             const cell = node.closest('[data-percentage="true"]')?.lastElementChild;
@@ -209,10 +209,7 @@ for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: 900 });
       await page.emulateMedia({ reducedMotion });
       const state = await fixture(page, 'example.org');
-      const tabs = page
-        .locator('[data-slot="tabs"]')
-        .filter({ has: page.getByRole('tab', { name: 'Path', exact: true }) })
-        .first();
+      const tabs = page.getByRole('tablist', { name: 'Pages', exact: true }).locator('..');
       await tabs.evaluate(node => node.setAttribute('data-transition-test', 'pages'));
       const panel = tabs.getByRole('tabpanel');
       await expect(panel.getByTitle('80')).toHaveText('80');
@@ -264,10 +261,11 @@ for (const width of [1440, 390]) {
         await tabs.getByRole('tab', { name, exact: true }).click();
         await page.waitForTimeout(80);
       }
-      // Exercise Base UI's keyboard activation and focus semantics, not a click-only substitute.
+      // Moving focus alone must not activate a report or start a query.
       await tabs.getByRole('tab', { name: 'URL', exact: true }).focus();
       await page.keyboard.press('ArrowLeft');
       await expect(tabs.getByRole('tab', { name: 'Path', exact: true })).toBeFocused();
+      await expect(panel).toHaveAccessibleName('URL');
       await page.keyboard.press('Enter');
       await expect(tabs.getByRole('tab', { name: 'Path', exact: true })).toHaveAttribute(
         'aria-selected',

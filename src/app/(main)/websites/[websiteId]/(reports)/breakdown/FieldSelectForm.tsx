@@ -1,4 +1,4 @@
-import { Button, Column, Grid, List, ListItem, ListSection } from '@umami/react-zen';
+import { Button, Checkbox, Grid, Stack } from '@grafana/ui';
 import { useState } from 'react';
 import { type FieldGroup, useFields, useMessages } from '@/components/hooks';
 
@@ -15,13 +15,9 @@ export function FieldSelectForm({
   const { t, labels } = useMessages();
   const { fields, groupLabels } = useFields();
 
-  const handleChange = (value: string[]) => {
-    setSelected(value);
-  };
-
   const handleApply = () => {
     onChange?.(selected);
-    onClose();
+    onClose?.();
   };
 
   const groupedFields = fields
@@ -39,29 +35,39 @@ export function FieldSelectForm({
     );
 
   return (
-    <Column gap="6">
-      <Column gap="3" overflowY="auto" maxHeight="400px">
-        <List value={selected} onChange={handleChange} selectionMode="multiple">
-          {groupLabels.map(({ key: groupKey, label }) => {
-            const groupFields = groupedFields[groupKey];
-            return (
-              <ListSection key={groupKey} title={label}>
-                {groupFields.map(field => (
-                  <ListItem key={field.name} id={field.name}>
-                    {field.filterLabel}
-                  </ListItem>
-                ))}
-              </ListSection>
-            );
-          })}
-        </List>
-      </Column>
-      <Grid columns="1fr 1fr" gap>
-        <Button onPress={onClose}>{t(labels.cancel)}</Button>
-        <Button onPress={handleApply} variant="primary">
+    <Stack direction="column" gap={3}>
+      <div style={{ display: 'grid', gap: 12, overflowY: 'auto', maxHeight: 400 }}>
+        {groupLabels.map(({ key: groupKey, label }) => {
+          const groupFields = groupedFields[groupKey];
+          return (
+            <fieldset key={groupKey} style={{ display: 'grid', gap: 8 }}>
+              <legend>{label}</legend>
+              {groupFields.map(field => (
+                <Checkbox
+                  key={field.name}
+                  label={field.filterLabel}
+                  value={selected.includes(field.name)}
+                  onChange={e =>
+                    setSelected(
+                      e.currentTarget.checked
+                        ? [...selected, field.name]
+                        : selected.filter(name => name !== field.name),
+                    )
+                  }
+                />
+              ))}
+            </fieldset>
+          );
+        })}
+      </div>
+      <Grid columns={2} gap={1.5}>
+        <Button variant="secondary" onClick={onClose}>
+          {t(labels.cancel)}
+        </Button>
+        <Button onClick={handleApply} variant="primary">
           {t(labels.apply)}
         </Button>
       </Grid>
-    </Column>
+    </Stack>
   );
 }

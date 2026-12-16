@@ -1,5 +1,5 @@
 'use client';
-import { Column, Grid, ListItem, Select } from '@umami/react-zen';
+import { Combobox, Field, Grid, Stack } from '@grafana/ui';
 import { useState } from 'react';
 import { WebsiteControls } from '@/app/(main)/websites/[websiteId]/WebsiteControls';
 import { Empty } from '@/components/common/Empty';
@@ -16,38 +16,36 @@ export function AttributionPage({ websiteId }: { websiteId: string }) {
   const {
     dateRange: { startDate, endDate },
   } = useDateRange({ timezone });
-  const handleTypeChange = (value: any) => {
-    setType(value as string);
+  const handleTypeChange = (value: string) => {
+    setType(value);
     setStep('');
   };
 
   return (
-    <Column gap="6">
+    <Stack direction="column" gap={3}>
       <WebsiteControls websiteId={websiteId} />
-      <Grid columns={{ base: '1fr', md: '1fr 1fr 1fr' }} gap>
-        <Column>
-          <Select
-            label={t(labels.model)}
+      <Grid columns={{ xs: 1, md: 3 }} gap={1.5}>
+        <Field noMargin label={t(labels.model)}>
+          <Combobox
             value={model}
-            defaultValue={model}
-            onChange={value => setModel(value as string)}
-          >
-            <ListItem id="first-click">{t(labels.firstClick)}</ListItem>
-            <ListItem id="last-click">{t(labels.lastClick)}</ListItem>
-          </Select>
-        </Column>
-        <Column>
-          <Select
-            label={t(labels.type)}
+            options={[
+              { value: 'first-click', label: t(labels.firstClick) },
+              { value: 'last-click', label: t(labels.lastClick) },
+            ]}
+            onChange={({ value }) => setModel(value)}
+          />
+        </Field>
+        <Field noMargin label={t(labels.type)}>
+          <Combobox
             value={type}
-            defaultValue={type}
-            onChange={handleTypeChange}
-          >
-            <ListItem id="path">{t(labels.viewedPage)}</ListItem>
-            <ListItem id="event">{t(labels.triggeredEvent)}</ListItem>
-          </Select>
-        </Column>
-        <Column>
+            options={[
+              { value: 'path', label: t(labels.viewedPage) },
+              { value: 'event', label: t(labels.triggeredEvent) },
+            ]}
+            onChange={({ value }) => handleTypeChange(value)}
+          />
+        </Field>
+        <Stack direction="column" gap={0}>
           <WebsiteValueComboBox
             label={t(labels.conversionStep)}
             websiteId={websiteId}
@@ -57,7 +55,7 @@ export function AttributionPage({ websiteId }: { websiteId: string }) {
             value={step}
             onChange={setStep}
           />
-        </Column>
+        </Stack>
       </Grid>
       {step ? (
         <Attribution
@@ -71,6 +69,6 @@ export function AttributionPage({ websiteId }: { websiteId: string }) {
       ) : (
         <Empty />
       )}
-    </Column>
+    </Stack>
   );
 }
