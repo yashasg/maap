@@ -1,4 +1,14 @@
-import { Button, Combobox, Input, Modal, Stack, Text, TextArea } from '@grafana/ui';
+import {
+  Button,
+  Combobox,
+  Input,
+  Modal,
+  RadioButtonGroup,
+  Stack,
+  Text,
+  TextArea,
+  useTheme2,
+} from '@grafana/ui';
 import { useEffect, useMemo, useState } from 'react';
 import { ComboBox } from '@/components/common/ComboBox';
 import { Empty } from '@/components/common/Empty';
@@ -64,6 +74,8 @@ export function BoardComponentSelect({
 }) {
   const { t, labels, messages } = useMessages();
   const { isMobile } = useMobile();
+  const theme = useTheme2();
+  const nameStyle = { color: theme.colors.text.primary, fontSize: theme.typography.body.fontSize };
   const { get, useQuery } = useApi();
   const initialEntity = getComponentEntity(initialConfig);
   const [selectedDef, setSelectedDef] = useState(() =>
@@ -429,16 +441,26 @@ export function BoardComponentSelect({
                       {field.required ? ' *' : ''}
                     </Text>
 
-                    {field.type === 'select' && (
-                      <Combobox
-                        aria-label={field.label}
-                        value={String(configValues[field.name] ?? field.defaultValue ?? '')}
-                        onChange={option => option && handleConfigChange(field.name, option.value)}
-                        options={
-                          field.optionsByEntityType?.[activeEntityType] ?? field.options ?? []
-                        }
-                      />
-                    )}
+                    {field.type === 'select' &&
+                      (field.options?.length === 2 && !field.optionsByEntityType ? (
+                        <RadioButtonGroup
+                          aria-label={field.label}
+                          options={field.options}
+                          value={String(configValues[field.name] ?? field.defaultValue ?? '')}
+                          onChange={value => handleConfigChange(field.name, value)}
+                        />
+                      ) : (
+                        <Combobox
+                          aria-label={field.label}
+                          value={String(configValues[field.name] ?? field.defaultValue ?? '')}
+                          onChange={option =>
+                            option && handleConfigChange(field.name, option.value)
+                          }
+                          options={
+                            field.optionsByEntityType?.[activeEntityType] ?? field.options ?? []
+                          }
+                        />
+                      ))}
 
                     {(field.type === 'text' || field.type === 'number') && (
                       <Input
@@ -552,12 +574,16 @@ export function BoardComponentSelect({
           <Text weight="bold">Components</Text>
           <div style={{ minHeight: 0, overflowY: 'auto', flexGrow: 1 }}>
             {hasSelectedEntity ? (
-              <Stack direction="column" gap={0.5}>
+              <div
+                className={widgetStyles.pickerGroups}
+                style={{
+                  color: theme.colors.text.secondary,
+                  fontSize: theme.typography.bodySmall.fontSize,
+                }}
+              >
                 {groupedDefinitions.map(({ group, definitions }) => (
-                  <Stack key={group} direction="column" gap={0.5}>
-                    <Text variant="bodySmall" color="secondary" weight="bold">
-                      {group}
-                    </Text>
+                  <div key={group} role="group" aria-label={group}>
+                    <strong>{group}</strong>
                     {definitions.map(def => {
                       const Icon = def.icon;
 
@@ -570,20 +596,15 @@ export function BoardComponentSelect({
                           onClick={() => handleSelectComponent(def)}
                         >
                           <Icon size={16} aria-hidden />
-                          <span style={{ display: 'grid', gap: 4 }}>
-                            <Text weight={selectedDef?.type === def.type ? 'bold' : undefined}>
-                              {def.name}
-                            </Text>
-                            <Text variant="bodySmall" color="secondary">
-                              {def.description}
-                            </Text>
+                          <span>
+                            <span style={nameStyle}>{def.name}</span> {def.description}
                           </span>
                         </button>
                       );
                     })}
-                  </Stack>
+                  </div>
                 ))}
-              </Stack>
+              </div>
             ) : (
               <div style={{ display: 'grid', placeItems: 'center', height: '100%' }}>
                 <Text color="secondary">{t(messages.selectBoardEntityFirst)}</Text>

@@ -96,6 +96,10 @@ test('edits a saved multi-event widget in one modal and preserves earlier event 
   await user.keyboard('{Enter}');
   const dialog = within(screen.getByRole('dialog', { name: 'Select component' }));
   expect(dialog.getByLabelText('Title')).toHaveValue('Checkout');
+  const events = within(dialog.getByRole('group', { name: 'Events' }));
+  expect(
+    events.getByRole('button', { name: /Events chart Custom events over time/ }),
+  ).toHaveAttribute('aria-pressed', 'true');
   expect(edit.preview.mock.calls[0][0]).toMatchObject({
     type: 'EventsChart',
     props: { eventNames: 'signup, pur', limit: 10 },
@@ -131,6 +135,13 @@ test('requires a denominator before saving a ratio and discards cancelled edits'
   );
   await user.click(screen.getByRole('button', { name: 'Edit' }));
   const button = screen.getByRole('button', { name: 'Save' });
+  expect(button).toBeDisabled();
+  const modes = within(screen.getByRole('radiogroup', { name: 'Mode' }));
+  expect(modes.getByRole('radio', { name: 'Ratio' })).toBeChecked();
+  await user.click(modes.getByRole('radio', { name: 'Single count' }));
+  expect(screen.queryByLabelText('Denominator event')).not.toBeInTheDocument();
+  expect(button).toBeEnabled();
+  await user.click(modes.getByRole('radio', { name: 'Ratio' }));
   expect(button).toBeDisabled();
   const denominator = screen.getByLabelText('Denominator event');
   fireEvent.focus(denominator);
