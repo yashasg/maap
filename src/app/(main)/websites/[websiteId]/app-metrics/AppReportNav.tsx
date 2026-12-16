@@ -214,7 +214,6 @@ function ReportNav({
                       key={item.id}
                       role="menuitemradio"
                       label={item.label}
-                      icon={item.id === 'setup' ? 'wrench' : 'cog'}
                       ariaChecked={item.id === selectedKey}
                       active={item.id === selectedKey}
                       onClick={() => router.push(item.path)}

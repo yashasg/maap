@@ -213,6 +213,7 @@ test('Manage menu groups Setup and Settings with active state and keyboard navig
   const manageButton = top.getByRole('button', { name: 'Manage' });
   expect(manageButton).toHaveAttribute('aria-current', 'location');
 
+  const requests = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('Unexpected request'));
   manageButton.focus();
   await user.keyboard('{Enter}');
   const menu = screen.getByRole('menu', { name: 'Manage' });
@@ -224,6 +225,7 @@ test('Manage menu groups Setup and Settings with active state and keyboard navig
   await user.keyboard('{ArrowDown}');
   const settings = within(menu).getByRole('menuitemradio', { name: 'Settings', checked: false });
   await waitFor(() => expect(settings).toHaveFocus());
+  expect(requests).not.toHaveBeenCalled();
   await user.keyboard('{Enter}');
   expect(getTestRouter().push).toHaveBeenLastCalledWith(
     '/websites/example/app-reports/settings?testMode=true&date=30day',
