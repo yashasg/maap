@@ -289,6 +289,7 @@ test('websites use the shared report shell on home, deep links, settings and mob
     await expect(header.getByText('Visitors', { exact: true })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Maap', exact: true })).toBeVisible();
     const shellClass = await header.locator('..').getAttribute('class');
+    if (!shellClass) throw new Error('Missing report shell class');
     const traffic = page.getByRole('navigation', { name: 'Traffic reports' });
     await expect(traffic.getByRole('link', { name: 'Overview', exact: true })).toHaveAttribute(
       'aria-current',
@@ -296,6 +297,12 @@ test('websites use the shared report shell on home, deep links, settings and mob
     );
     await traffic.getByRole('link', { name: 'Events', exact: true }).click();
     await expect(page).toHaveURL(`${root}/events?date=30day&testMode=true`);
+    const events = page.getByRole('tablist', { name: 'Events', exact: true });
+    await expect(events.getByRole('tab', { name: 'Chart', exact: true })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    await expect(page.getByRole('tabpanel', { name: 'Chart', exact: true })).toBeVisible();
     await expect(traffic.getByRole('link', { name: 'Events', exact: true })).toHaveAttribute(
       'aria-current',
       'page',
@@ -333,14 +340,13 @@ test('websites use the shared report shell on home, deep links, settings and mob
     );
     const pickerBox = await page.getByRole('combobox').first().boundingBox();
     const accountBox = await page.getByTestId('button-profile').boundingBox();
-    expect(pickerBox).not.toBeNull();
-    expect(accountBox).not.toBeNull();
-    expect(accountBox!.x).toBeGreaterThanOrEqual(pickerBox!.x + pickerBox!.width);
+    if (!pickerBox || !accountBox) throw new Error('Missing mobile picker or account button');
+    expect(accountBox.x).toBeGreaterThanOrEqual(pickerBox.x + pickerBox.width);
     expect(appRequests).toEqual([]);
 
     await page.goto(`/websites/${appId}/app-reports/versions?date=30day`);
     await expect(header.getByText('Most used SDK', { exact: true })).toBeVisible();
-    await expect(header.locator('..')).toHaveAttribute('class', shellClass!);
+    await expect(header.locator('..')).toHaveAttribute('class', shellClass);
     await expect(page.getByRole('navigation', { name: 'Metrics reports' })).toBeVisible();
   } finally {
     for (const id of ids) await deleteWebsite(request, auth, id);
@@ -374,7 +380,7 @@ test('a native app can navigate every Metrics report without losing Test Mode', 
         page.waitForRequest(propertyRoute),
         page.goto(`${root}/versions?testMode=true&date=30day`, { waitUntil: 'domcontentloaded' }),
       ]);
-      await expect(page.locator('[data-slot="loading"]')).toBeVisible();
+      await expect(page.getByRole('status', { name: 'Loading', exact: true })).toBeVisible();
       await expect(page.locator(`a[href*="/websites/${id}/events"]`)).toHaveCount(0);
     } finally {
       release();

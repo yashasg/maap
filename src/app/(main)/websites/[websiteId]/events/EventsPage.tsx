@@ -1,9 +1,10 @@
 'use client';
-import { Column, Tab, TabList, TabPanel, Tabs } from '@umami/react-zen';
+import { Stack, useTheme2 } from '@grafana/ui';
 import { useState } from 'react';
 import { SessionModal } from '@/app/(main)/websites/[websiteId]/sessions/SessionModal';
 import { WebsiteControls } from '@/app/(main)/websites/[websiteId]/WebsiteControls';
 import { Panel } from '@/components/common/Panel';
+import { ReportTabs } from '@/components/common/ReportTabs';
 import { useMessages } from '@/components/hooks';
 import { EventsChart } from '@/components/metrics/EventsChart';
 import { MetricsTable } from '@/components/metrics/MetricsTable';
@@ -14,6 +15,7 @@ import { EVENTS_TAB_KEY, eventTabs, getEventsTab } from './eventTabs';
 const { properties: EventProperties, activity: EventsDataTable } = eventTabs;
 
 export function EventsPage({ websiteId }) {
+  const theme = useTheme2();
   const [tab, setTab] = useState<string>(getEventsTab);
   const { t, labels } = useMessages();
 
@@ -23,43 +25,54 @@ export function EventsPage({ websiteId }) {
   };
 
   return (
-    <Column gap="3">
+    <Stack direction="column" gap={1.5}>
       <WebsiteControls websiteId={websiteId} />
       <EventsMetricsBar websiteId={websiteId} />
       <Panel minWidth="0" width="100%" style={{ overflow: 'hidden' }}>
-        <Tabs
-          selectedKey={tab}
-          onSelectionChange={handleSelect}
-          style={{ minWidth: 0, width: '100%' }}
-        >
-          <TabList>
-            <Tab id="chart">{t(labels.chart)}</Tab>
-            <Tab id="activity">{t(labels.activity)}</Tab>
-            <Tab id="properties">{t(labels.properties)}</Tab>
-          </TabList>
-          <TabPanel id="activity" style={{ minWidth: 0, width: '100%' }}>
-            <EventsDataTable websiteId={websiteId} />
-          </TabPanel>
-          <TabPanel id="chart" style={{ minWidth: 0, width: '100%' }}>
-            <Column gap="6">
-              <Column border="bottom" paddingBottom="6">
-                <EventsChart websiteId={websiteId} limit={50} allowBarDrill={true} />
-              </Column>
-              <MetricsTable
-                websiteId={websiteId}
-                type="event"
-                title={t(labels.event)}
-                metric={t(labels.count)}
-                limit={50}
-              />
-            </Column>
-          </TabPanel>
-          <TabPanel id="properties" style={{ minWidth: 0, width: '100%', overflow: 'hidden' }}>
-            <EventProperties websiteId={websiteId} />
-          </TabPanel>
-        </Tabs>
+        <ReportTabs
+          aria-label={t(labels.events)}
+          value={tab}
+          onChange={handleSelect}
+          items={[
+            {
+              id: 'chart',
+              label: t(labels.chart),
+              content: (
+                <Stack direction="column" gap={3}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      paddingBottom: 24,
+                      borderBottom: `1px solid ${theme.colors.border.weak}`,
+                    }}
+                  >
+                    <EventsChart websiteId={websiteId} limit={50} allowBarDrill={true} />
+                  </div>
+                  <MetricsTable
+                    websiteId={websiteId}
+                    type="event"
+                    title={t(labels.event)}
+                    metric={t(labels.count)}
+                    limit={50}
+                  />
+                </Stack>
+              ),
+            },
+            {
+              id: 'activity',
+              label: t(labels.activity),
+              content: <EventsDataTable websiteId={websiteId} />,
+            },
+            {
+              id: 'properties',
+              label: t(labels.properties),
+              content: <EventProperties websiteId={websiteId} />,
+            },
+          ]}
+        />
       </Panel>
       <SessionModal websiteId={websiteId} />
-    </Column>
+    </Stack>
   );
 }

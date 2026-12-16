@@ -1,4 +1,4 @@
-import { Row, Switch } from '@umami/react-zen';
+import { InlineSwitch, Stack } from '@grafana/ui';
 import { isSameDay } from 'date-fns';
 import { Favicon } from '@/components/common/Favicon';
 import { IconLabel } from '@/components/common/IconLabel';
@@ -163,21 +163,23 @@ export function WebsiteHeader({
       icon={<Favicon domain={website.domain} />}
       titleHref={allowLink ? renderUrl(`/websites/${website.id}`, false) : undefined}
     >
-      <Row alignItems="center" gap="6" wrap="wrap">
+      <Stack gap={3} alignItems="center" wrap="wrap">
         {!appReports && (
-          <Switch
-            isSelected={isTestMode}
-            onChange={checked =>
+          <InlineSwitch
+            value={isTestMode}
+            showLabel
+            transparent
+            label="Test Mode"
+            aria-label="Test Mode"
+            onChange={event =>
               router.push(
                 updateParams({
-                  testMode: checked ? 'true' : undefined,
+                  testMode: event.currentTarget.checked ? 'true' : undefined,
                   tag: query.tag === 'test' || query.tag === 'eq.test' ? undefined : query.tag,
                 }),
               )
             }
-          >
-            Test Mode
-          </Switch>
+          />
         )}
         {!appReports && <ActiveUsers websiteId={website.id} allowLink={allowLink} />}
 
@@ -190,7 +192,7 @@ export function WebsiteHeader({
             <IconLabel icon={<Edit />}>{t(labels.edit)}</IconLabel>
           </LinkButton>
         )}
-      </Row>
+      </Stack>
     </PageHeader>
   );
 }

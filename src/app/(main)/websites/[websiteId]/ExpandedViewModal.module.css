@@ -2,11 +2,22 @@
  * Sized to its content up to the max height. The dialog's inner wrapper must be allowed
  * to shrink, so that past the max height the menu and table scroll instead of clipping.
  */
-.dialog {
-  display: flex;
-  flex-direction: column;
+.dialog[role="dialog"] {
+  width: min(100vw, 1320px);
+  max-height: calc(100dvh - 40px);
+  top: 50%;
+  transform: translateY(-50%);
 }
 
-.dialog > * {
+.dialog > :last-child {
   min-height: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+@media (max-width: 768px) {
+  .dialog[role="dialog"] {
+    height: 100dvh;
+    max-height: 100dvh;
+  }
 }

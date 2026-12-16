@@ -1,13 +1,15 @@
 'use client';
-import { Button, Column, Heading, Loading, Tab, TabList, TabPanel, Tabs } from '@umami/react-zen';
+import { Button, Stack, Text } from '@grafana/ui';
 import { format } from 'date-fns';
 import { useTranslations } from 'next-intl';
 import { useMemo } from 'react';
 import { WebsiteControls } from '@/app/(main)/websites/[websiteId]/WebsiteControls';
+import { PageLoading } from '@/app/PageLoading';
 import { EmptyPlaceholder } from '@/components/common/EmptyPlaceholder';
 import { GridRow } from '@/components/common/GridRow';
 import { LoadingPanel } from '@/components/common/LoadingPanel';
 import { Panel } from '@/components/common/Panel';
+import { ReportTabs } from '@/components/common/ReportTabs';
 import {
   type SearchConsoleError,
   useDateRange,
@@ -32,7 +34,7 @@ export function SearchConsolePage({ websiteId }: { websiteId: string }) {
   const isAllowed = !cloudMode || hasFeature('searchConsole');
 
   if (isLoading) {
-    return <Loading placement="absolute" />;
+    return <PageLoading />;
   }
 
   if (!isAllowed) {
@@ -55,7 +57,7 @@ function UpgradePlaceholder() {
       >
         <Button
           variant="primary"
-          onPress={() => window.open(`${process.env.cloudUrl}/settings/billing`, '_blank')}
+          onClick={() => window.open(`${process.env.cloudUrl}/settings/billing`, '_blank')}
         >
           {tm(labels.upgrade)}
         </Button>
@@ -100,7 +102,7 @@ function SearchConsoleReport({ websiteId }: { websiteId: string }) {
     );
 
   return (
-    <Column gap>
+    <Stack direction="column" gap={1.5}>
       <WebsiteControls websiteId={websiteId} allowFilter={false} />
       {placeholder || (
         <>
@@ -131,59 +133,73 @@ function SearchConsoleReport({ websiteId }: { websiteId: string }) {
           </Panel>
           <GridRow layout="two">
             <Panel>
-              <Tabs>
-                <Heading size="2xl">{t('searches')}</Heading>
-                <TabList>
-                  <Tab id="query">{t('queries')}</Tab>
-                  <Tab id="page">{t('pages')}</Tab>
-                </TabList>
-                <TabPanel id="query">
-                  <SearchConsoleTable
-                    websiteId={websiteId}
-                    startDate={startDate}
-                    endDate={endDate}
-                    dimension="query"
-                  />
-                </TabPanel>
-                <TabPanel id="page">
-                  <SearchConsoleTable
-                    websiteId={websiteId}
-                    startDate={startDate}
-                    endDate={endDate}
-                    dimension="page"
-                  />
-                </TabPanel>
-              </Tabs>
+              <Text element="h2">{t('searches')}</Text>
+              <ReportTabs
+                aria-label={t('searches')}
+                items={[
+                  {
+                    id: 'query',
+                    label: t('queries'),
+                    content: (
+                      <SearchConsoleTable
+                        websiteId={websiteId}
+                        startDate={startDate}
+                        endDate={endDate}
+                        dimension="query"
+                      />
+                    ),
+                  },
+                  {
+                    id: 'page',
+                    label: t('pages'),
+                    content: (
+                      <SearchConsoleTable
+                        websiteId={websiteId}
+                        startDate={startDate}
+                        endDate={endDate}
+                        dimension="page"
+                      />
+                    ),
+                  },
+                ]}
+              />
             </Panel>
             <Panel>
-              <Tabs>
-                <Heading size="2xl">{tm(labels.audience)}</Heading>
-                <TabList>
-                  <Tab id="country">{t('countries')}</Tab>
-                  <Tab id="device">{t('devices')}</Tab>
-                </TabList>
-                <TabPanel id="country">
-                  <SearchConsoleTable
-                    websiteId={websiteId}
-                    startDate={startDate}
-                    endDate={endDate}
-                    dimension="country"
-                  />
-                </TabPanel>
-                <TabPanel id="device">
-                  <SearchConsoleTable
-                    websiteId={websiteId}
-                    startDate={startDate}
-                    endDate={endDate}
-                    dimension="device"
-                  />
-                </TabPanel>
-              </Tabs>
+              <Text element="h2">{tm(labels.audience)}</Text>
+              <ReportTabs
+                aria-label={tm(labels.audience)}
+                items={[
+                  {
+                    id: 'country',
+                    label: t('countries'),
+                    content: (
+                      <SearchConsoleTable
+                        websiteId={websiteId}
+                        startDate={startDate}
+                        endDate={endDate}
+                        dimension="country"
+                      />
+                    ),
+                  },
+                  {
+                    id: 'device',
+                    label: t('devices'),
+                    content: (
+                      <SearchConsoleTable
+                        websiteId={websiteId}
+                        startDate={startDate}
+                        endDate={endDate}
+                        dimension="device"
+                      />
+                    ),
+                  },
+                ]}
+              />
             </Panel>
           </GridRow>
         </>
       )}
-    </Column>
+    </Stack>
   );
 }
 
@@ -248,7 +264,7 @@ function SearchConsolePlaceholder({ problem }: { problem: SetupProblem }) {
         title={t(problem)}
         description={t(`${problem}Description`)}
       >
-        <Button variant="primary" onPress={() => window.open(INTEGRATIONS_URL, '_blank')}>
+        <Button variant="primary" onClick={() => window.open(INTEGRATIONS_URL, '_blank')}>
           {t('manageIntegrations')}
         </Button>
       </EmptyPlaceholder>

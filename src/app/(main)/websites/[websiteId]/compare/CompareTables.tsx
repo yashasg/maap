@@ -1,4 +1,4 @@
-import { Column, Grid, Heading, ListItem, Row, Select } from '@umami/react-zen';
+import { Combobox, Field, Grid, Stack, Text, useTheme2 } from '@grafana/ui';
 import { useState } from 'react';
 import { DateDisplay } from '@/components/common/DateDisplay';
 import { Panel } from '@/components/common/Panel';
@@ -8,6 +8,7 @@ import { MetricsTable } from '@/components/metrics/MetricsTable';
 import { formatNumber } from '@/lib/format';
 
 export function CompareTables({ websiteId }: { websiteId: string }) {
+  const theme = useTheme2();
   const [data, setData] = useState([]);
   const { timezone, toUtc } = useTimezone();
   const { dateRange, dateCompare } = useDateRange({ timezone });
@@ -32,102 +33,82 @@ export function CompareTables({ websiteId }: { websiteId: string }) {
     {
       id: 'path',
       label: t(labels.path),
-      path: renderPath('path'),
     },
     {
       id: 'channel',
       label: t(labels.channels),
-      path: renderPath('channel'),
     },
     {
       id: 'referrer',
       label: t(labels.referrers),
-      path: renderPath('referrer'),
     },
     {
       id: 'browser',
       label: t(labels.browsers),
-      path: renderPath('browser'),
     },
     {
       id: 'os',
       label: t(labels.os),
-      path: renderPath('os'),
     },
     {
       id: 'device',
       label: t(labels.devices),
-      path: renderPath('device'),
     },
     {
       id: 'country',
       label: t(labels.countries),
-      path: renderPath('country'),
     },
     {
       id: 'region',
       label: t(labels.regions),
-      path: renderPath('region'),
     },
     {
       id: 'city',
       label: t(labels.cities),
-      path: renderPath('city'),
     },
     {
       id: 'language',
       label: t(labels.languages),
-      path: renderPath('language'),
     },
     {
       id: 'screen',
       label: t(labels.screens),
-      path: renderPath('screen'),
     },
     {
       id: 'event',
       label: t(labels.events),
-      path: renderPath('event'),
     },
     {
       id: 'utmSource',
       label: t(labels.utmSource),
-      path: renderPath('utmSource'),
     },
     {
       id: 'utmMedium',
       label: t(labels.utmMedium),
-      path: renderPath('utmMedium'),
     },
     {
       id: 'utmCampaign',
       label: t(labels.utmCampaign),
-      path: renderPath('utmCampaign'),
     },
     {
       id: 'utmContent',
       label: t(labels.utmContent),
-      path: renderPath('utmContent'),
     },
     {
       id: 'utmTerm',
       label: t(labels.utmTerm),
-      path: renderPath('utmTerm'),
     },
     {
       id: 'hostname',
       label: t(labels.hostname),
-      path: renderPath('hostname'),
     },
     {
       id: 'distinctId',
       label: t(labels.distinctId),
-      path: renderPath('distinctId'),
     },
     {
       id: 'tag',
       label: t(labels.tags),
-      path: renderPath('tag'),
     },
   ];
 
@@ -138,41 +119,35 @@ export function CompareTables({ websiteId }: { websiteId: string }) {
 
     return (
       !Number.isNaN(change) && (
-        <Row alignItems="center" marginRight="3">
+        <div style={{ display: 'flex', alignItems: 'center', marginRight: 12 }}>
           <ChangeLabel value={value}>{formatNumber(change)}%</ChangeLabel>
-        </Row>
+        </div>
       )
     );
   };
 
-  const handleChange = (id: any) => {
+  const handleChange = (id: string) => {
     router.push(renderPath(id));
   };
 
   return (
     <>
-      <Row width="300px">
-        <Select
-          label={t(labels.compare)}
+      <Field label={t(labels.compare)} noMargin style={{ maxWidth: 300 }}>
+        <Combobox
           value={view}
-          onChange={handleChange}
-          maxHeight={480}
-          listProps={{ style: { width: 200 } }}
-        >
-          {items.map(({ id, label }) => (
-            <ListItem key={id} id={id}>
-              {label}
-            </ListItem>
-          ))}
-        </Select>
-      </Row>
+          options={items.map(({ id, label }) => ({ value: id, label }))}
+          onChange={({ value }) => handleChange(value)}
+        />
+      </Field>
       <Panel minHeight="300px">
-        <Grid columns={{ base: '1fr', lg: '1fr 1fr' }} gap="6" height="100%">
-          <Column gap="6">
-            <Row alignItems="center" justifyContent="space-between">
-              <Heading size="base">{t(labels.previous)}</Heading>
+        <Grid columns={{ xs: 1, lg: 2 }} gap={3}>
+          <Stack direction="column" gap={3}>
+            <Stack gap={0} alignItems="center" justifyContent="space-between">
+              <Text element="h2" variant="h5">
+                {t(labels.previous)}
+              </Text>
               <DateDisplay startDate={startDate} endDate={endDate} />
-            </Row>
+            </Stack>
             <MetricsTable
               websiteId={websiteId}
               type={view}
@@ -181,12 +156,22 @@ export function CompareTables({ websiteId }: { websiteId: string }) {
               params={params}
               onDataLoad={setData}
             />
-          </Column>
-          <Column border="left" paddingLeft="6" gap="6">
-            <Row alignItems="center" justifyContent="space-between">
-              <Heading size="base"> {t(labels.current)}</Heading>
+          </Stack>
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 24,
+              paddingInlineStart: 24,
+              borderInlineStart: `1px solid ${theme.colors.border.weak}`,
+            }}
+          >
+            <Stack gap={0} alignItems="center" justifyContent="space-between">
+              <Text element="h2" variant="h5">
+                {t(labels.current)}
+              </Text>
               <DateDisplay startDate={dateRange.startDate} endDate={dateRange.endDate} />
-            </Row>
+            </Stack>
             <MetricsTable
               websiteId={websiteId}
               type={view}
@@ -194,7 +179,7 @@ export function CompareTables({ websiteId }: { websiteId: string }) {
               showMore={false}
               renderChange={renderChange}
             />
-          </Column>
+          </div>
         </Grid>
       </Panel>
     </>

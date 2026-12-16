@@ -1,17 +1,17 @@
 import {
   Button,
-  Column,
-  Label,
-  ListItem,
-  Loading,
-  Row,
-  Select,
+  Combobox,
+  Field,
+  InlineSwitch,
+  Input,
   Slider,
-  Switch,
+  Stack,
   Text,
-  TextField,
-} from '@umami/react-zen';
+  TextArea,
+} from '@grafana/ui';
 import { useEffect, useState } from 'react';
+import { PageLoading } from '@/app/PageLoading';
+import { CopyButton } from '@/components/common/CopyButton';
 import { EmptyPlaceholder } from '@/components/common/EmptyPlaceholder';
 import { useMessages, useSubscription, useUpdateQuery, useWebsite } from '@/components/hooks';
 import { Video } from '@/components/icons';
@@ -113,13 +113,13 @@ export function WebsiteReplaySettings({ websiteId }: { websiteId: string }) {
   };
 
   if (isLoading) {
-    return <Loading placement="absolute" />;
+    return <PageLoading />;
   }
 
   if (cloudMode && !hasFeature('replays')) {
     return (
-      <Column gap="4">
-        <Label>{sectionLabel}</Label>
+      <Stack direction="column" gap={2}>
+        <Text weight="medium">{sectionLabel}</Text>
         <EmptyPlaceholder
           icon={<Video />}
           title={t(messages.upgradeRequired, { plan: 'Business' })}
@@ -127,97 +127,117 @@ export function WebsiteReplaySettings({ websiteId }: { websiteId: string }) {
         >
           <Button
             variant="primary"
-            onPress={() => window.open(`${process.env.cloudUrl}/settings/billing`, '_blank')}
+            onClick={() => window.open(`${process.env.cloudUrl}/settings/billing`, '_blank')}
           >
             {t(labels.upgrade)}
           </Button>
         </EmptyPlaceholder>
-      </Column>
+      </Stack>
     );
   }
 
   return (
-    <Column gap="4">
-      <Label>{sectionLabel}</Label>
-      <Switch isSelected={replayEnabled} onChange={handleReplayToggle} isDisabled={isPending}>
-        {t(labels.replays)}
-      </Switch>
-      <Switch isSelected={heatmapEnabled} onChange={handleHeatmapToggle} isDisabled={isPending}>
-        {t(labels.heatmaps)}
-      </Switch>
+    <Stack direction="column" gap={2}>
+      <Text weight="medium">{sectionLabel}</Text>
+      <InlineSwitch
+        showLabel
+        transparent
+        label={t(labels.replays)}
+        aria-label={t(labels.replays)}
+        value={replayEnabled}
+        onChange={e => handleReplayToggle(e.currentTarget.checked)}
+        disabled={isPending}
+      />
+      <InlineSwitch
+        showLabel
+        transparent
+        label={t(labels.heatmaps)}
+        aria-label={t(labels.heatmaps)}
+        value={heatmapEnabled}
+        onChange={e => handleHeatmapToggle(e.currentTarget.checked)}
+        disabled={isPending}
+      />
       {(replayEnabled || heatmapEnabled) && (
         <>
-          <Label>{t(labels.recorderCode)}</Label>
-          <Text color="muted">{t(messages.trackingCode)}</Text>
-          <TextField
-            value={recorderCode}
-            isReadOnly
-            allowCopy
-            asTextArea
-            resize="none"
-            className="code-textarea"
-          />
-          {heatmapEnabled && (
-            <Slider
-              label={`Heatmap ${t(labels.sampleRate).toLowerCase()}`}
-              min={0.05}
-              max={1}
-              step={0.05}
-              value={heatmapSampleRate}
-              onChange={v => setHeatmapSampleRate(Array.isArray(v) ? v[0] : v)}
-              showValue
-              style={{ maxWidth: '360px' }}
+          <Text weight="medium">{t(labels.recorderCode)}</Text>
+          <Text color="secondary">{t(messages.trackingCode)}</Text>
+          <Stack alignItems="start">
+            <TextArea
+              aria-label={t(labels.recorderCode)}
+              value={recorderCode}
+              readOnly
+              style={{ resize: 'none' }}
+              className="code-textarea"
             />
-          )}
-          {replayEnabled && (
-            <>
+            <CopyButton value={recorderCode} label={t(labels.copy)} />
+          </Stack>
+          {heatmapEnabled && (
+            <Field
+              label={`Heatmap ${t(labels.sampleRate).toLowerCase()}`}
+              style={{ maxWidth: '360px' }}
+              noMargin
+            >
               <Slider
-                label={`Replay ${t(labels.sampleRate).toLowerCase()}`}
+                ariaLabelForHandle={`Heatmap ${t(labels.sampleRate).toLowerCase()}`}
                 min={0.05}
                 max={1}
                 step={0.05}
-                value={sampleRate}
-                onChange={v => setSampleRate(Array.isArray(v) ? v[0] : v)}
-                showValue
-                style={{ maxWidth: '360px' }}
+                value={heatmapSampleRate}
+                onChange={setHeatmapSampleRate}
               />
-              <Column gap="1">
-                <Label>{t(labels.maskLevel)}</Label>
-                <Select
+            </Field>
+          )}
+          {replayEnabled && (
+            <>
+              <Field
+                label={`Replay ${t(labels.sampleRate).toLowerCase()}`}
+                style={{ maxWidth: '360px' }}
+                noMargin
+              >
+                <Slider
+                  ariaLabelForHandle={`Replay ${t(labels.sampleRate).toLowerCase()}`}
+                  min={0.05}
+                  max={1}
+                  step={0.05}
+                  value={sampleRate}
+                  onChange={setSampleRate}
+                />
+              </Field>
+              <Field label={t(labels.maskLevel)} style={{ maxWidth: 360 }} noMargin>
+                <Combobox<typeof maskLevel>
                   value={maskLevel}
-                  onChange={v => setMaskLevel(v as typeof maskLevel)}
-                  buttonProps={{ style: { maxWidth: '360px' } }}
-                >
-                  <ListItem id="strict">strict</ListItem>
-                  <ListItem id="moderate">moderate</ListItem>
-                </Select>
-              </Column>
-              <Column gap="1">
-                <Label>{t(labels.maxDuration)}</Label>
-                <Select
+                  onChange={({ value }) => setMaskLevel(value)}
+                  options={[
+                    { value: 'strict', label: 'strict' },
+                    { value: 'moderate', label: 'moderate' },
+                  ]}
+                />
+              </Field>
+              <Field label={t(labels.maxDuration)} style={{ maxWidth: 360 }} noMargin>
+                <Combobox
                   value={maxDuration}
-                  onChange={v => setMaxDuration(v as string)}
-                  buttonProps={{ style: { maxWidth: '360px' } }}
-                >
-                  <ListItem id="300000">5 minutes</ListItem>
-                  <ListItem id="600000">10 minutes</ListItem>
-                  <ListItem id="900000">15 minutes</ListItem>
-                  <ListItem id="1200000">20 minutes</ListItem>
-                </Select>
-              </Column>
-              <Column gap="1">
-                <Label>{t(labels.blockSelector)}</Label>
-                <TextField value={blockSelector} onChange={setBlockSelector} />
-              </Column>
+                  onChange={({ value }) => setMaxDuration(value)}
+                  options={[5, 10, 15, 20].map(minutes => ({
+                    value: String(minutes * 60000),
+                    label: `${minutes} minutes`,
+                  }))}
+                />
+              </Field>
+              <Field label={t(labels.blockSelector)} noMargin>
+                <Input
+                  value={blockSelector}
+                  onChange={e => setBlockSelector(e.currentTarget.value)}
+                />
+              </Field>
             </>
           )}
-          <Row>
-            <Button variant="primary" onPress={handleSave} isDisabled={isPending}>
+          <Stack>
+            <Button variant="primary" onClick={handleSave} disabled={isPending}>
               {t(labels.save)}
             </Button>
-          </Row>
+          </Stack>
         </>
       )}
-    </Column>
+    </Stack>
   );
 }

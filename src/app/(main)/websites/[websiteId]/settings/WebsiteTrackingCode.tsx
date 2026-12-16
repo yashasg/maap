@@ -1,4 +1,5 @@
-import { Column, Label, Text, TextField } from '@umami/react-zen';
+import { Stack, Text, TextArea } from '@grafana/ui';
+import { CopyButton } from '@/components/common/CopyButton';
 import { useConfig, useMessages } from '@/components/hooks';
 
 const SCRIPT_NAME = 'script.js';
@@ -33,17 +34,19 @@ export function WebsiteTrackingCode({
   const code = `<script defer src="${url}" data-website-id="${websiteId}"></script>`;
 
   return (
-    <Column gap>
-      {showHeader && <Label>{t(labels.trackingCode)}</Label>}
-      <Text color="muted">{t(messages.trackingCode)}</Text>
-      <TextField
-        value={code}
-        isReadOnly
-        allowCopy
-        asTextArea
-        resize="none"
-        className="code-textarea"
-      />
-    </Column>
+    <Stack direction="column" gap={1.5}>
+      {showHeader && <Text weight="medium">{t(labels.trackingCode)}</Text>}
+      <Text color="secondary">{t(messages.trackingCode)}</Text>
+      <Stack alignItems="start">
+        <TextArea
+          aria-label={t(labels.trackingCode)}
+          value={code}
+          readOnly
+          style={{ resize: 'none' }}
+          className="code-textarea"
+        />
+        <CopyButton value={code} label={t(labels.copy)} />
+      </Stack>
+    </Stack>
   );
 }

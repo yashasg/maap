@@ -1,19 +1,9 @@
-import {
-  Column,
-  Grid,
-  Heading,
-  ListItem,
-  Row,
-  Select,
-  Tab,
-  TabList,
-  TabPanel,
-  Tabs,
-} from '@umami/react-zen';
+import { Box, Combobox, Grid, Stack, Text } from '@grafana/ui';
 import { useMemo, useState } from 'react';
 import { GridRow } from '@/components/common/GridRow';
 import { LoadingPanel } from '@/components/common/LoadingPanel';
 import { Panel } from '@/components/common/Panel';
+import { ReportTabs } from '@/components/common/ReportTabs';
 import {
   useDateRange,
   useMessages,
@@ -31,8 +21,6 @@ import { RevenueMetricsTable } from './RevenueMetricsTable';
 import { RevenueSessionsDataTable } from './RevenueSessionsDataTable';
 
 type RevenueChartMode = 'period' | 'cumulative';
-type SourceTab = 'referrer' | 'channel';
-type LocationTab = 'country' | 'region';
 
 export interface RevenueProps {
   websiteId: string;
@@ -42,8 +30,8 @@ export interface RevenueProps {
 }
 
 export function Revenue({ websiteId, startDate, endDate, unit }: RevenueProps) {
-  const [sourceTab, setSourceTab] = useState<SourceTab>('referrer');
-  const [locationTab, setLocationTab] = useState<LocationTab>('country');
+  const [sourceTab, setSourceTab] = useState('referrer');
+  const [locationTab, setLocationTab] = useState('country');
   const [currency, setCurrency] = useState(
     getItem(CURRENCY_CONFIG) || process.env.defaultCurrency || DEFAULT_CURRENCY,
   );
@@ -80,26 +68,27 @@ export function Revenue({ websiteId, startDate, endDate, unit }: RevenueProps) {
   const isLoading = chartQuery.isLoading || statsQuery.isLoading;
 
   return (
-    <Column gap>
-      <Grid columns="280px" gap>
+    <Stack direction="column" gap={1.5}>
+      <Box width="100%" maxWidth="280px">
         <CurrencySelect value={currency} onChange={handleCurrencyChange} />
-      </Grid>
+      </Box>
       <LoadingPanel data={data} isLoading={isLoading} isFetching={isFetching} error={error}>
         {data && (
-          <Column gap>
+          <Stack direction="column" gap={1.5}>
             <RevenueMetricsBar data={data.total} currency={currency} />
             <Panel>
-              <Row justifyContent="end">
-                <Select
+              <Stack gap={0} justifyContent="end">
+                <Combobox<RevenueChartMode>
+                  aria-label={t(labels.chart)}
+                  width={18}
                   value={revenueChartMode}
-                  onChange={value => handleRevenueChartModeChange(value as RevenueChartMode)}
-                  popoverProps={{ side: 'bottom', align: 'end' }}
-                  buttonProps={{ style: { width: 140 } }}
-                >
-                  <ListItem id="period">{t(labels.period)}</ListItem>
-                  <ListItem id="cumulative">{t(labels.cumulative)}</ListItem>
-                </Select>
-              </Row>
+                  onChange={({ value }) => handleRevenueChartModeChange(value)}
+                  options={[
+                    { value: 'period', label: t(labels.period) },
+                    { value: 'cumulative', label: t(labels.cumulative) },
+                  ]}
+                />
+              </Stack>
               <RevenueChart
                 data={data.chart}
                 mode={revenueChartMode}
@@ -110,82 +99,94 @@ export function Revenue({ websiteId, startDate, endDate, unit }: RevenueProps) {
                 allowBarDrill={true}
               />
             </Panel>
-            <Grid gap="3">
+            <Grid gap={1.5}>
               <GridRow layout="two">
                 <Panel>
-                  <Heading size="2xl">{t(labels.sources)}</Heading>
-                  <Tabs
-                    selectedKey={sourceTab}
-                    onSelectionChange={key => setSourceTab(String(key) as SourceTab)}
-                  >
-                    <TabList>
-                      <Tab id="referrer">{t(labels.referrers)}</Tab>
-                      <Tab id="channel">{t(labels.channels)}</Tab>
-                    </TabList>
-                    <TabPanel id="referrer">
-                      <RevenueMetricsTable
-                        websiteId={websiteId}
-                        currency={currency}
-                        type="referrer"
-                        title={t(labels.referrer)}
-                        totalRevenue={Number(data?.total.sum) || 0}
-                        enabled={sourceTab === 'referrer'}
-                      />
-                    </TabPanel>
-                    <TabPanel id="channel">
-                      <RevenueMetricsTable
-                        websiteId={websiteId}
-                        currency={currency}
-                        type="channel"
-                        title={t(labels.channel)}
-                        totalRevenue={Number(data?.total.sum) || 0}
-                        enabled={sourceTab === 'channel'}
-                      />
-                    </TabPanel>
-                  </Tabs>
+                  <Text element="h2">{t(labels.sources)}</Text>
+                  <ReportTabs
+                    aria-label={t(labels.sources)}
+                    value={sourceTab}
+                    onChange={setSourceTab}
+                    items={[
+                      {
+                        id: 'referrer',
+                        label: t(labels.referrers),
+                        content: (
+                          <RevenueMetricsTable
+                            websiteId={websiteId}
+                            currency={currency}
+                            type="referrer"
+                            title={t(labels.referrer)}
+                            totalRevenue={Number(data?.total.sum) || 0}
+                            enabled={sourceTab === 'referrer'}
+                          />
+                        ),
+                      },
+                      {
+                        id: 'channel',
+                        label: t(labels.channels),
+                        content: (
+                          <RevenueMetricsTable
+                            websiteId={websiteId}
+                            currency={currency}
+                            type="channel"
+                            title={t(labels.channel)}
+                            totalRevenue={Number(data?.total.sum) || 0}
+                            enabled={sourceTab === 'channel'}
+                          />
+                        ),
+                      },
+                    ]}
+                  />
                 </Panel>
                 <Panel>
-                  <Heading size="2xl">{t(labels.location)}</Heading>
-                  <Tabs
-                    selectedKey={locationTab}
-                    onSelectionChange={key => setLocationTab(String(key) as LocationTab)}
-                  >
-                    <TabList>
-                      <Tab id="country">{t(labels.countries)}</Tab>
-                      <Tab id="region">{t(labels.regions)}</Tab>
-                    </TabList>
-                    <TabPanel id="country">
-                      <RevenueMetricsTable
-                        websiteId={websiteId}
-                        currency={currency}
-                        type="country"
-                        title={t(labels.country)}
-                        totalRevenue={Number(data?.total.sum) || 0}
-                        enabled={locationTab === 'country'}
-                      />
-                    </TabPanel>
-                    <TabPanel id="region">
-                      <RevenueMetricsTable
-                        websiteId={websiteId}
-                        currency={currency}
-                        type="region"
-                        title={t(labels.region)}
-                        totalRevenue={Number(data?.total.sum) || 0}
-                        enabled={locationTab === 'region'}
-                      />
-                    </TabPanel>
-                  </Tabs>
+                  <Text element="h2">{t(labels.location)}</Text>
+                  <ReportTabs
+                    aria-label={t(labels.location)}
+                    value={locationTab}
+                    onChange={setLocationTab}
+                    items={[
+                      {
+                        id: 'country',
+                        label: t(labels.countries),
+                        content: (
+                          <RevenueMetricsTable
+                            websiteId={websiteId}
+                            currency={currency}
+                            type="country"
+                            title={t(labels.country)}
+                            totalRevenue={Number(data?.total.sum) || 0}
+                            enabled={locationTab === 'country'}
+                          />
+                        ),
+                      },
+                      {
+                        id: 'region',
+                        label: t(labels.regions),
+                        content: (
+                          <RevenueMetricsTable
+                            websiteId={websiteId}
+                            currency={currency}
+                            type="region"
+                            title={t(labels.region)}
+                            totalRevenue={Number(data?.total.sum) || 0}
+                            enabled={locationTab === 'region'}
+                          />
+                        ),
+                      },
+                    ]}
+                  />
                 </Panel>
               </GridRow>
             </Grid>
             <Panel>
-              <Heading size="2xl">{t(labels.customers)}</Heading>
+              <Text element="h2">{t(labels.customers)}</Text>
               <RevenueSessionsDataTable websiteId={websiteId} currency={currency} />
             </Panel>
-          </Column>
+          </Stack>
         )}
       </LoadingPanel>
       <SessionModal websiteId={websiteId} />
-    </Column>
+    </Stack>
   );
 }

@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { render, screen } from '@/test/render';
 import { AttributionPage } from './AttributionPage';
@@ -16,46 +15,6 @@ beforeEach(() => {
     endDate: new Date('2026-07-31T23:59:59.999Z'),
   };
   mockValues = [{ value: 'Sign up' }, { value: 'Purchase' }];
-});
-
-vi.mock('@umami/react-zen', async importOriginal => {
-  const actual = await importOriginal<typeof import('@umami/react-zen')>();
-
-  return {
-    ...actual,
-    Column: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-    Grid: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-    ListItem: ({ id, children }: { id: string; children: ReactNode }) => (
-      <option value={id}>{children}</option>
-    ),
-    Select: ({
-      label,
-      value,
-      defaultValue,
-      placeholder,
-      onChange,
-      children,
-    }: {
-      label: string;
-      value?: string;
-      defaultValue?: string;
-      placeholder?: string;
-      onChange?: (value: string) => void;
-      children: ReactNode;
-    }) => (
-      <label>
-        {label}
-        <select
-          aria-label={label}
-          value={value ?? defaultValue ?? ''}
-          onChange={event => onChange?.(event.currentTarget.value)}
-        >
-          {placeholder && <option value="">{placeholder}</option>}
-          {children}
-        </select>
-      </label>
-    ),
-  };
 });
 
 vi.mock('@/components/common/Empty', () => ({
@@ -156,7 +115,9 @@ test('clears the selected conversion step when the attribution type changes', as
 
   expect(screen.getByTestId('attribution-result')).toHaveTextContent('path:Purchase');
 
-  await user.selectOptions(screen.getByLabelText('Type'), 'event');
+  await user.click(screen.getByRole('combobox', { name: 'Type' }));
+  await user.keyboard('{ArrowDown}{Enter}');
+  expect(screen.getByLabelText('Type')).toHaveValue('Triggered Event');
 
   expect(screen.getByLabelText('Conversion Step')).toHaveValue('');
   expect(screen.queryByTestId('attribution-result')).not.toBeInTheDocument();

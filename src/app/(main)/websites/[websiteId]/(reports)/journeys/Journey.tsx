@@ -1,4 +1,4 @@
-import { Column, cn, Icon, Row, Text, Tooltip, TooltipTrigger } from '@umami/react-zen';
+import { Text, Tooltip } from '@grafana/ui';
 import { useMemo, useState } from 'react';
 import { firstBy } from 'thenby';
 import { LoadingPanel } from '@/components/common/LoadingPanel';
@@ -200,10 +200,13 @@ export function Journey({ websiteId, steps, startStep, endStep, view }: JourneyP
             return (
               <div
                 key={columnIndex}
-                className={cn(styles.column, {
-                  [styles.selected]: selectedNode,
-                  [styles.active]: activeNode,
-                })}
+                className={[
+                  styles.column,
+                  selectedNode && styles.selected,
+                  activeNode && styles.active,
+                ]
+                  .filter(Boolean)
+                  .join(' ')}
               >
                 <div className={styles.header}>
                   <div className={styles.num}>{columnIndex + 1}</div>
@@ -237,7 +240,82 @@ export function Journey({ websiteId, steps, startStep, endStep, view }: JourneyP
                           : 0;
 
                       const dropped = 100 - remaining;
+                      const node = (
+                        <button
+                          type="button"
+                          aria-pressed={
+                            selectedNode?.name === name && selectedNode.columnIndex === columnIndex
+                          }
+                          className={[
+                            styles.node,
+                            selected && styles.selected,
+                            active && styles.active,
+                          ]
+                            .filter(Boolean)
+                            .join(' ')}
+                          onClick={() => handleClick(name, columnIndex, paths)}
+                        >
+                          <span
+                            style={{ display: 'flex', alignItems: 'center', gap: 12 }}
+                            className={styles.name}
+                            title={name}
+                          >
+                            {name.startsWith('/') ? (
+                              <File size={16} aria-hidden />
+                            ) : (
+                              <Lightning width={16} height={16} aria-hidden />
+                            )}
+                            <Text truncate>{name}</Text>
+                          </span>
+                          <span className={styles.count} title={nodeCount}>
+                            {formatLongNumber(nodeCount)}
+                          </span>
+                          {columnIndex < columns.length &&
+                            lines.map(([fromIndex, nodeIndex], i) => {
+                              const height =
+                                (Math.abs(nodeIndex - fromIndex) + 1) * (NODE_HEIGHT + NODE_GAP) -
+                                NODE_GAP;
+                              const midHeight =
+                                (Math.abs(nodeIndex - fromIndex) - 1) * (NODE_HEIGHT + NODE_GAP) +
+                                NODE_GAP +
+                                LINE_WIDTH;
+                              const nodeName = columns[columnIndex - 1]?.nodes[fromIndex].name;
 
+                              return (
+                                <span
+                                  key={`${fromIndex}${nodeIndex}${i}`}
+                                  className={[
+                                    styles.line,
+                                    active &&
+                                      activeNode?.paths.find(
+                                        (path: { items: any[] }) =>
+                                          path.items[columnIndex] === name &&
+                                          path.items[columnIndex - 1] === nodeName,
+                                      ) &&
+                                      styles.active,
+                                    fromIndex < nodeIndex
+                                      ? styles.up
+                                      : fromIndex > nodeIndex
+                                        ? styles.down
+                                        : styles.flat,
+                                  ]
+                                    .filter(Boolean)
+                                    .join(' ')}
+                                  style={{ height }}
+                                >
+                                  <span className={`${styles.segment} ${styles.start}`} />
+                                  <span
+                                    className={`${styles.segment} ${styles.mid}`}
+                                    style={{
+                                      height: midHeight,
+                                    }}
+                                  />
+                                  <span className={`${styles.segment} ${styles.end}`} />
+                                </span>
+                              );
+                            })}
+                        </button>
+                      );
                       return (
                         <div
                           key={name}
@@ -247,76 +325,21 @@ export function Journey({ websiteId, steps, startStep, endStep, view }: JourneyP
                           }
                           onMouseLeave={() => selected && setActiveNode(null)}
                         >
-                          <div
-                            className={cn(styles.node, {
-                              [styles.selected]: selected,
-                              [styles.active]: active,
-                            })}
-                            onClick={() => handleClick(name, columnIndex, paths)}
-                          >
-                            <Row alignItems="center" className={styles.name} title={name} gap>
-                              <Icon>{name.startsWith('/') ? <File /> : <Lightning />}</Icon>
-                              <Text truncate>{name}</Text>
-                            </Row>
-                            <div className={styles.count} title={nodeCount}>
-                              {columnIndex === 0 || (selectedNode && !selected) ? (
-                                <div>{formatLongNumber(nodeCount)}</div>
-                              ) : (
-                                <TooltipTrigger delay={0}>
-                                  <div tabIndex={0}>{formatLongNumber(nodeCount)}</div>
-                                  <Tooltip placement="top" sideOffset={20} showArrow>
-                                    <Text transform="lowercase" color="red">
-                                      {`${dropped}% ${t(labels.dropoff)}`}
-                                    </Text>
-                                    <Column>
-                                      <Text transform="lowercase">
-                                        {`${remaining}% ${t(labels.conversion)}`}
-                                      </Text>
-                                    </Column>
-                                  </Tooltip>
-                                </TooltipTrigger>
-                              )}
-                            </div>
-                            {columnIndex < columns.length &&
-                              lines.map(([fromIndex, nodeIndex], i) => {
-                                const height =
-                                  (Math.abs(nodeIndex - fromIndex) + 1) * (NODE_HEIGHT + NODE_GAP) -
-                                  NODE_GAP;
-                                const midHeight =
-                                  (Math.abs(nodeIndex - fromIndex) - 1) * (NODE_HEIGHT + NODE_GAP) +
-                                  NODE_GAP +
-                                  LINE_WIDTH;
-                                const nodeName = columns[columnIndex - 1]?.nodes[fromIndex].name;
-
-                                return (
-                                  <div
-                                    key={`${fromIndex}${nodeIndex}${i}`}
-                                    className={cn(styles.line, {
-                                      [styles.active]:
-                                        active &&
-                                        activeNode?.paths.find(
-                                          (path: { items: any[] }) =>
-                                            path.items[columnIndex] === name &&
-                                            path.items[columnIndex - 1] === nodeName,
-                                        ),
-                                      [styles.up]: fromIndex < nodeIndex,
-                                      [styles.down]: fromIndex > nodeIndex,
-                                      [styles.flat]: fromIndex === nodeIndex,
-                                    })}
-                                    style={{ height }}
-                                  >
-                                    <div className={cn(styles.segment, styles.start)} />
-                                    <div
-                                      className={cn(styles.segment, styles.mid)}
-                                      style={{
-                                        height: midHeight,
-                                      }}
-                                    />
-                                    <div className={cn(styles.segment, styles.end)} />
-                                  </div>
-                                );
-                              })}
-                          </div>
+                          {columnIndex === 0 || (selectedNode && !selected) ? (
+                            node
+                          ) : (
+                            <Tooltip
+                              placement="top"
+                              content={
+                                <div style={{ textTransform: 'lowercase' }}>
+                                  <Text color="error">{`${dropped}% ${t(labels.dropoff)}`}</Text>
+                                  <div>{`${remaining}% ${t(labels.conversion)}`}</div>
+                                </div>
+                              }
+                            >
+                              {node}
+                            </Tooltip>
+                          )}
                         </div>
                       );
                     },

@@ -18,44 +18,6 @@ beforeEach(() => {
   mockValues = [{ value: '/signup' }, { value: 'Purchase' }];
 });
 
-vi.mock('@umami/react-zen', async importOriginal => {
-  const actual = await importOriginal<typeof import('@umami/react-zen')>();
-
-  return {
-    ...actual,
-    Column: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-    Grid: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-    Row: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-    ListItem: ({ id, children }: { id: string | number; children: ReactNode }) => (
-      <option value={id}>{children}</option>
-    ),
-    Select: ({
-      label,
-      value,
-      defaultValue,
-      onChange,
-      children,
-    }: {
-      label: string;
-      value?: string | number;
-      defaultValue?: string | number;
-      onChange?: (value: string) => void;
-      children: ReactNode;
-    }) => (
-      <label>
-        {label}
-        <select
-          aria-label={label}
-          value={value ?? defaultValue ?? ''}
-          onChange={event => onChange?.(event.currentTarget.value)}
-        >
-          {children}
-        </select>
-      </label>
-    ),
-  };
-});
-
 vi.mock('@/components/hooks', () => ({
   useDateRange: () => ({
     dateRange: mockDateRange,
@@ -170,7 +132,8 @@ vi.mock('./Journey', () => ({
 test('keeps the selected journey params when the date range refreshes the value list', async () => {
   const { rerender, user } = render(<JourneysPage websiteId="website-1" />);
 
-  await user.selectOptions(screen.getByLabelText('Steps'), '5');
+  await user.click(screen.getByRole('combobox', { name: 'Steps' }));
+  await user.keyboard('{ArrowDown}{ArrowDown}{Enter}');
   await user.selectOptions(screen.getByLabelText('Start Step'), '/signup');
   await user.selectOptions(screen.getByLabelText('End Step'), 'Purchase');
   await user.click(screen.getByRole('button', { name: 'Events' }));
