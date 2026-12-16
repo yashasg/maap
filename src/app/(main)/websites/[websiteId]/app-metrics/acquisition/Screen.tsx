@@ -1,13 +1,13 @@
 'use client';
 
-import { Button, Stack, Text } from '@grafana/ui';
+import { Button, Stack, Text, useTheme2 } from '@grafana/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import { useApi } from '@/components/hooks/useApi';
 import { useDateParameters } from '@/components/hooks/useDateParameters';
 import { useNavigation } from '@/components/hooks/useNavigation';
 import { AlertTriangle } from '@/components/icons';
-import { CHART_COLORS } from '@/lib/constants';
+import { getSeriesColors } from '@/lib/colors';
 import { AcquisitionHeader, AcquisitionSkeleton } from '../ReportSkeleton';
 import styles from './Screen.module.css';
 
@@ -360,13 +360,14 @@ function CountSeriesCard({
 }
 
 function DonutCard({ title, points }: { title: string; points: AcquisitionBreakdownPoint[] }) {
+  const seriesColors = getSeriesColors(useTheme2());
   const visible = points.filter(point => point.users > 0).slice(0, 8);
   const total = visible.reduce((sum, point) => sum + point.users, 0);
   let cursor = 0;
   const stops = visible.map((point, index) => {
     const start = cursor;
     cursor += total ? (point.users / total) * 100 : 0;
-    return `${CHART_COLORS[index % CHART_COLORS.length]} ${start}% ${cursor}%`;
+    return `${seriesColors[index % seriesColors.length]} ${start}% ${cursor}%`;
   });
 
   return (
@@ -389,7 +390,7 @@ function DonutCard({ title, points }: { title: string; points: AcquisitionBreakd
           <ul className={styles.breakdownList}>
             {visible.map((point, index) => (
               <li key={point.name}>
-                <i style={{ background: CHART_COLORS[index % CHART_COLORS.length] }} />
+                <i style={{ background: seriesColors[index % seriesColors.length] }} />
                 <span>{point.name}</span>
                 <strong>{number.format(point.users)}</strong>
               </li>

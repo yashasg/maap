@@ -1,12 +1,12 @@
 'use client';
 
-import { Stack, Text } from '@grafana/ui';
+import { Stack, Text, useTheme2 } from '@grafana/ui';
 import { useMemo } from 'react';
 import { PieChart } from '@/components/charts/PieChart';
 import { LoadingPanel } from '@/components/common/LoadingPanel';
 import { Panel } from '@/components/common/Panel';
 import { ListTable } from '@/components/metrics/ListTable';
-import { CHART_COLORS } from '@/lib/constants';
+import { getSeriesColors } from '@/lib/colors';
 import layout from '../ReportLayout.module.css';
 import { DeviceMetricSkeleton, DevicesLayout, deviceMetrics } from '../ReportSkeleton';
 import { useDevicesReport } from './useDevicesReport';
@@ -79,18 +79,20 @@ function DeviceMetricCard({
       percent: total ? (row.count / total) * 100 : 0,
     }));
   }, [metric.rows]);
+  const theme = useTheme2();
+  const seriesColors = useMemo(() => getSeriesColors(theme), [theme]);
   const chartData = useMemo(
     () => ({
       labels: rows.map(row => row.label),
       datasets: [
         {
           data: rows.map(row => row.count),
-          backgroundColor: CHART_COLORS,
+          backgroundColor: seriesColors,
           borderWidth: 0,
         },
       ],
     }),
-    [rows],
+    [seriesColors, rows],
   );
 
   return (

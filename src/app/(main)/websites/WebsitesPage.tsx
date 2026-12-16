@@ -1,5 +1,5 @@
 'use client';
-import { Button, Combobox } from '@grafana/ui';
+import { Button, Checkbox, Combobox, Field, getInputStyles, Input, useTheme2 } from '@grafana/ui';
 import { useTranslations } from 'next-intl';
 import { type FormEvent, type ReactNode, useMemo, useState } from 'react';
 import Link from '@/components/common/Link';
@@ -253,22 +253,20 @@ function WorkspaceHome({ navigation }: { navigation: ReturnType<typeof useNaviga
       >
         {canMove &&
           (selected ? (
-            <label className={styles.selectApp}>
-              <input
-                type="checkbox"
-                checked={selectedIds.includes(id)}
-                aria-label={t('select-app', { name })}
-                disabled={movingSelection}
-                onChange={event =>
-                  setSelected(
-                    event.target.checked
-                      ? [...selectedIds, id]
-                      : selectedIds.filter(item => item !== id),
-                  )
-                }
-              />
-              {pending ? t('moving') : t('select')}
-            </label>
+            <Checkbox
+              className={styles.selectApp}
+              label={pending ? t('moving') : t('select')}
+              value={selectedIds.includes(id)}
+              aria-label={t('select-app', { name })}
+              disabled={movingSelection}
+              onChange={event =>
+                setSelected(
+                  event.target.checked
+                    ? [...selectedIds, id]
+                    : selectedIds.filter(item => item !== id),
+                )
+              }
+            />
           ) : (
             <FolderSelect
               folders={foldersQuery.folders}
@@ -342,14 +340,13 @@ function WorkspaceHome({ navigation }: { navigation: ReturnType<typeof useNaviga
               onChange={({ value }) => saveTimezone(value)}
             />
           </div>
-          <button
-            type="button"
-            className={styles.testModeButton}
+          <Button
+            variant={testMode ? 'primary' : 'secondary'}
             aria-pressed={testMode}
             onClick={handleTestMode}
           >
             {testMode ? t('test-mode-on') : `+ ${t('test-mode')}`}
-          </button>
+          </Button>
           {canMove &&
             appsReady &&
             visibleWebsites.length > 1 &&
@@ -372,15 +369,16 @@ function WorkspaceHome({ navigation }: { navigation: ReturnType<typeof useNaviga
             <div className={styles.bulkActions} role="group" aria-label={t('move-selected-apps')}>
               <div className={styles.selectionInfo}>
                 <span role="status">{t('selected', { count: selectedIds.length })}</span>
-                <button
-                  type="button"
+                <Button
+                  variant="secondary"
+                  fill="text"
                   disabled={!appsReady || !visibleWebsites.length || movingSelection}
                   onClick={() =>
                     setSelected(allVisibleSelected ? [] : visibleWebsites.map(({ id }) => id))
                   }
                 >
                   {allVisibleSelected ? t('deselect-all') : t('select-all-visible')}
-                </button>
+                </Button>
                 <small>{t('selection-hint')}</small>
               </div>
               <FolderSelect
@@ -418,13 +416,18 @@ function WorkspaceHome({ navigation }: { navigation: ReturnType<typeof useNaviga
               <CircleCheck size={16} aria-hidden />
               <span>{moveNoticeText}</span>
               {undoable.length > 0 && (
-                <button type="button" disabled={!canMove || movingSelection} onClick={handleUndo}>
+                <Button
+                  variant="secondary"
+                  fill="text"
+                  disabled={!canMove || movingSelection}
+                  onClick={handleUndo}
+                >
                   {t('undo')}
-                </button>
+                </Button>
               )}
-              <button type="button" onClick={() => setCompleted([])}>
+              <Button variant="secondary" fill="text" onClick={() => setCompleted([])}>
                 {t('dismiss')}
-              </button>
+              </Button>
             </div>
           )}
           {retryable.length > 0 && (
@@ -440,21 +443,23 @@ function WorkspaceHome({ navigation }: { navigation: ReturnType<typeof useNaviga
                       .join(', ') + (retryable.length > 3 ? '…' : ''),
                 })}
               </span>
-              <button
-                type="button"
+              <Button
+                variant="secondary"
+                fill="text"
                 disabled={!appsReady || !canMove || movingSelection}
                 onClick={() => void handleMove(retryable, selected !== null)}
               >
                 {t('retry-failed')}
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+                variant="secondary"
+                fill="text"
                 onClick={() =>
                   setFailed(current => current.filter(item => !visibleIds.has(item.websiteId)))
                 }
               >
                 {t('dismiss')}
-              </button>
+              </Button>
             </div>
           )}
         </div>
@@ -464,8 +469,9 @@ function WorkspaceHome({ navigation }: { navigation: ReturnType<typeof useNaviga
             {foldersQuery.isError && <span>{t('folders-error')}</span>}
             {metricsQuery.isError && <span>{t('metrics-error')}</span>}
             {countError && <span>{t('count-error')}</span>}
-            <button
-              type="button"
+            <Button
+              variant="secondary"
+              fill="text"
               onClick={() => {
                 if (foldersQuery.isError) {
                   void foldersQuery.refetch();
@@ -479,7 +485,7 @@ function WorkspaceHome({ navigation }: { navigation: ReturnType<typeof useNaviga
               }}
             >
               {t('try-again')}
-            </button>
+            </Button>
           </div>
         )}
 
@@ -491,23 +497,23 @@ function WorkspaceHome({ navigation }: { navigation: ReturnType<typeof useNaviga
           ) : websitesQuery.isError ? (
             <div className={styles.empty} role="alert">
               <p>{t('apps-error')}</p>
-              <button type="button" onClick={() => void websitesQuery.refetch()}>
+              <Button variant="secondary" onClick={() => void websitesQuery.refetch()}>
                 {t('try-again')}
-              </button>
+              </Button>
             </div>
           ) : visibleWebsites.length === 0 ? (
             <div className={styles.empty}>
               {search ? (
                 <>
                   <p>{t('no-search-results', { search: query.search })}</p>
-                  <button
-                    type="button"
+                  <Button
+                    variant="secondary"
                     onClick={() =>
                       router.replace(updateParams({ search: undefined, page: undefined }))
                     }
                   >
                     {t('clear-search')}
-                  </button>
+                  </Button>
                 </>
               ) : (
                 t('no-apps')
@@ -618,11 +624,12 @@ function FolderSelect({
   onChange: (folderId: string) => void;
 }) {
   const t = useTranslations('workspaceHome');
+  const input = getInputStyles({ theme: useTheme2() }).input;
   return (
     <label className={styles.moveControl}>
       <span aria-live="polite">{name && disabled ? t('moving') : t('folder')}</span>
       <select
-        className={styles.nativeSelect}
+        className={`${input} ${styles.nativeSelect}`}
         aria-label={name ? t('move-app', { name }) : t('folder')}
         value={value}
         disabled={disabled}
@@ -753,22 +760,20 @@ function FolderCreateButton({
     <DialogButton label={t('new-folder')} icon={<FolderPlus />} width="400px">
       {({ close }) => (
         <form className={styles.folderForm} onSubmit={event => handleSubmit(event, close)}>
-          <label>
-            {t('folder-name')}
-            <input
-              className={styles.folderInput}
+          <Field
+            label={t('folder-name')}
+            noMargin
+            invalid={!!error}
+            error={error ? t('folder-error') : undefined}
+          >
+            <Input
               value={name}
               maxLength={100}
               autoFocus
               autoComplete="off"
               onChange={event => setName(event.target.value)}
             />
-          </label>
-          {error && (
-            <p className={styles.formError} role="alert">
-              {t('folder-error')}
-            </p>
-          )}
+          </Field>
           <div className={styles.formActions}>
             <Button variant="secondary" onClick={close} disabled={isPending}>
               {t('cancel')}

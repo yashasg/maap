@@ -10,9 +10,9 @@
 .empty {
   min-height: 17.5rem;
   padding: 3rem 1.5rem;
-  border: 1px dashed var(--zen-border);
-  border-radius: 0.75rem;
-  background: var(--zen-surface-sunken);
+  border: 1px dashed var(--gf-border-weak);
+  border-radius: var(--gf-radius-default);
+  background: var(--gf-background-secondary);
 }
 
 .emptyIcon {
@@ -20,49 +20,40 @@
   width: 3rem;
   height: 3rem;
   place-items: center;
-  border: 1px solid var(--zen-border);
-  border-radius: 0.75rem;
-  color: var(--zen-fg-muted);
-  background: var(--zen-surface);
+  border: 1px solid var(--gf-border-weak);
+  border-radius: var(--gf-radius-default);
+  color: var(--gf-text-secondary);
+  background: var(--gf-background-primary);
 }
 
 .grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
-  gap: 1rem;
+  gap: 12px;
 }
 
 .notebookCard {
   display: flex;
   min-height: 9.5rem;
-  padding: 1.25rem;
+  padding: 16px;
   flex-direction: column;
-  border: 1px solid var(--zen-border);
-  border-radius: 0.75rem;
-  color: var(--zen-fg);
+  border: 1px solid var(--gf-border-weak);
+  border-radius: var(--gf-radius-default);
+  color: var(--gf-text-primary);
   text-align: left;
-  background: var(--zen-surface);
+  background: var(--gf-background-primary);
   cursor: pointer;
-  transition:
-    border-color 150ms ease,
-    background 150ms ease,
-    transform 150ms ease;
 }
 
 .notebookCard:hover {
-  border-color: var(--zen-border-strong);
-  background: var(--zen-interactive-bg-hover);
-  transform: translateY(-1px);
-}
-
-.notebookCard:active {
-  transform: translateY(0);
+  border-color: var(--gf-border-strong);
+  background: var(--gf-action-hover);
 }
 
 .notebookCard:focus-visible,
 .titleInput:focus-visible,
 .blockInput:focus-visible {
-  outline: 2px solid var(--zen-focus-ring, var(--zen-primary));
+  outline: 2px solid var(--gf-accent-main);
   outline-offset: 2px;
 }
 
@@ -80,8 +71,8 @@
   display: block;
   margin-top: auto;
   padding-top: 1.75rem;
-  color: var(--zen-fg-muted);
-  font-size: 0.8125rem;
+  color: var(--gf-text-secondary);
+  font-size: 0.857rem;
 }
 
 .editor {
@@ -91,17 +82,17 @@
 
 .editorPanel {
   padding: clamp(1.5rem, 4vw, 3rem) clamp(1.25rem, 5vw, 4rem);
-  border: 1px solid var(--zen-border);
-  border-radius: 0.75rem;
-  background: var(--zen-surface);
+  border: 1px solid var(--gf-border-weak);
+  border-radius: var(--gf-radius-default);
+  background: var(--gf-background-primary);
 }
 
 .titleInput,
 .blockInput {
   width: 100%;
   border: 0;
-  border-radius: 0.5rem;
-  color: var(--zen-fg);
+  border-radius: var(--gf-radius-default);
+  color: var(--gf-text-primary);
   background: transparent;
   font: inherit;
 }
@@ -109,35 +100,34 @@
 .titleInput {
   margin-bottom: 1.75rem;
   padding: 0.25rem 0;
-  font-size: clamp(1.75rem, 4vw, 2.5rem);
+  font-size: 1.714rem;
   font-weight: 700;
-  letter-spacing: -0.025em;
   line-height: 1.15;
 }
 
 .titleInput::placeholder,
 .blockInput::placeholder {
-  color: var(--zen-fg-muted);
+  color: var(--gf-text-secondary);
 }
 
 .block {
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 0.5rem;
+  gap: 8px;
   align-items: start;
   margin: 0.5rem -0.5rem;
   padding: 0.5rem;
-  border-radius: 0.5rem;
+  border-radius: var(--gf-radius-default);
 }
 
 .block:focus-within,
 .block:hover {
-  background: var(--zen-surface-sunken);
+  background: var(--gf-background-secondary);
 }
 
 .blockInput {
-  min-height: 2.75rem;
+  min-height: 44px;
   padding: 0.5rem 0;
   resize: vertical;
   line-height: 1.55;
@@ -146,21 +136,21 @@
 .headingInput {
   min-height: 3rem;
   font-size: 1.35rem;
-  font-weight: 650;
+  font-weight: 500;
   line-height: 1.3;
 }
 
 .checklist {
   display: grid;
   grid-template-columns: 2.5rem minmax(0, 1fr);
-  gap: 0.5rem;
+  gap: 8px;
   align-items: start;
 }
 
 .checkControl {
   display: grid;
   width: 2.5rem;
-  min-height: 2.75rem;
+  min-height: 44px;
   place-items: center;
   cursor: pointer;
 }
@@ -168,11 +158,11 @@
 .checkbox {
   width: 1.25rem;
   height: 1.25rem;
-  accent-color: var(--zen-primary);
+  accent-color: var(--gf-primary-main);
 }
 
 .checked {
-  color: var(--zen-fg-muted);
+  color: var(--gf-text-secondary);
   text-decoration: line-through;
 }
 
@@ -195,14 +185,14 @@
 .addBar {
   margin-top: 1.5rem;
   padding-top: 1rem;
-  border-top: 1px solid var(--zen-border);
+  border-top: 1px solid var(--gf-border-weak);
 }
 
 .error {
   padding: 0.75rem 1rem;
-  border: 1px solid var(--zen-status-error);
-  border-radius: 0.5rem;
-  color: var(--zen-status-error);
+  border: 1px solid var(--gf-error-border);
+  border-radius: var(--gf-radius-default);
+  color: var(--gf-error-text);
 }
 
 @media (max-width: 38.75rem) {
@@ -224,7 +214,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .notebookCard,
   .blockActions {
     transition: none;
   }

@@ -20,7 +20,7 @@ import {
   useWebsite,
 } from '@/components/hooks';
 import { useToast } from '@/components/hooks/useToast';
-import { APP_COLOR_PALETTES, type AppColorScheme, DEFAULT_APP_SETTINGS } from '@/lib/app-settings';
+import { DEFAULT_APP_SETTINGS } from '@/lib/app-settings';
 import { normalizeBrowserOrigin } from '@/lib/browser-origin';
 import { DOMAIN_REGEX } from '@/lib/constants';
 import type { ApiError } from '@/lib/types';
@@ -49,16 +49,6 @@ function SettingSection({
       </div>
       <div className={styles.sectionContent}>{children}</div>
     </section>
-  );
-}
-
-function ColorPreview({ scheme }: { scheme: AppColorScheme }) {
-  return (
-    <div className={styles.swatches} aria-label={`${scheme} color palette`}>
-      {APP_COLOR_PALETTES[scheme].map(color => (
-        <span key={color} style={{ backgroundColor: color }} />
-      ))}
-    </div>
   );
 }
 
@@ -421,29 +411,6 @@ function Settings({ websiteId }: { websiteId: string }) {
               <option value="website">Show data for a blog or static website</option>
             </select>
           </Field>
-        </SettingSection>
-
-        <SettingSection
-          title="Color Scheme"
-          description="Choose the shared report palette for this app."
-        >
-          <Stack direction="column" gap={1.5}>
-            <Field label="Color scheme" htmlFor={`${id}-colorScheme`} noMargin>
-              <select
-                className={input}
-                id={`${id}-colorScheme`}
-                data-test="settings-color-scheme"
-                disabled={!canManage}
-                {...preferences.register('colorScheme', { required: t(labels.required) })}
-              >
-                <option value="default">Default</option>
-                <option value="vibrant">Vibrant</option>
-                <option value="high-contrast">High Contrast</option>
-                <option value="emo">Emo</option>
-              </select>
-            </Field>
-            <ColorPreview scheme={preferences.watch('colorScheme')} />
-          </Stack>
         </SettingSection>
 
         <SettingSection

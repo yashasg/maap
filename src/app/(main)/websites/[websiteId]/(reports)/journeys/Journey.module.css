@@ -2,10 +2,6 @@
   width: 100%;
   height: 100%;
   position: relative;
-
-  --journey-line-color: var(--zen-border-strong);
-  --journey-active-color: var(--zen-primary);
-  --journey-faded-color: var(--zen-interactive-bg);
 }
 
 .view {
@@ -41,12 +37,8 @@
   text-transform: lowercase;
 }
 
-.dropoff {
-  font-weight: 600;
-  color: var(--zen-fg-muted);
-  background: var(--zen-surface-sunken);
-  padding: 4px 8px;
-  border-radius: 5px;
+.count {
+  font-variant-numeric: tabular-nums;
 }
 
 .num {
@@ -58,8 +50,9 @@
   height: 50px;
   font-size: 16px;
   font-weight: 700;
-  color: var(--zen-surface);
-  background: var(--zen-surface-inverted);
+  color: var(--gf-text-primary);
+  background: var(--gf-action-selected);
+  outline: 1px solid var(--gf-action-selectedBorder);
   z-index: 1;
   margin: 0 auto 20px;
 }
@@ -84,8 +77,8 @@
   position: relative;
   cursor: pointer;
   padding: 10px 20px;
-  background: var(--zen-interactive-bg);
-  border-radius: 5px;
+  background: var(--gf-background-secondary);
+  border-radius: var(--gf-radius-default);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -96,27 +89,18 @@
 }
 
 .node:hover:not(.selected) {
-  background: var(--zen-interactive-bg-hover);
+  background: var(--gf-action-hover);
 }
 
 .node.selected {
-  color: var(--zen-surface);
-  background: var(--zen-surface-inverted);
+  color: var(--gf-text-primary);
+  background: var(--gf-action-selected);
+  outline: 1px solid var(--gf-action-selectedBorder);
 }
 
 .node.active {
-  color: var(--zen-primary-fg);
-  background: var(--zen-primary);
-}
-
-.node.selected .count {
-  color: var(--zen-surface);
-  background: var(--zen-surface-inverted);
-}
-
-.node.selected.active .count {
-  color: var(--zen-primary-fg);
-  background: var(--zen-primary);
+  color: var(--gf-primary-contrastText);
+  background: var(--gf-primary-main);
 }
 
 .name {
@@ -153,7 +137,7 @@
 .mid {
   top: 60px;
   width: 50px;
-  border-right: 3px solid var(--journey-line-color);
+  border-right: 3px solid var(--gf-border-strong);
 }
 
 .end {
@@ -165,8 +149,8 @@
 .up .start {
   top: 30px;
   border-top-right-radius: 100%;
-  border-top: 3px solid var(--journey-line-color);
-  border-right: 3px solid var(--journey-line-color);
+  border-top: 3px solid var(--gf-border-strong);
+  border-right: 3px solid var(--gf-border-strong);
 }
 
 .up .end {
@@ -174,15 +158,15 @@
   bottom: 27px;
   right: 0;
   border-bottom-left-radius: 100%;
-  border-bottom: 3px solid var(--journey-line-color);
-  border-left: 3px solid var(--journey-line-color);
+  border-bottom: 3px solid var(--gf-border-strong);
+  border-left: 3px solid var(--gf-border-strong);
 }
 
 .down .start {
   bottom: 27px;
   border-bottom-right-radius: 100%;
-  border-bottom: 3px solid var(--journey-line-color);
-  border-right: 3px solid var(--journey-line-color);
+  border-bottom: 3px solid var(--gf-border-strong);
+  border-right: 3px solid var(--gf-border-strong);
 }
 
 .down .end {
@@ -190,20 +174,20 @@
   top: 30px;
   right: 0;
   border-top-left-radius: 100%;
-  border-top: 3px solid var(--journey-line-color);
-  border-left: 3px solid var(--journey-line-color);
+  border-top: 3px solid var(--gf-border-strong);
+  border-left: 3px solid var(--gf-border-strong);
 }
 
 .flat .start {
   left: 0;
   top: 30px;
-  border-top: 3px solid var(--journey-line-color);
+  border-top: 3px solid var(--gf-border-strong);
 }
 
 .flat .end {
   right: 0;
   top: 30px;
-  border-top: 3px solid var(--journey-line-color);
+  border-top: 3px solid var(--gf-border-strong);
 }
 
 .start:before,
@@ -211,8 +195,8 @@
   content: "";
   position: absolute;
   border-radius: 100%;
-  border: 3px solid var(--journey-line-color);
-  background: var(--zen-surface);
+  border: 3px solid var(--gf-border-strong);
+  background: var(--gf-background-primary);
   width: 14px;
   height: 14px;
 }
@@ -254,12 +238,12 @@
 
 .line.active .segment,
 .line.active .segment:before {
-  border-color: var(--journey-active-color);
+  border-color: var(--gf-primary-main);
   z-index: 1;
 }
 
 .column.active .line:not(.active) .segment {
-  border-color: var(--journey-faded-color);
+  border-color: var(--gf-border-weak);
 }
 
 .column.active .line:not(.active) .segment:before {

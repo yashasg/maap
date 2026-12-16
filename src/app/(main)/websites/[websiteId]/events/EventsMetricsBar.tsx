@@ -54,14 +54,12 @@ export function EventsMetricsBar({ websiteId }: { websiteId: string }) {
       isLoading={isLoading}
       isFetching={isFetching}
       error={getErrorMessage(error)}
-      minHeight="136px"
+      minHeight={showChange ? 134 : 98}
       loadingContent={
         <>
           {/* Match the four cards' responsive rows, including the joined grid's divider. */}
           <div style={{ visibility: 'hidden' }}>
-            <MetricsBar
-              style={{ gridAutoRows: showChange ? 'calc(8.5rem + 1px)' : 'calc(6.25rem + 1px)' }}
-            >
+            <MetricsBar style={{ gridAutoRows: showChange ? '133px' : '97px' }}>
               <div />
               <div />
               <div />

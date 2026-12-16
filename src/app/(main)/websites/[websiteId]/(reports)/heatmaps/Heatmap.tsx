@@ -965,7 +965,6 @@ function ScrollHeatmapView({
                 <div className={styles.overlay}>
                   {bands.map(band => {
                     const intensity = band.ratio;
-                    const hue = Math.round(60 - intensity * 60);
 
                     return (
                       <div
@@ -976,7 +975,7 @@ function ScrollHeatmapView({
                           height: `${Math.max(0, band.toPct - band.fromPct)}%`,
                           background:
                             intensity > 0
-                              ? `hsla(${hue}, 90%, 55%, ${0.12 + intensity * 0.45})`
+                              ? `color-mix(in srgb, color-mix(in srgb, var(--gf-error-main) ${intensity * 100}%, var(--gf-warning-main)) ${12 + intensity * 45}%, transparent)`
                               : 'none',
                         }}
                         title={`${band.toPct}% depth - ${formatLongNumber(band.reached)} sessions reached`}

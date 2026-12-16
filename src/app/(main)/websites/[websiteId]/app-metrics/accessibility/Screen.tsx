@@ -1,12 +1,12 @@
 'use client';
 
-import { Button, Text } from '@grafana/ui';
+import { Button, Text, useTheme2 } from '@grafana/ui';
 import { useMemo } from 'react';
 import { PieChart } from '@/components/charts/PieChart';
 import { LoadingPanel } from '@/components/common/LoadingPanel';
 import { Panel } from '@/components/common/Panel';
 import { useAnalyticsQuery } from '@/components/hooks/queries/useAnalyticsQuery';
-import { CHART_COLORS } from '@/lib/constants';
+import { getSeriesColors } from '@/lib/colors';
 import { formatLongNumber } from '@/lib/format';
 import styles from './Screen.module.css';
 
@@ -37,12 +37,14 @@ interface AccessibilityResponse {
 }
 
 function AccessibilityCard({ title, report }: { title: string; report?: AccessibilityReport }) {
+  const theme = useTheme2();
+  const seriesColors = useMemo(() => getSeriesColors(theme), [theme]);
   const chartData = useMemo(() => {
     const chartValues =
       report?.values
         .map((value, index) => ({
           ...value,
-          color: CHART_COLORS[index % CHART_COLORS.length],
+          color: seriesColors[index % seriesColors.length],
         }))
         .filter(value => value.signals > 0) ?? [];
 
@@ -58,7 +60,7 @@ function AccessibilityCard({ title, report }: { title: string; report?: Accessib
           ],
         }
       : null;
-  }, [report]);
+  }, [seriesColors, report]);
 
   return (
     <Panel className={styles.card} title={title}>
@@ -112,7 +114,7 @@ function AccessibilityCard({ title, report }: { title: string; report?: Accessib
                     <span
                       className={styles.swatch}
                       style={{
-                        backgroundColor: CHART_COLORS[index % CHART_COLORS.length],
+                        backgroundColor: seriesColors[index % seriesColors.length],
                       }}
                       aria-hidden="true"
                     />

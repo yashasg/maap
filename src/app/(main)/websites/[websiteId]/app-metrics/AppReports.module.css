@@ -34,6 +34,7 @@
 
 .account {
   flex-shrink: 0;
+  width: 40px;
   margin-inline-start: auto;
 }
 
@@ -134,6 +135,7 @@
 }
 
 .manageTrigger {
+  flex-shrink: 0;
   margin-inline-start: auto;
   border: 0;
   background: transparent;
@@ -173,7 +175,7 @@
 .tabsTrack a:focus-visible,
 .manageTrigger:focus-visible,
 .side a:focus-visible {
-  outline: 2px solid var(--gf-action-focus);
+  outline: 2px solid var(--gf-accent-main);
   outline-offset: -2px;
 }
 

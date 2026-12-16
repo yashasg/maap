@@ -102,6 +102,7 @@ test('renders grouped app cards with live metrics and preserved report controls'
   expect(screen.getByRole('heading', { name: 'Acme' })).toBeVisible();
   expect(screen.getByText('2 apps and websites')).toBeVisible();
   expect(screen.getByText('TEST DATA')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Test Mode is On', pressed: true })).toBeVisible();
   expect(screen.queryByText('What brought you to Maap?')).not.toBeInTheDocument();
 
   const alpha = getWebsiteCard('Alpha');

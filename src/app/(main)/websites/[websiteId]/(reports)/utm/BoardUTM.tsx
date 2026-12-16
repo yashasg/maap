@@ -1,10 +1,10 @@
-import { Text } from '@grafana/ui';
+import { Text, useTheme2 } from '@grafana/ui';
 import { useEffect, useRef, useState } from 'react';
 import { PieChart } from '@/components/charts/PieChart';
 import { LoadingPanel } from '@/components/common/LoadingPanel';
 import { useDateRange, useMessages, useTimezone, useUTMMetricsQuery } from '@/components/hooks';
 import { ListTable } from '@/components/metrics/ListTable';
-import { CHART_COLORS } from '@/lib/constants';
+import { getSeriesColors } from '@/lib/colors';
 
 const STACKED_LAYOUT_WIDTH = 900;
 
@@ -36,12 +36,13 @@ export function BoardUTM({
   const total = items.reduce((sum, { views }) => {
     return +sum + +views;
   }, 0);
+  const seriesColors = getSeriesColors(useTheme2());
   const chartData = {
     labels: items.map(({ utm }) => utm),
     datasets: [
       {
         data: items.map(({ views }) => views),
-        backgroundColor: CHART_COLORS,
+        backgroundColor: seriesColors,
         borderWidth: 0,
       },
     ],

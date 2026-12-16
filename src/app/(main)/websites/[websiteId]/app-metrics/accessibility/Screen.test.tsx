@@ -1,3 +1,4 @@
+import { createTheme, ThemeContext } from '@grafana/data';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { render, screen } from '@/test/render';
 import AccessibilityScreen from './Screen';
@@ -6,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   path: '',
   websiteId: '',
   refetch: vi.fn(),
+  pie: vi.fn(),
 }));
 
 vi.mock('@/components/hooks/queries/useAnalyticsQuery', () => ({
@@ -52,13 +54,34 @@ vi.mock('@/components/hooks/queries/useAnalyticsQuery', () => ({
 }));
 
 vi.mock('@/components/charts/PieChart', () => ({
-  PieChart: () => <div data-testid="aggregate-chart" />,
+  PieChart: ({ chartData }) => {
+    mocks.pie(chartData);
+    return <div data-testid="aggregate-chart" />;
+  },
 }));
 
 beforeEach(() => {
   mocks.path = '';
   mocks.websiteId = '';
   mocks.refetch.mockClear();
+});
+
+test('pie data and legend follow Grafana theme changes without replacing the report', () => {
+  const light = createTheme({ colors: { mode: 'light' } });
+  const dark = createTheme({ colors: { mode: 'dark' } });
+  const report = (theme: typeof light) => (
+    <ThemeContext.Provider value={theme}>
+      <AccessibilityScreen websiteId="website-1" />
+    </ThemeContext.Provider>
+  );
+  const { rerender } = render(report(light));
+  for (const theme of [light, dark]) {
+    if (theme === dark) rerender(report(dark));
+    const color = theme.visualization.getColorByName(theme.visualization.palette[0]);
+    expect(mocks.pie.mock.lastCall[0].datasets[0].backgroundColor[0]).toBe(color);
+    const legend = screen.getByRole('list', { name: 'Inverted Colors breakdown' });
+    expect(legend.querySelector('[aria-hidden="true"]')).toHaveStyle({ backgroundColor: color });
+  }
 });
 
 test('renders all seven aggregate reports in reference order', () => {
