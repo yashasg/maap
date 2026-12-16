@@ -1,6 +1,6 @@
-import { Box, Button, Column, Icon, Row, Tooltip, TooltipTrigger } from '@umami/react-zen';
+import { Button } from '@grafana/ui';
 import { produce } from 'immer';
-import { Fragment, useState } from 'react';
+import { Fragment } from 'react';
 import {
   Group,
   type GroupImperativeHandle,
@@ -9,8 +9,9 @@ import {
 } from 'react-resizable-panels';
 import { v4 as uuid } from 'uuid';
 import { useBoard } from '@/components/hooks';
-import { ChevronDown, GripVertical, Minus, Plus } from '@/components/icons';
+import { ChevronDown, ChevronUp, GripVertical, Minus, Plus } from '@/components/icons';
 import type { BoardColumn as BoardColumnType, BoardComponentConfig } from '@/lib/types';
+import styles from './BoardEdit.module.css';
 import { BoardEditColumn } from './BoardEditColumn';
 import { MAX_COLUMNS, MIN_COLUMN_WIDTH } from './boardConstants';
 
@@ -36,7 +37,6 @@ export function BoardEditRow({
   onRegisterRef: (rowId: string, ref: GroupImperativeHandle | null) => void;
 }) {
   const { board, updateBoard } = useBoard();
-  const [showActions, setShowActions] = useState(false);
   const moveUpDisabled = rowIndex === 0;
   const addColumnDisabled = columns.length >= MAX_COLUMNS;
   const moveDownDisabled = rowIndex === rowCount - 1;
@@ -85,12 +85,7 @@ export function BoardEditRow({
   };
 
   return (
-    <Box
-      position="relative"
-      height="100%"
-      onMouseEnter={() => setShowActions(true)}
-      onMouseLeave={() => setShowActions(false)}
-    >
+    <div className={styles.row}>
       <Group groupRef={handleGroupRef}>
         {columns?.map((column, index) => (
           <Fragment key={`${column.id}:${column.size ?? 'auto'}`}>
@@ -115,88 +110,59 @@ export function BoardEditRow({
                   alignItems: 'center',
                   justifyContent: 'center',
                   border: 'none',
-                  outline: 'none',
                   boxShadow: 'none',
                   background: 'transparent',
                 }}
               >
-                <Row
-                  width="100%"
-                  height="100%"
-                  alignItems="center"
-                  justifyContent="center"
-                  style={{ cursor: 'col-resize' }}
-                >
-                  <Icon size="sm">
-                    <GripVertical />
-                  </Icon>
-                </Row>
+                <GripVertical size={16} aria-hidden />
               </Separator>
             )}
           </Fragment>
         ))}
       </Group>
-      {canEdit && showActions && (
-        <Column
-          padding="2"
-          gap="1"
-          position="absolute"
-          top="50%"
-          right="12px"
-          zIndex={20}
-          backgroundColor="surface-sunken"
-          borderRadius
-          style={{ transform: 'translateY(-50%)' }}
-        >
-          <TooltipTrigger delay={0}>
-            <Button
-              variant="outline"
-              onPress={() => onMoveUp(rowId)}
-              isDisabled={moveUpDisabled}
-              style={moveUpDisabled ? { pointerEvents: 'none' } : undefined}
-            >
-              <Icon rotate={180} color={moveUpDisabled ? 'muted' : undefined}>
-                <ChevronDown />
-              </Icon>
-            </Button>
-            <Tooltip placement="top">Move row up</Tooltip>
-          </TooltipTrigger>
-          <TooltipTrigger delay={0}>
-            <Button
-              variant="outline"
-              onPress={handleAddColumn}
-              isDisabled={addColumnDisabled}
-              style={addColumnDisabled ? { pointerEvents: 'none' } : undefined}
-            >
-              <Icon color={addColumnDisabled ? 'muted' : undefined}>
-                <Plus />
-              </Icon>
-            </Button>
-            <Tooltip placement="left">Add column</Tooltip>
-          </TooltipTrigger>
-          <TooltipTrigger delay={0}>
-            <Button variant="outline" onPress={() => onRemove(rowId)}>
-              <Icon>
-                <Minus />
-              </Icon>
-            </Button>
-            <Tooltip placement="left">Remove row</Tooltip>
-          </TooltipTrigger>
-          <TooltipTrigger delay={0}>
-            <Button
-              variant="outline"
-              onPress={() => onMoveDown(rowId)}
-              isDisabled={moveDownDisabled}
-              style={moveDownDisabled ? { pointerEvents: 'none' } : undefined}
-            >
-              <Icon color={moveDownDisabled ? 'muted' : undefined}>
-                <ChevronDown />
-              </Icon>
-            </Button>
-            <Tooltip placement="bottom">Move row down</Tooltip>
-          </TooltipTrigger>
-        </Column>
+      {canEdit && (
+        <div className={styles.rowActions}>
+          <Button
+            size="sm"
+            fill="outline"
+            aria-label="Move row up"
+            tooltip="Move row up"
+            disabled={moveUpDisabled}
+            onClick={() => onMoveUp(rowId)}
+          >
+            <ChevronUp size={16} aria-hidden />
+          </Button>
+          <Button
+            size="sm"
+            fill="outline"
+            aria-label="Add column"
+            tooltip="Add column"
+            disabled={addColumnDisabled}
+            onClick={handleAddColumn}
+          >
+            <Plus size={16} aria-hidden />
+          </Button>
+          <Button
+            size="sm"
+            fill="outline"
+            aria-label="Remove row"
+            tooltip="Remove row"
+            onClick={() => onRemove(rowId)}
+          >
+            <Minus size={16} aria-hidden />
+          </Button>
+          <Button
+            size="sm"
+            fill="outline"
+            aria-label="Move row down"
+            tooltip="Move row down"
+            disabled={moveDownDisabled}
+            onClick={() => onMoveDown(rowId)}
+          >
+            <ChevronDown size={16} aria-hidden />
+          </Button>
+        </div>
       )}
-    </Box>
+    </div>
   );
 }

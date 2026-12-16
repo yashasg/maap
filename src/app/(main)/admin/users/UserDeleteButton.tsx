@@ -1,6 +1,6 @@
-import { Button, Dialog, DialogTrigger, Icon, Modal, Text } from '@umami/react-zen';
+import { Button, Modal } from '@grafana/ui';
+import { useState } from 'react';
 import { useLoginQuery, useMessages } from '@/components/hooks';
-import { Trash } from '@/components/icons';
 import { UserDeleteForm } from './UserDeleteForm';
 
 export function UserDeleteButton({
@@ -14,22 +14,23 @@ export function UserDeleteButton({
 }) {
   const { t, labels } = useMessages();
   const { user } = useLoginQuery();
+  const [open, setOpen] = useState(false);
+  const close = () => setOpen(false);
 
   return (
-    <DialogTrigger>
-      <Button isDisabled={userId === user?.id} data-test="button-delete">
-        <Icon size="sm">
-          <Trash />
-        </Icon>
-        <Text>{t(labels.delete)}</Text>
+    <>
+      <Button
+        disabled={userId === user?.id}
+        data-test="button-delete"
+        variant="destructive"
+        icon="trash-alt"
+        onClick={() => setOpen(true)}
+      >
+        {t(labels.delete)}
       </Button>
-      <Modal>
-        <Dialog title={t(labels.deleteUser)} style={{ width: 400 }}>
-          {({ close }) => (
-            <UserDeleteForm userId={userId} username={username} onSave={onDelete} onClose={close} />
-          )}
-        </Dialog>
+      <Modal isOpen={open} title={t(labels.deleteUser)} onDismiss={close}>
+        <UserDeleteForm userId={userId} username={username} onSave={onDelete} onClose={close} />
       </Modal>
-    </DialogTrigger>
+    </>
   );
 }

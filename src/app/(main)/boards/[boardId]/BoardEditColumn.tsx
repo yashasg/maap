@@ -1,16 +1,5 @@
-import {
-  Box,
-  Button,
-  Column,
-  Dialog,
-  Icon,
-  Modal,
-  Row,
-  Tooltip,
-  TooltipTrigger,
-} from '@umami/react-zen';
+import { Button, Modal } from '@grafana/ui';
 import { useMemo, useState } from 'react';
-import { ControlledDialog } from '@/components/common/ControlledDialog';
 import { Empty } from '@/components/common/Empty';
 import { Panel } from '@/components/common/Panel';
 import { useBoard, useMessages, useNavigation } from '@/components/hooks';
@@ -21,6 +10,7 @@ import { getComponentDefinition } from '../boardComponentRegistry';
 import { useBoardEntityAvailability } from '../useBoardEntityAvailability';
 import { BoardComponentRenderer } from './BoardComponentRenderer';
 import { BoardComponentSelect } from './BoardComponentSelect';
+import styles from './BoardEdit.module.css';
 
 export function BoardEditColumn({
   id,
@@ -38,7 +28,6 @@ export function BoardEditColumn({
   canRemove?: boolean;
 }) {
   const [showSelect, setShowSelect] = useState(false);
-  const [showActions, setShowActions] = useState(false);
   const { board } = useBoard();
   const { t, labels } = useMessages();
   const { teamId } = useNavigation();
@@ -87,81 +76,56 @@ export function BoardEditColumn({
       width="100%"
       height="100%"
       position="relative"
-      onMouseEnter={() => setShowActions(true)}
-      onMouseLeave={() => setShowActions(false)}
+      className={styles.column}
     >
-      {canEdit && (showActions || !hasComponent) && (
-        <Box
-          position="absolute"
-          top="50%"
-          left="50%"
-          zIndex={100}
-          style={{ transform: 'translate(-50%, -50%)' }}
-        >
-          <Row
-            gap="1"
-            padding={hasComponent ? '2' : undefined}
-            borderRadius={hasComponent || undefined}
-            backgroundColor={hasComponent ? 'surface-sunken' : undefined}
+      {canEdit && (
+        <div className={styles.columnActions} data-filled={hasComponent || undefined}>
+          <Button
+            fill="outline"
+            aria-label={t(hasComponent ? labels.edit : labels.selectComponent)}
+            tooltip={t(hasComponent ? labels.edit : labels.selectComponent)}
+            onClick={() => setShowSelect(true)}
           >
-            <TooltipTrigger delay={0}>
-              <Button
-                variant="outline"
-                aria-label={t(hasComponent ? labels.edit : labels.selectComponent)}
-                onPress={() => setShowSelect(true)}
-              >
-                <Icon size="sm">{hasComponent ? <Pencil /> : <Plus />}</Icon>
-              </Button>
-              <Tooltip>{t(hasComponent ? labels.edit : labels.selectComponent)}</Tooltip>
-            </TooltipTrigger>
-            {canRemoveAction && (
-              <TooltipTrigger delay={0}>
-                <Button variant="outline" onPress={handleRemove}>
-                  <Icon size="sm">
-                    <X />
-                  </Icon>
-                </Button>
-                <Tooltip>{t(labels.remove)}</Tooltip>
-              </TooltipTrigger>
-            )}
-          </Row>
-        </Box>
+            {hasComponent ? <Pencil size={16} aria-hidden /> : <Plus size={16} aria-hidden />}
+          </Button>
+          {canRemoveAction && (
+            <Button
+              fill="outline"
+              aria-label={t(labels.remove)}
+              tooltip={t(labels.remove)}
+              onClick={handleRemove}
+            >
+              <X size={16} aria-hidden />
+            </Button>
+          )}
+        </div>
       )}
       {renderedComponent && (
-        <Column width="100%" height="100%" style={{ minHeight: 0 }}>
-          <Box width="100%" flexGrow={1} overflow="auto" style={{ minHeight: 0 }}>
-            {renderedComponent}
-          </Box>
-        </Column>
+        <div style={{ minHeight: 0, width: '100%', height: '100%', overflow: 'auto' }}>
+          {renderedComponent}
+        </div>
       )}
       {!isLoading && component && entityId && isUnavailable && (
         <Empty message="Selected item is no longer available." />
       )}
-      <ControlledDialog>
-        <Modal isOpen={showSelect} onOpenChange={setShowSelect}>
-          <Dialog
-            title={t(labels.selectComponent)}
-            style={{
-              width: '1200px',
-              maxWidth: 'calc(100vw - 40px)',
-              maxHeight: 'calc(100dvh - 40px)',
-              padding: '32px',
-            }}
-          >
-            {() => (
-              <BoardComponentSelect
-                teamId={teamId}
-                boardType={boardType}
-                boardEntityType={boardEntityType}
-                boardEntityId={boardEntityId}
-                initialConfig={component}
-                onSelect={handleSelect}
-                onClose={() => setShowSelect(false)}
-              />
-            )}
-          </Dialog>
+      {showSelect && (
+        <Modal
+          isOpen
+          title={t(labels.selectComponent)}
+          onDismiss={() => setShowSelect(false)}
+          className={styles.editor}
+        >
+          <BoardComponentSelect
+            teamId={teamId}
+            boardType={boardType}
+            boardEntityType={boardEntityType}
+            boardEntityId={boardEntityId}
+            initialConfig={component}
+            onSelect={handleSelect}
+            onClose={() => setShowSelect(false)}
+          />
         </Modal>
-      </ControlledDialog>
+      )}
     </Panel>
   );
 }

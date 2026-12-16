@@ -32,6 +32,12 @@ test('renders all preference sections and resets saved preferences to defaults',
   expect(screen.getByText('Language')).toBeInTheDocument();
   expect(screen.getByText('Theme')).toBeInTheDocument();
   expect(screen.getByText('Version')).toBeInTheDocument();
+  expect(screen.getByRole('combobox', { name: 'Language' })).toHaveValue('English (US) (en-US)');
+  const format = screen.getByRole('combobox', { name: 'Time format' });
+  await userEvent.click(format);
+  await userEvent.keyboard('{ArrowUp}{Enter}');
+  expect(useApp.getState().timeFormat).toBe('12h');
+  expect(JSON.parse(localStorage.getItem(TIME_FORMAT_CONFIG))).toBe('12h');
 
   const reset = (name: string) =>
     within(screen.getByRole('group', { name })).getByRole('button', { name: 'Reset' });

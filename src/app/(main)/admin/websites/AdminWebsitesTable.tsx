@@ -1,8 +1,8 @@
-import { DataColumn, DataTable, Dialog, Icon, MenuItem, Modal, Row, Text } from '@umami/react-zen';
+import { Modal } from '@grafana/ui';
+import { DataColumn, DataTable, Icon, Row, Text } from '@umami/react-zen';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { WebsiteDeleteForm } from '@/app/(main)/websites/[websiteId]/settings/WebsiteDeleteForm';
-import { ControlledDialog } from '@/components/common/ControlledDialog';
 import { DateDistance } from '@/components/common/DateDistance';
 import Link from '@/components/common/Link';
 import { SortableLabel } from '@/components/common/SortableLabel';
@@ -64,42 +64,33 @@ export function AdminWebsitesTable({ data = [], ...props }: { data: any[] }) {
             const { id } = row;
 
             return (
-              <MenuButton>
-                <MenuItem
-                  onAction={() => router.push(`/admin/websites/${id}`)}
-                  data-test="link-button-edit"
-                >
-                  <Row alignItems="center" gap>
-                    <Icon>
-                      <Edit />
-                    </Icon>
-                    <Text>{t(labels.edit)}</Text>
-                  </Row>
-                </MenuItem>
-                <MenuItem
-                  id="delete"
-                  onAction={() => setDeleteWebsite(id)}
-                  data-test="link-button-delete"
-                >
-                  <Row alignItems="center" gap>
-                    <Icon>
-                      <Trash />
-                    </Icon>
-                    <Text>{t(labels.delete)}</Text>
-                  </Row>
-                </MenuItem>
-              </MenuButton>
+              <MenuButton
+                items={[
+                  {
+                    id: 'edit',
+                    label: t(labels.edit),
+                    icon: <Edit size={16} />,
+                    onAction: () => router.push(`/admin/websites/${id}`),
+                    'data-test': 'link-button-edit',
+                  },
+                  {
+                    id: 'delete',
+                    label: t(labels.delete),
+                    icon: <Trash size={16} />,
+                    onAction: () => setDeleteWebsite(id),
+                    'data-test': 'link-button-delete',
+                  },
+                ]}
+              />
             );
           }}
         </DataColumn>
       </DataTable>
-      <ControlledDialog>
-        <Modal isOpen={!!deleteWebsite}>
-          <Dialog style={{ width: 400 }}>
-            <WebsiteDeleteForm websiteId={deleteWebsite} onClose={() => setDeleteWebsite(null)} />
-          </Dialog>
+      {deleteWebsite && (
+        <Modal isOpen title={t(labels.deleteWebsite)} onDismiss={() => setDeleteWebsite(null)}>
+          <WebsiteDeleteForm websiteId={deleteWebsite} onClose={() => setDeleteWebsite(null)} />
         </Modal>
-      </ControlledDialog>
+      )}
     </>
   );
 }

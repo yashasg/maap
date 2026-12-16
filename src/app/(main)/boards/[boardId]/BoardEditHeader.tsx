@@ -1,4 +1,4 @@
-import { Button, LoadingButton, Row } from '@umami/react-zen';
+import { Button, Stack } from '@grafana/ui';
 import { PageHeader } from '@/components/common/PageHeader';
 import { useBoard, useMessages, useNavigation } from '@/components/hooks';
 
@@ -25,14 +25,14 @@ export function BoardDesignHeader() {
 
   return (
     <PageHeader title={title}>
-      <Row gap="3">
-        <Button variant="quiet" onPress={handleCancel}>
+      <Stack gap={1.5}>
+        <Button variant="secondary" fill="text" onClick={handleCancel}>
           {t(labels.cancel)}
         </Button>
-        <LoadingButton variant="primary" onPress={handleSave} isLoading={isPending}>
+        <Button onClick={handleSave} disabled={isPending} aria-busy={isPending}>
           {t(labels.save)}
-        </LoadingButton>
-      </Row>
+        </Button>
+      </Stack>
     </PageHeader>
   );
 }

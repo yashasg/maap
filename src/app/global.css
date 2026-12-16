@@ -29,6 +29,11 @@ body {
   font-size: 0.875rem;
 }
 
+/* Grafana's switch track needs its label to accept explicit width and height. */
+input[role="switch"] + label[for] {
+  display: inline-block;
+}
+
 /* ponytail: static report placeholders avoid another flashing animation, including reduced motion. */
 [data-report-skeleton] [data-slot="skeleton"] {
   animation: none;
