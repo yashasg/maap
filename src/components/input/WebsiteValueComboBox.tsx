@@ -1,16 +1,13 @@
-import { type ComboBoxProps, cn, Label, ListItem, Loading, useDebounce } from '@umami/react-zen';
 import { useEffect, useMemo, useState } from 'react';
-import { ComboBox } from '@/components/common/ComboBox';
+import { ComboBox, type ComboBoxProps } from '@/components/common/ComboBox';
 import { Empty } from '@/components/common/Empty';
 import { useMessages, useTimezone, useWebsiteValuesQuery } from '@/components/hooks';
+import { useDebounce } from '@/components/hooks/useDebounce';
 
 const DEFAULT_PLACEHOLDER = 'Select an item';
 
 export interface WebsiteValueComboBoxProps
-  extends Omit<
-    ComboBoxProps,
-    'children' | 'inputValue' | 'items' | 'onChange' | 'onInputValueChange'
-  > {
+  extends Omit<ComboBoxProps, 'inputValue' | 'items' | 'onChange' | 'onInputValueChange'> {
   websiteId: string;
   type: string;
   additionalType?: string;
@@ -70,32 +67,25 @@ export function WebsiteValueComboBox({
   }, [value, primaryQuery.data, additionalQuery.data]);
 
   return (
-    <div className={cn('flex flex-col gap-1', className)}>
-      {label && <Label>{label}</Label>}
-      <ComboBox
-        {...props}
-        aria-label={props['aria-label'] ?? label}
-        items={items}
-        inputValue={value}
-        placeholder={placeholder}
-        onInputValueChange={value => {
-          setSearch(value);
-          onChange(value);
-        }}
-        renderEmptyState={() =>
-          primaryQuery.isLoading || additionalQuery.isLoading ? (
-            <Loading placement="center" icon="dots" />
-          ) : (
-            <Empty message={t(messages.noResultsFound)} />
-          )
-        }
-      >
-        {items.map(item => (
-          <ListItem key={item} id={item}>
-            {item}
-          </ListItem>
-        ))}
-      </ComboBox>
-    </div>
+    <ComboBox
+      {...props}
+      className={className}
+      label={label}
+      aria-label={props['aria-label'] ?? label}
+      items={items}
+      inputValue={value}
+      placeholder={placeholder}
+      onInputValueChange={value => {
+        setSearch(value);
+        onChange(value);
+      }}
+      renderEmptyState={() =>
+        primaryQuery.isLoading || additionalQuery.isLoading ? (
+          <progress aria-label="Loading" />
+        ) : (
+          <Empty message={t(messages.noResultsFound)} />
+        )
+      }
+    />
   );
 }
