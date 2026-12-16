@@ -53,7 +53,7 @@ function mockSettings(canWrite: boolean) {
     data: {
       websiteId: 'app-1',
       overviewLayout: 'application',
-      colorScheme: 'default',
+      colorScheme: 'high-contrast',
       revenueDisplayMode: 'none',
       canWrite,
     },
@@ -133,13 +133,15 @@ test('persists finite report preferences and keeps delete behind confirmation', 
 
   const { user } = render(<Screen websiteId="app-1" />);
 
-  await user.selectOptions(screen.getByTestId('settings-color-scheme'), 'high-contrast');
+  expect(screen.queryByText(/color scheme/i)).not.toBeInTheDocument();
+  expect(screen.queryByLabelText(/color palette/i)).not.toBeInTheDocument();
+  await user.selectOptions(screen.getByLabelText('Layout'), 'website');
   await user.selectOptions(screen.getByTestId('settings-revenue-mode'), 'revenuecat');
   await user.click(screen.getByTestId('settings-save-preferences'));
 
   expect(settingsMutate).toHaveBeenCalledWith(
     {
-      overviewLayout: 'application',
+      overviewLayout: 'website',
       colorScheme: 'high-contrast',
       revenueDisplayMode: 'revenuecat',
     },

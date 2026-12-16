@@ -12,8 +12,8 @@ const settingsQuery = {
   data: {
     websiteId: 'website-1',
     canWrite: true,
-    overviewLayout: 'application',
-    colorScheme: 'default',
+    overviewLayout: 'website',
+    colorScheme: 'vibrant',
     revenueDisplayMode: 'none',
   },
   error: null,
@@ -108,8 +108,8 @@ test('shows the genuine SDK setup path before revenue is configured', () => {
   fireEvent.click(screen.getByRole('button', { name: 'Enable revenue report' }));
   expect(mutate).toHaveBeenCalledWith(
     {
-      overviewLayout: 'application',
-      colorScheme: 'default',
+      overviewLayout: 'website',
+      colorScheme: 'vibrant',
       revenueDisplayMode: 'revenuecat',
     },
     expect.objectContaining({ onSuccess: expect.any(Function) }),

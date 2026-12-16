@@ -1,10 +1,11 @@
-import { Grid, Stack, Text } from '@grafana/ui';
+import { Grid, Stack, Text, useTheme2 } from '@grafana/ui';
 import { PieChart } from '@/components/charts/PieChart';
 import { LoadingPanel } from '@/components/common/LoadingPanel';
 import { Panel } from '@/components/common/Panel';
 import { useMessages, useUTMMetricsQuery } from '@/components/hooks';
 import { ListTable } from '@/components/metrics/ListTable';
-import { CHART_COLORS, UTM_PARAMS } from '@/lib/constants';
+import { getSeriesColors } from '@/lib/colors';
+import { UTM_PARAMS } from '@/lib/constants';
 
 export interface UTMProps {
   websiteId: string;
@@ -29,12 +30,13 @@ function UTMDimension({ websiteId, startDate, endDate, param }: UTMProps & { par
     error,
     isLoading,
   } = useUTMMetricsQuery({ websiteId, startDate, endDate, type: param });
+  const seriesColors = getSeriesColors(useTheme2());
   const chartData = {
     labels: items.map(({ utm }) => utm),
     datasets: [
       {
         data: items.map(({ views }) => views),
-        backgroundColor: CHART_COLORS,
+        backgroundColor: seriesColors,
         borderWidth: 0,
       },
     ],

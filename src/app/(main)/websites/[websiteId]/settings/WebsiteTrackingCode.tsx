@@ -42,8 +42,7 @@ export function WebsiteTrackingCode({
           aria-label={t(labels.trackingCode)}
           value={code}
           readOnly
-          style={{ resize: 'none' }}
-          className="code-textarea"
+          style={{ resize: 'none', minHeight: 100, fontFamily: '"Roboto Mono", monospace' }}
         />
         <CopyButton value={code} label={t(labels.copy)} />
       </Stack>

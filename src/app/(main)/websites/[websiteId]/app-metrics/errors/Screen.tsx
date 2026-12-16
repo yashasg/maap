@@ -10,7 +10,8 @@ import { useDateParameters, useLocale, usePropertySeriesQuery } from '@/componen
 import { ExternalLink } from '@/components/icons';
 import { ListTable } from '@/components/metrics/ListTable';
 import { renderDateLabels } from '@/lib/charts';
-import { CHART_COLORS, DATA_TYPE, OPERATORS } from '@/lib/constants';
+import { getSeriesColors } from '@/lib/colors';
+import { DATA_TYPE, OPERATORS } from '@/lib/constants';
 import { generateTimeSeries } from '@/lib/date';
 import type { EventDataSeriesPoint, PropertyFilter } from '@/lib/types';
 import layout from '../ReportLayout.module.css';
@@ -150,19 +151,21 @@ function ErrorReportPair({
   const endDate = useMemo(() => new Date(endAt), [endAt]);
   const report = useMemo(() => buildErrorReport(query.data), [query.data]);
   const renderXLabel = useCallback(renderDateLabels(unit, locale), [locale, unit]);
+  const theme = useTheme2();
+  const seriesColors = useMemo(() => getSeriesColors(theme), [theme]);
   const chartData = useMemo(
     () => ({
       datasets: [
         {
           label: 'occurrences',
           data: generateTimeSeries(report.history, startDate, endDate, unit, dateLocale),
-          backgroundColor: CHART_COLORS[0],
-          borderColor: CHART_COLORS[0],
+          backgroundColor: seriesColors[0],
+          borderColor: seriesColors[0],
           borderWidth: 1,
         },
       ],
     }),
-    [dateLocale, endDate, report.history, startDate, unit],
+    [seriesColors, dateLocale, endDate, report.history, startDate, unit],
   );
   const emptyMessage = `No ${label.toLowerCase()} with a stored error ID were reported in this range.`;
 

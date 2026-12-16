@@ -1,5 +1,5 @@
 'use client';
-import { Box, Combobox, Field, Stack, Text } from '@grafana/ui';
+import { Box, Combobox, Field, Stack, Text, useTheme2 } from '@grafana/ui';
 import { colord } from 'colord';
 import { useCallback, useMemo, useState } from 'react';
 import { BarChart } from '@/components/charts/BarChart';
@@ -21,7 +21,8 @@ import { MetricCard } from '@/components/metrics/MetricCard';
 import { MetricLabel } from '@/components/metrics/MetricLabel';
 import { MetricsBar } from '@/components/metrics/MetricsBar';
 import { renderDateLabels } from '@/lib/charts';
-import { CHART_COLORS, WEB_VITALS_THRESHOLDS } from '@/lib/constants';
+import { getSeriesColors } from '@/lib/colors';
+import { WEB_VITALS_THRESHOLDS } from '@/lib/constants';
 import { generateTimeSeries } from '@/lib/date';
 import { formatLongNumber } from '@/lib/format';
 import styles from './Performance.module.css';
@@ -96,12 +97,14 @@ export function Performance({ websiteId, startDate, endDate, unit }: Performance
   const data = chart.data;
   const chartMetric = useShownMetric(selectedMetric, chart.isPlaceholderData);
 
+  const theme = useTheme2();
+  const seriesColors = useMemo(() => getSeriesColors(theme), [theme]);
   const chartData: any = useMemo(() => {
     if (!data?.chart) return { datasets: [] };
 
-    const p50Color = colord(CHART_COLORS[0]);
-    const p75Color = colord(CHART_COLORS[1]);
-    const p95Color = colord(CHART_COLORS[2]);
+    const p50Color = colord(seriesColors[0]);
+    const p75Color = colord(seriesColors[1]);
+    const p95Color = colord(seriesColors[2]);
 
     return {
       datasets: [
@@ -158,7 +161,7 @@ export function Performance({ websiteId, startDate, endDate, unit }: Performance
         },
       ],
     };
-  }, [data, startDate, endDate, unit]);
+  }, [seriesColors, data, startDate, endDate, unit]);
 
   const renderXLabel = useCallback(renderDateLabels(unit, locale), [unit, locale]);
 

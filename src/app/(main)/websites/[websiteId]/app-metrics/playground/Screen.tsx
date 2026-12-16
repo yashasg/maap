@@ -1,8 +1,9 @@
 'use client';
 
-import { Text } from '@grafana/ui';
+import { Button, getInputStyles, Input, Text, TextArea, useTheme2 } from '@grafana/ui';
 import { useEffect, useState } from 'react';
 import { Panel } from '@/components/common/Panel';
+import { ReportTabs } from '@/components/common/ReportTabs';
 import { useApi } from '@/components/hooks/useApi';
 import { useDateParameters } from '@/components/hooks/useDateParameters';
 import { useFilterParameters } from '@/components/hooks/useFilterParameters';
@@ -121,6 +122,146 @@ export default function PlaygroundScreen({ websiteId }: { websiteId: string }) {
     }
   };
 
+  const theme = useTheme2();
+  const input = getInputStyles({ theme }).input;
+  const editor = (
+    <Panel title="Query">
+      <div className={styles.editor}>
+        <ul className={styles.scope} aria-label="Query scope">
+          <li>
+            <span>App scope</span>
+            <strong>Authorized app</strong>
+          </li>
+          <li>
+            <span>Date window</span>
+            <strong>Shared date range</strong>
+          </li>
+          <li>
+            <span>Access</span>
+            <strong>Read-only aggregate</strong>
+          </li>
+          <li>
+            <span>Result size</span>
+            <strong>Bounded result</strong>
+          </li>
+        </ul>
+
+        {mode === 'visual' ? (
+          <div className={styles.fields}>
+            <div className={styles.field}>
+              <label htmlFor="playground-query-type">Query type</label>
+              <select
+                id="playground-query-type"
+                className={input}
+                value={query.queryType}
+                onChange={event =>
+                  handleQueryTypeChange(event.currentTarget.value as PlaygroundQueryType)
+                }
+              >
+                <option value="traffic-timeseries">Traffic time series</option>
+                <option value="custom-events-timeseries">Custom event time series</option>
+              </select>
+              <span className={styles.help}>
+                {query.queryType === 'traffic-timeseries'
+                  ? 'Uses the existing pageviews report and returns pageviews and sessions.'
+                  : 'Uses the existing custom-events series and returns signal counts by name.'}
+              </span>
+            </div>
+
+            <div className={styles.field}>
+              <label htmlFor="playground-granularity">Granularity</label>
+              <select
+                id="playground-granularity"
+                className={input}
+                value={query.granularity}
+                onChange={event => {
+                  setQuery(current => ({
+                    ...current,
+                    granularity: event.currentTarget.value as PlaygroundGranularity,
+                  }));
+                  setResult(null);
+                }}
+              >
+                {GRANULARITIES.map(granularity => (
+                  <option key={granularity} value={granularity}>
+                    {granularity}
+                  </option>
+                ))}
+              </select>
+              <span className={styles.help}>
+                Buckets use the timezone selected in the shared report controls.
+              </span>
+            </div>
+
+            {query.queryType === 'custom-events-timeseries' && (
+              <div className={styles.field}>
+                <label htmlFor="playground-limit">Event names</label>
+                <Input
+                  id="playground-limit"
+                  type="number"
+                  min={1}
+                  max={50}
+                  step={1}
+                  value={query.limit ?? 10}
+                  onChange={event => {
+                    setQuery(current => ({
+                      ...current,
+                      limit: Number(event.currentTarget.value),
+                    }));
+                    setResult(null);
+                  }}
+                />
+                <span className={styles.help}>Between 1 and 50 event names.</span>
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className={styles.field}>
+            <label htmlFor="playground-json">Structured query</label>
+            <TextArea
+              id="playground-json"
+              style={{
+                minHeight: 200,
+                fontFamily: theme.typography.fontFamilyMonospace,
+                tabSize: 2,
+              }}
+              value={jsonSource}
+              spellCheck={false}
+              onChange={event => {
+                setJsonSource(event.currentTarget.value);
+                setResult(null);
+              }}
+            />
+            <span className={styles.help}>
+              Accepted keys: queryType, granularity, and limit. Unknown keys are rejected.
+            </span>
+          </div>
+        )}
+
+        <div className={styles.notice}>
+          <strong>Supported:</strong> app-scoped traffic and custom-event time series. The shared
+          date range, timezone, and Test Mode selection are applied when the query runs.{' '}
+          <strong>Not supported:</strong> SQL, scripts, mutations, joins, schema access, or custom
+          authorization and date overrides.
+        </div>
+
+        {error && (
+          <div className={styles.error} role="alert">
+            {error}
+          </div>
+        )}
+
+        <div className={styles.actions}>
+          <span className={styles.help}>
+            Results come directly from Maap&apos;s existing authorized analytics APIs.
+          </span>
+          <Button disabled={isRunning} onClick={runQuery}>
+            {isRunning ? 'Running query…' : 'Run query'}
+          </Button>
+        </div>
+      </div>
+    </Panel>
+  );
   return (
     <section className={styles.screen}>
       <header className={styles.heading}>
@@ -130,168 +271,15 @@ export default function PlaygroundScreen({ websiteId }: { websiteId: string }) {
         </Text>
       </header>
 
-      <div className={styles.editorTabs} role="tablist" aria-label="Query editor mode">
-        <button
-          className={styles.tab}
-          type="button"
-          role="tab"
-          aria-selected={mode === 'visual'}
-          aria-controls="playground-editor"
-          onClick={() => handleModeChange('visual')}
-        >
-          Visual editor
-        </button>
-        <button
-          className={styles.tab}
-          type="button"
-          role="tab"
-          aria-selected={mode === 'json'}
-          aria-controls="playground-editor"
-          onClick={() => handleModeChange('json')}
-        >
-          JSON editor
-        </button>
-      </div>
-
-      <Panel title="Query">
-        <div id="playground-editor" className={styles.editor} role="tabpanel">
-          <ul className={styles.scope} aria-label="Query scope">
-            <li>
-              <span>App scope</span>
-              <strong>Authorized app</strong>
-            </li>
-            <li>
-              <span>Date window</span>
-              <strong>Shared date range</strong>
-            </li>
-            <li>
-              <span>Access</span>
-              <strong>Read-only aggregate</strong>
-            </li>
-            <li>
-              <span>Result size</span>
-              <strong>Bounded result</strong>
-            </li>
-          </ul>
-
-          {mode === 'visual' ? (
-            <div className={styles.fields}>
-              <div className={styles.field}>
-                <label htmlFor="playground-query-type">Query type</label>
-                <select
-                  id="playground-query-type"
-                  className={styles.select}
-                  value={query.queryType}
-                  onChange={event =>
-                    handleQueryTypeChange(event.currentTarget.value as PlaygroundQueryType)
-                  }
-                >
-                  <option value="traffic-timeseries">Traffic time series</option>
-                  <option value="custom-events-timeseries">Custom event time series</option>
-                </select>
-                <span className={styles.help}>
-                  {query.queryType === 'traffic-timeseries'
-                    ? 'Uses the existing pageviews report and returns pageviews and sessions.'
-                    : 'Uses the existing custom-events series and returns signal counts by name.'}
-                </span>
-              </div>
-
-              <div className={styles.field}>
-                <label htmlFor="playground-granularity">Granularity</label>
-                <select
-                  id="playground-granularity"
-                  className={styles.select}
-                  value={query.granularity}
-                  onChange={event => {
-                    setQuery(current => ({
-                      ...current,
-                      granularity: event.currentTarget.value as PlaygroundGranularity,
-                    }));
-                    setResult(null);
-                  }}
-                >
-                  {GRANULARITIES.map(granularity => (
-                    <option key={granularity} value={granularity}>
-                      {granularity}
-                    </option>
-                  ))}
-                </select>
-                <span className={styles.help}>
-                  Buckets use the timezone selected in the shared report controls.
-                </span>
-              </div>
-
-              {query.queryType === 'custom-events-timeseries' && (
-                <div className={styles.field}>
-                  <label htmlFor="playground-limit">Event names</label>
-                  <input
-                    id="playground-limit"
-                    className={styles.numberInput}
-                    type="number"
-                    min={1}
-                    max={50}
-                    step={1}
-                    value={query.limit ?? 10}
-                    onChange={event => {
-                      setQuery(current => ({
-                        ...current,
-                        limit: Number(event.currentTarget.value),
-                      }));
-                      setResult(null);
-                    }}
-                  />
-                  <span className={styles.help}>Between 1 and 50 event names.</span>
-                </div>
-              )}
-            </div>
-          ) : (
-            <div className={styles.field}>
-              <label htmlFor="playground-json">Structured query</label>
-              <textarea
-                id="playground-json"
-                className={styles.jsonEditor}
-                value={jsonSource}
-                spellCheck={false}
-                onChange={event => {
-                  setJsonSource(event.currentTarget.value);
-                  setResult(null);
-                }}
-              />
-              <span className={styles.help}>
-                Accepted keys: queryType, granularity, and limit. Unknown keys are rejected.
-              </span>
-            </div>
-          )}
-
-          <div className={styles.notice}>
-            <strong>Supported:</strong> app-scoped traffic and custom-event time series. The shared
-            date range, timezone, and Test Mode selection are applied when the query runs.{' '}
-            <strong>Not supported:</strong> SQL, scripts, mutations, joins, schema access, or custom
-            authorization and date overrides.
-          </div>
-
-          {error && (
-            <div className={styles.error} role="alert">
-              {error}
-            </div>
-          )}
-
-          <div className={styles.actions}>
-            <span className={styles.help}>
-              Results come directly from Maap&apos;s existing authorized analytics APIs.
-            </span>
-            <button
-              className={styles.runButton}
-              type="button"
-              disabled={isRunning}
-              onClick={runQuery}
-            >
-              {isRunning ? 'Running query…' : 'Run query'}
-            </button>
-          </div>
-        </div>
-      </Panel>
-
+      <ReportTabs
+        aria-label="Query editor mode"
+        value={mode}
+        onChange={next => handleModeChange(next === 'json' ? 'json' : 'visual')}
+        items={[
+          { id: 'visual', label: 'Visual editor', content: editor },
+          { id: 'json', label: 'JSON editor', content: editor },
+        ]}
+      />
       <Panel title="Query result">
         <div aria-live="polite">
           {!result ? (

@@ -1,6 +1,6 @@
 .screen {
   display: grid;
-  gap: 1.5rem;
+  gap: 16px;
 }
 
 .screen > *,
@@ -31,7 +31,7 @@
 .grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1rem;
+  gap: 12px;
 }
 
 .card {
@@ -51,7 +51,7 @@
   display: grid;
   grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
   align-items: center;
-  gap: 1rem;
+  gap: 12px;
   min-height: 15rem;
 }
 
@@ -77,7 +77,7 @@
 .swatch {
   width: 0.625rem;
   height: 0.625rem;
-  border-radius: 999px;
+  border-radius: var(--gf-radius-default);
 }
 
 .label {
@@ -88,7 +88,7 @@
 }
 
 .count {
-  color: var(--zen-fg-muted);
+  color: var(--gf-text-secondary);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -96,7 +96,7 @@
 .footer {
   margin-top: auto;
   padding-top: 0.75rem;
-  border-top: 1px solid var(--zen-border);
+  border-top: 1px solid var(--gf-border-weak);
   font-variant-numeric: tabular-nums;
 }
 

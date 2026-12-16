@@ -101,11 +101,11 @@ export default function ParametersScreen({ websiteId }: { websiteId: string }) {
                   label: 'Name',
                   width: 'minmax(0, 1fr)',
                   render: (row: ParameterRow) => (
-                    <span style={{ display: 'flex', minWidth: 0, fontFamily: 'monospace' }}>
+                    <code style={{ display: 'flex', minWidth: 0 }}>
                       <Text truncate title={row.propertyName}>
                         {row.propertyName}
                       </Text>
-                    </span>
+                    </code>
                   ),
                 },
                 {

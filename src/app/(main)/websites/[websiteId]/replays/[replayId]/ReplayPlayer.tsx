@@ -169,9 +169,9 @@ export function ReplayPlayer({ events }: { events: any[] }) {
             maxWidth: '100%',
             height: showUnavailable ? playerHeight : playerOuterHeight,
             overflow: 'hidden',
-            borderRadius: '8px',
-            border: '1px solid var(--zen-border)',
-            background: 'var(--zen-surface-sunken)',
+            borderRadius: 'var(--gf-radius-default)',
+            border: '1px solid var(--gf-border-weak)',
+            background: 'var(--gf-background-canvas)',
           }}
         >
           <div

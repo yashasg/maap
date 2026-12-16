@@ -1,12 +1,13 @@
 'use client';
 
-import { Box, Stack, Text } from '@grafana/ui';
+import { Box, Stack, Text, useTheme2 } from '@grafana/ui';
 import { useMemo } from 'react';
 import { DistributionBarChart } from '@/components/charts/DistributionBarChart';
 import { Empty } from '@/components/common/Empty';
 import { LoadingPanel } from '@/components/common/LoadingPanel';
 import { RecordsTable } from '@/components/common/RecordsTable';
 import { useMessages, useMobile, useSessionDataActivityStatsQuery } from '@/components/hooks';
+import { getSeriesColors } from '@/lib/colors';
 import { formatLongNumber } from '@/lib/format';
 import type { PropertyFilter, PropertyLeaderboardRow } from '@/lib/types';
 
@@ -23,6 +24,7 @@ export function SessionPropertyChart({
   const rows: PropertyLeaderboardRow[] = statsQuery.data ?? [];
   const { t, labels } = useMessages();
   const { isPhone } = useMobile();
+  const seriesColors = getSeriesColors(useTheme2());
   const activeTable = useMemo(() => rows.filter(row => row.activity > 0).slice(0, 10), [rows]);
   const chartData = useMemo(
     () =>
@@ -51,22 +53,22 @@ export function SessionPropertyChart({
                   {
                     label: t(labels.visitors),
                     values: chartData.map(row => row.values.sessions),
-                    backgroundColor: 'rgba(59, 130, 246, 0.80)',
+                    backgroundColor: seriesColors[0],
                   },
                   {
                     label: t(labels.visits),
                     values: chartData.map(row => row.values.visits),
-                    backgroundColor: 'rgba(16, 185, 129, 0.80)',
+                    backgroundColor: seriesColors[1],
                   },
                   {
                     label: t(labels.views),
                     values: chartData.map(row => row.values.views),
-                    backgroundColor: 'rgba(245, 158, 11, 0.80)',
+                    backgroundColor: seriesColors[2],
                   },
                   {
                     label: t(labels.events),
                     values: chartData.map(row => row.values.events),
-                    backgroundColor: 'rgba(244, 114, 182, 0.80)',
+                    backgroundColor: seriesColors[3],
                   },
                 ]}
                 stacked={true}

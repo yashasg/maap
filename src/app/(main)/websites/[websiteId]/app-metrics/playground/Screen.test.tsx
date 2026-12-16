@@ -56,7 +56,9 @@ test('runs an authorized traffic query and renders the real API response', async
 test('rejects unsupported JSON input without sending a request', async () => {
   const { user } = render(<PlaygroundScreen websiteId="website-1" />);
 
-  await user.click(screen.getByRole('tab', { name: 'JSON editor' }));
+  screen.getByRole('tab', { name: 'Visual editor', selected: true }).focus();
+  await user.keyboard('{ArrowRight}{Enter}');
+  expect(screen.getByRole('tabpanel', { name: 'JSON editor' })).toBeVisible();
   fireEvent.change(screen.getByLabelText('Structured query'), {
     target: {
       value:

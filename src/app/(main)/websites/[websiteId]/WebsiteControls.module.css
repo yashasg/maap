@@ -4,17 +4,17 @@
   flex-grow: 1;
   flex-wrap: wrap;
   align-items: center;
-  gap: 1rem;
+  gap: 8px;
   min-width: 0;
 }
 
 /* Reserve the platform buttons' height while their values are loading. */
 .dashboard {
-  min-height: 2.25rem;
+  min-height: 36px;
 }
 
 @media (pointer: coarse) {
   .dashboard {
-    min-height: 2.75rem;
+    min-height: 44px;
   }
 }

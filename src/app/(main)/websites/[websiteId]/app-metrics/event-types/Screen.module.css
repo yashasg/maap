@@ -22,13 +22,13 @@
 }
 
 .table thead {
-  background: var(--zen-surface-sunken);
+  background: var(--gf-background-secondary);
 }
 
 .table th {
-  border-bottom: 1px solid var(--zen-border);
-  color: var(--zen-fg-muted);
-  font-size: 0.8125rem;
+  border-bottom: 1px solid var(--gf-border-weak);
+  color: var(--gf-text-secondary);
+  font-size: 0.857rem;
   font-weight: 600;
 }
 
@@ -40,17 +40,17 @@
 }
 
 .table tbody tr + tr {
-  border-top: 1px solid var(--zen-border);
+  border-top: 1px solid var(--gf-border-weak);
 }
 
 .table tbody tr:hover {
-  background: var(--zen-surface-sunken);
+  background: var(--gf-background-secondary);
 }
 
 .eventLink {
   display: inline-block;
   max-width: 100%;
-  color: var(--zen-fg);
+  color: var(--gf-text-primary);
   font-weight: 600;
   overflow-wrap: anywhere;
   text-decoration: none;
@@ -62,14 +62,14 @@
 }
 
 .eventLink:focus-visible {
-  border-radius: 0.25rem;
-  outline: 2px solid var(--zen-focus-ring, var(--zen-primary));
+  border-radius: var(--gf-radius-default);
+  outline: 2px solid var(--gf-accent-main);
   outline-offset: 2px;
 }
 
 .noteRow {
   padding: 0.75rem 1.5rem 1.25rem;
-  border-top: 1px solid var(--zen-border);
+  border-top: 1px solid var(--gf-border-weak);
 }
 
 .note {

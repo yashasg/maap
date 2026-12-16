@@ -1,10 +1,10 @@
+import { useTheme2 } from '@grafana/ui';
 import { format } from 'date-fns';
 import { useTranslations } from 'next-intl';
 import { useCallback, useMemo } from 'react';
 import { BarChart } from '@/components/charts/BarChart';
 import type { GoogleAdsRow } from '@/components/hooks';
 import { useLocale } from '@/components/hooks';
-import { useTheme } from '@/components/hooks/useTheme';
 import { renderDateLabels } from '@/lib/charts';
 import { getThemeColors } from '@/lib/colors';
 import { DATE_FUNCTIONS, generateTimeSeries } from '@/lib/date';
@@ -50,7 +50,7 @@ export function GoogleAdsChart({
   unit,
 }: GoogleAdsChartProps) {
   const t = useTranslations('googleAds');
-  const { theme } = useTheme();
+  const theme = useTheme2();
   const { locale, dateLocale } = useLocale();
   const { colors } = useMemo(() => getThemeColors(theme), [theme]);
   const chartUnit = unit === 'minute' || unit === 'hour' ? 'day' : unit;

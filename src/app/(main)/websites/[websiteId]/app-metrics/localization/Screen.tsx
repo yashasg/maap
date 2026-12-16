@@ -1,13 +1,13 @@
 'use client';
 
-import { Stack, Text } from '@grafana/ui';
+import { Stack, Text, useTheme2 } from '@grafana/ui';
 import { useMemo } from 'react';
 import { PieChart } from '@/components/charts/PieChart';
 import { LoadingPanel } from '@/components/common/LoadingPanel';
 import { Panel } from '@/components/common/Panel';
 import { usePropertyValuesQuery } from '@/components/hooks';
 import { ListTable } from '@/components/metrics/ListTable';
-import { CHART_COLORS } from '@/lib/constants';
+import { getSeriesColors } from '@/lib/colors';
 import layout from '../ReportLayout.module.css';
 
 interface LocalizationScreenProps {
@@ -98,18 +98,20 @@ function LocalizationCard({
       percent: total ? (row.count / total) * 100 : 0,
     }));
   }, [rows]);
+  const theme = useTheme2();
+  const seriesColors = useMemo(() => getSeriesColors(theme), [theme]);
   const chartData = useMemo(
     () => ({
       labels: rows.map(row => row.label),
       datasets: [
         {
           data: rows.map(row => row.count),
-          backgroundColor: CHART_COLORS,
+          backgroundColor: seriesColors,
           borderWidth: 0,
         },
       ],
     }),
-    [rows],
+    [seriesColors, rows],
   );
 
   return (

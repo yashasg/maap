@@ -1,13 +1,13 @@
 'use client';
 
-import { Stack, Text } from '@grafana/ui';
+import { Stack, Text, useTheme2 } from '@grafana/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import { PageHeader } from '@/components/common/PageHeader';
 import { useApi } from '@/components/hooks/useApi';
 import { useDateParameters } from '@/components/hooks/useDateParameters';
 import { useNavigation } from '@/components/hooks/useNavigation';
-import { CHART_COLORS } from '@/lib/constants';
+import { getSeriesColors } from '@/lib/colors';
 import styles from '../Lifecycle.module.css';
 import {
   CardGrid,
@@ -326,6 +326,7 @@ function SeriesCard(props: SeriesProps) {
 }
 
 function BreakdownCard({ title, points }: { title: string; points: RetentionPoint[] }) {
+  const seriesColors = getSeriesColors(useTheme2());
   const visible = useMemo(() => {
     const ranked = [...points]
       .filter(point => point.count > 0)
@@ -345,7 +346,7 @@ function BreakdownCard({ title, points }: { title: string; points: RetentionPoin
   const stops = visible.map((point, index) => {
     const start = cursor;
     cursor += total ? (point.count / total) * 100 : 0;
-    return `${CHART_COLORS[index % CHART_COLORS.length]} ${start}% ${cursor}%`;
+    return `${seriesColors[index % seriesColors.length]} ${start}% ${cursor}%`;
   });
 
   return (
@@ -373,7 +374,7 @@ function BreakdownCard({ title, points }: { title: string; points: RetentionPoin
               <li key={point.key}>
                 <span
                   className={styles.swatch}
-                  style={{ backgroundColor: CHART_COLORS[index % CHART_COLORS.length] }}
+                  style={{ backgroundColor: seriesColors[index % seriesColors.length] }}
                 />
                 <span>{point.label}</span>
                 <strong>{number.format(point.count)}</strong>

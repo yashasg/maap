@@ -166,8 +166,7 @@ export function WebsiteReplaySettings({ websiteId }: { websiteId: string }) {
               aria-label={t(labels.recorderCode)}
               value={recorderCode}
               readOnly
-              style={{ resize: 'none' }}
-              className="code-textarea"
+              style={{ resize: 'none', minHeight: 100, fontFamily: '"Roboto Mono", monospace' }}
             />
             <CopyButton value={recorderCode} label={t(labels.copy)} />
           </Stack>
