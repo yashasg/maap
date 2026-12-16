@@ -1,6 +1,11 @@
+import { clientComponent } from '@/app/clientComponent';
 import { useDateRange, useNavigation } from '@/components/hooks';
 import { getMonthDateRangeValue } from '@/lib/date';
-import { MonthSelect } from './MonthSelect';
+
+const MonthSelect = clientComponent(
+  async () => (await import('./MonthSelect')).MonthSelect,
+  <progress aria-label="Loading" style={{ height: 32 }} />,
+);
 
 export function MonthFilter() {
   const { router, updateParams } = useNavigation();
