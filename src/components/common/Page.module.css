@@ -34,9 +34,8 @@
 }
 
 .title {
-  font-size: 1.125rem;
-  font-weight: 600;
-  line-height: 1.25;
+  font-size: 18px;
+  line-height: 22px;
 }
 
 .icon > svg {
@@ -58,7 +57,8 @@
   }
 
   .title {
-    font-size: 1.5rem;
+    font-size: 24px;
+    line-height: 28px;
   }
 
   .grid[data-layout="two"] {
@@ -77,6 +77,7 @@
 
 @media (min-width: 1024px) {
   .title {
-    font-size: 1.875rem;
+    font-size: 2rem;
+    line-height: 32px;
   }
 }

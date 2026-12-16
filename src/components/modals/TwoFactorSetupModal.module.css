@@ -4,21 +4,19 @@
   max-height: 95dvh;
   overflow: auto;
   margin: auto;
-  border: 1px solid var(--zen-border);
-  border-radius: var(--zen-radius);
-  background: var(--zen-surface);
-  color: var(--zen-fg);
+  border: 1px solid var(--gf-border-weak);
+  border-radius: var(--gf-radius-default);
+  background: var(--gf-background-primary);
+  color: var(--gf-text-primary);
   padding: min(5vw, 24px);
   overflow-wrap: anywhere;
 }
 
 .twoFactorSetupModal::backdrop {
-  background: rgb(0 0 0 / 50%);
+  background: var(--dialog-backdrop);
 }
 
 .twoFactorSetupModal h2 {
-  font-size: 1.25rem;
-  font-weight: 600;
   margin-bottom: 16px;
 }
 

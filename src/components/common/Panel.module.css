@@ -4,9 +4,9 @@
   flex-direction: column;
   gap: 12px;
   padding: 24px 12px;
-  border: 1px solid var(--zen-border);
-  border-radius: var(--zen-radius);
-  background-color: var(--zen-surface);
+  border: 1px solid var(--gf-border-weak);
+  border-radius: var(--gf-radius-default);
+  background-color: var(--gf-background-primary);
 }
 
 @media (min-width: 768px) {

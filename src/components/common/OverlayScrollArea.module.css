@@ -1,9 +1,7 @@
 .root {
-  --overlay-scrollbar-track: var(--zen-palette-50);
-  --overlay-scrollbar-thumb: var(--zen-palette-300);
   overscroll-behavior: contain;
   scrollbar-width: thin;
-  scrollbar-color: var(--overlay-scrollbar-thumb) var(--overlay-scrollbar-track);
+  scrollbar-color: var(--gf-border-strong) var(--gf-background-secondary);
 }
 
 .collapsed {
@@ -14,13 +12,8 @@
   padding-inline-end: var(--overlay-scrollbar-viewport-padding-right, 0);
 }
 
-[data-theme="dark"] .root {
-  --overlay-scrollbar-track: var(--zen-palette-800);
-  --overlay-scrollbar-thumb: var(--zen-palette-600);
-}
-
 .container {
-  --overlay-scroll-indicator-background: var(--zen-surface);
+  --overlay-scroll-indicator-background: var(--gf-background-primary);
   position: relative;
   display: flex;
   flex-direction: column;
@@ -77,18 +70,18 @@
   height: 20px;
   padding: 0;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--gf-radius-sm);
   background: none;
-  color: var(--zen-fg-muted);
+  color: var(--gf-text-secondary);
   cursor: pointer;
   pointer-events: auto;
 }
 
 .indicatorButton:hover {
-  color: var(--zen-fg);
+  color: var(--gf-text-primary);
 }
 
 .indicatorButton:focus-visible {
-  outline: 2px solid var(--zen-focus-ring);
+  outline: 2px solid var(--gf-primary-border);
   outline-offset: 1px;
 }

@@ -14,7 +14,7 @@
 .platform {
   max-width: min(14rem, 100%);
   min-width: 0;
-  min-height: 2.25rem;
+  min-height: 32px;
 }
 
 .platform bdi {
@@ -32,6 +32,6 @@
 
 @media (pointer: coarse) {
   .platform {
-    min-height: 2.75rem;
+    min-height: 44px;
   }
 }

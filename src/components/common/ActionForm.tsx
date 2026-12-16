@@ -5,7 +5,7 @@ export function ActionForm({ label, description, children }) {
     >
       <div style={{ display: 'grid', gap: 8 }}>
         <strong>{label}</strong>
-        <span style={{ color: 'var(--zen-fg-muted)' }}>{description}</span>
+        <span style={{ color: 'var(--gf-text-secondary)' }}>{description}</span>
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>{children}</div>
     </div>

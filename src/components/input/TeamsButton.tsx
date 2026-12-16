@@ -52,11 +52,11 @@ export function TeamsButton({ compact = false }: { compact?: boolean }) {
           <Menu.Item
             key={id}
             label={name}
-            icon="users-alt"
+            icon={billingStatus === 'past_due' ? 'exclamation-triangle' : 'users-alt'}
+            iconColor={billingStatus === 'past_due' ? 'var(--gf-warning-text)' : undefined}
             role="menuitemradio"
             active={id === teamId}
             ariaChecked={id === teamId}
-            className={billingStatus === 'past_due' ? 'opacity-50' : undefined}
             onClick={() => handleNavigate(getUrl(`/teams/${id}`))}
           />
         ))}

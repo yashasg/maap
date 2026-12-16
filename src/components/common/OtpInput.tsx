@@ -125,9 +125,9 @@ export function OtpInput({
             minWidth: 0,
             height: 36,
             textAlign: 'center',
-            border: '1px solid var(--zen-border-strong)',
-            borderRadius: 4,
-            background: 'var(--zen-surface)',
+            border: '1px solid var(--gf-border-strong)',
+            borderRadius: 'var(--gf-radius-sm)',
+            background: 'var(--gf-background-primary)',
           }}
         />
       ))}

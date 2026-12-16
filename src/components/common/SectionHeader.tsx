@@ -30,8 +30,8 @@ export function SectionHeader({
     >
       <div className={styles.titleRow}>
         {icon && <span className={styles.icon}>{icon}</span>}
-        {title && <h2 style={{ fontSize: '1.125rem', fontWeight: 600 }}>{title}</h2>}
-        {description && <span style={{ color: 'var(--zen-fg-muted)' }}>{description}</span>}
+        {title && <h2 style={{ fontSize: 18, lineHeight: '22px' }}>{title}</h2>}
+        {description && <span style={{ color: 'var(--gf-text-secondary)' }}>{description}</span>}
       </div>
       <div style={{ display: 'flex', justifyContent: 'flex-end' }}>{children}</div>
     </div>

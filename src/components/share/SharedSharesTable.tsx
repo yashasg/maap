@@ -4,7 +4,7 @@ import { useConfig, useMessages, useMobile } from '@/components/hooks';
 import { ExternalLink } from '@/components/icons';
 
 const desktopGridTemplateColumns = 'minmax(180px, 1fr) minmax(0, 2fr) auto';
-const rowBorder = '1px solid var(--zen-border)';
+const rowBorder = '1px solid var(--gf-border-weak)';
 
 export interface ShareRow {
   id: string;
@@ -106,15 +106,22 @@ function ShareUrlCell({ url, value }: { url: string; value: string }) {
     <div style={{ display: 'flex', alignItems: 'center', gap: 4, minWidth: 0, width: '100%' }}>
       <a
         title={url}
-        style={{ minWidth: 0, flex: 1, overflowWrap: 'anywhere', marginInlineEnd: 8 }}
+        style={{
+          minWidth: 0,
+          flex: 1,
+          overflowWrap: 'anywhere',
+          marginInlineEnd: 8,
+          color: 'var(--gf-text-link)',
+          textDecoration: 'underline',
+          textUnderlineOffset: 4,
+        }}
         href={url}
         target="_blank"
         rel="noreferrer"
-        className="underline decoration-edge underline-offset-4 hover:text-foreground-primary hover:decoration-primary"
       >
         {value}
       </a>
-      <ExternalLink size={16} style={{ flexShrink: 0, color: 'var(--zen-fg-muted)' }} />
+      <ExternalLink size={16} style={{ flexShrink: 0, color: 'var(--gf-text-secondary)' }} />
       <CopyButton value={url} label="Copy URL" />
     </div>
   );

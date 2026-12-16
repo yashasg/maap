@@ -34,12 +34,12 @@ export function Pager({ page, pageSize, count, isCapped, onPageChange }: PagerPr
 
   return (
     <Stack alignItems="center" justifyContent="space-between" gap={1.5} grow={1} wrap>
-      <span style={{ color: 'var(--zen-fg-muted)' }}>
+      <span style={{ color: 'var(--gf-text-secondary)' }}>
         {t(labels.numberOfRecords, { x: displayCount })}
       </span>
       {showNavigation && (
         <Stack alignItems="center" gap={1.5}>
-          <span style={{ color: 'var(--zen-fg-muted)', whiteSpace: 'nowrap' }}>
+          <span style={{ color: 'var(--gf-text-secondary)', whiteSpace: 'nowrap' }}>
             {t(labels.pageOf, {
               current: page.toLocaleString(),
               total: maxPage.toLocaleString(),
