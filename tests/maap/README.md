@@ -1,5 +1,36 @@
 # TelemetryDeck adapter tests
 
+## Browser performance comparison
+
+From each clean revision, build once and preserve a **local** snapshot outside git. Keep the same toolchain, flags and local font setup on both sides. Never redistribute the licensed font. Run builds serially.
+
+```sh
+export NEXT_TELEMETRY_DISABLED=1 RAYON_NUM_THREADS=2 CIRCLE_NODE_TOTAL=3 TOKIO_WORKER_THREADS=2 TZ=UTC
+export SKIP_BUILD_GEO=1 DATABASE_URL=postgresql://bench@127.0.0.1:45834/postgres
+pnpm build:docker
+# Ensure the revision's runtime fonts are present in public/fonts before copying.
+dest=$(mktemp -d /tmp/maap-assets-XXXXXX)
+cp -R .next/standalone/. "$dest/"
+cp -R public "$dest/"
+cp -R .next/static "$dest/.next/"
+git rev-parse HEAD > "$dest/REVISION"
+echo "$dest"
+```
+
+Set `base` and `candidate` to those directories. Use Node 22.23.4+, Playwright Chromium and PostgreSQL with `pgcrypto` on PATH as a non-root user. The runner creates a private Unix-socket cluster, applies the migrations and `browser-seed.sql`, and runs two loopback servers on 45831–45832. No existing database or running application is used.
+
+```sh
+cargo build --locked --release -j 2 --manifest-path rust/Cargo.toml --target-dir rust/target
+node tests/maap/browser-benchmark.mjs "$base" "$base" 3 > /tmp/maap-noise.json
+node tests/maap/browser-benchmark.mjs "$base" "$candidate" 3 > /tmp/maap-comparison.json
+```
+
+Use `MAAP_SERVER=node` for a separate Next run. Use `MOBILE=1` for 390×844, 4× CPU slowdown, 80 ms latency and 10/2 Mbps down/up. Default is 1440×900, unthrottled. Run 20 alternating pairs on an idle host for sign-off. Each cold route gets a new context; search → Overview → Versions → Back, the Manage menu and board filters use the primed context. No request routing or cache override.
+
+JSON contains per-run request/resource traces and per-scenario median and p75 deltas. Sizes are encoded response body bytes (cache hits count zero); Rust JS/CSS is checked against `.br` files. `readyJs`/`readyStatic` stop at usable content; `js`/`staticBytes` include another 750 ms. `firstMs` and `usableMs` use visible seeded content, `nextPaintMs` is a two-frame lab proxy, not field INP. Expected anonymous verification 401s and RSC probes remain counted. Failed data loads or missing content abort; page errors and any positive candidate p75 delta exit 2 after writing JSON. Investigate increases individually, including timing noise. These journeys alone do not establish full release parity.
+
+## Backend tests
+
 Run `python3 tests/maap/benchmark.py` with Cargo and PostgreSQL (including `pg_stat_statements`) on PATH for a disposable mixed-load run. Add `--contention` to overlap the original six requests with an identical Overview, adjacent current/previous periods and Versions. Use `--pool 1 --smoke` for a small-pool correctness check. Compare like-for-like runs: SQL counters cover the trial database through the last wave, Rust CPU and peak RSS are sampled with `ps`, and pool acquisition is cumulative per ingestion batch logged at 1 ms or slower. HTTP or data mismatches abort the run.
 
 Migration 36 projects five Overview dimensions and string `platform` values from each `event_data` insert, including Node, Rust and synthetic batches. Existing events retain raw reads until Rust fills their columns in transactions of up to 500 events, pausing 100 ms between batches. The worker resumes unfinished rows on restart. Check progress with `SELECT count(*) FROM website_event WHERE NOT dimensions_ready;`. No properties are synthesized or removed.
