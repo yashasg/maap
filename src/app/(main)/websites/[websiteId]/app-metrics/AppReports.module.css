@@ -44,8 +44,8 @@
   gap: 0.5rem 0.75rem;
   width: 100%;
   padding: 0.5rem var(--report-gutter, 1.25rem);
-  background: var(--zen-status-error);
-  color: #fff;
+  background: var(--report-test-bg, var(--zen-status-error));
+  color: var(--report-test-fg, #fff);
   font-size: 0.8125rem;
   line-height: 1.4;
   box-sizing: border-box;
@@ -53,10 +53,10 @@
 .testBannerButton {
   min-height: 1.75rem;
   padding: 0.125rem 0.625rem;
-  border: 1px solid rgba(255, 255, 255, 0.75);
+  border: 1px solid var(--report-test-fg, rgba(255, 255, 255, 0.75));
   border-radius: 999px;
   background: transparent;
-  color: #fff;
+  color: inherit;
   cursor: pointer;
   font: inherit;
   font-weight: 600;
@@ -65,7 +65,7 @@
   background: rgba(255, 255, 255, 0.14);
 }
 .testBannerButton:focus-visible {
-  outline: 2px solid #fff;
+  outline: 2px solid currentColor;
   outline-offset: 2px;
 }
 .summaryError {

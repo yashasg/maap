@@ -23,18 +23,31 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   revenueDisplayMode: 'none',
 };
 
+const aubergine = '#512049';
+const silver = '#d6d7df';
+const marigold = '#ffcb32';
+
+// Shared with the report shell without loading Grafana outside the lazy Overview.
+export function overviewColors(dark: boolean) {
+  return {
+    primary: dark ? '#dfa3d4' : aubergine,
+    onPrimary: dark ? '#30142c' : '#ffffff',
+    secondary: marigold,
+    onSecondary: aubergine,
+    canvas: dark ? '#191a1e' : silver,
+    surface: dark ? '#26272d' : '#fafafd',
+    raised: dark ? '#303137' : '#e9eaef',
+    subtle: dark ? '#383940' : '#edeef3',
+    border: dark ? '#494b55' : '#c8cad4',
+    text: dark ? '#f6f6f9' : '#2b1929',
+    muted: dark ? '#c4c5cf' : '#585963',
+    // Use a deeper marigold for thin strokes on a light surface.
+    comparison: dark ? marigold : '#996900',
+  };
+}
+
 export const APP_COLOR_PALETTES: Record<AppColorScheme, readonly string[]> = {
-  default: [
-    '#ee8b72',
-    '#f4bd38',
-    '#9edb3a',
-    '#45c9a7',
-    '#3cc5d8',
-    '#55b3de',
-    '#76a7e5',
-    '#cf78df',
-    '#eb7892',
-  ],
+  default: [aubergine, marigold, silver],
   vibrant: ['#f47f68', '#f7b927', '#dfe923', '#219bc4', '#277c9f', '#bd654e', '#d452c3', '#e35e89'],
   'high-contrast': [
     '#ef806a',

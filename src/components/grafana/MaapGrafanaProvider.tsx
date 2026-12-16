@@ -2,6 +2,7 @@
 import { createTheme, ThemeContext } from '@grafana/data';
 import { useTheme } from '@umami/react-zen';
 import type { ReactNode } from 'react';
+import { overviewColors } from '@/lib/app-settings';
 
 // Grafana resolves SVGs relative to the current report URL unless given its build root.
 if (typeof window !== 'undefined') {
@@ -10,28 +11,50 @@ if (typeof window !== 'undefined') {
 
 function maapTheme(mode: 'light' | 'dark') {
   const dark = mode === 'dark';
-  const primary = { main: dark ? '#60a5fa' : '#1d4ed8', contrastText: dark ? '#171717' : '#fff' };
-  const surface = dark ? '#171717' : '#fff';
-  const raised = dark ? '#262626' : '#fafafa';
+  const colors = overviewColors(dark);
+  const primary = {
+    main: colors.primary,
+    contrastText: colors.onPrimary,
+    text: colors.primary,
+    border: colors.primary,
+  };
   return createTheme({
     name: `Maap ${mode}`,
     colors: {
       mode,
       primary,
       accent: primary,
+      secondary: {
+        main: colors.secondary,
+        contrastText: colors.onSecondary,
+        text: colors.comparison,
+        border: colors.comparison,
+        subtleBorder: colors.comparison,
+      },
       text: {
-        primary: dark ? '#f5f5f5' : '#171717',
-        secondary: dark ? '#a3a3a3' : '#525252',
+        primary: colors.text,
+        secondary: colors.muted,
         link: primary.main,
       },
       background: {
-        canvas: raised,
-        page: raised,
-        primary: surface,
-        secondary: dark ? raised : '#f5f5f5',
-        elevated: surface,
+        canvas: colors.canvas,
+        page: colors.canvas,
+        primary: colors.surface,
+        secondary: colors.subtle,
+        elevated: colors.surface,
       },
-      action: { selected: dark ? '#173762' : '#dbeafe', selectedBorder: primary.main },
+      border: { weak: colors.border, strong: colors.primary },
+      action: {
+        selected: dark ? '#53354e' : '#efe1ed',
+        selectedBorder: colors.primary,
+        focus: colors.subtle,
+      },
+    },
+    components: {
+      badge: {
+        darkgrey: { background: colors.subtle, border: colors.border, text: colors.muted },
+        brand: { background: colors.secondary, border: colors.secondary, text: colors.onSecondary },
+      },
     },
     typography: {
       fontFamily: 'Satoshi, system-ui, sans-serif',

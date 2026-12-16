@@ -12,7 +12,7 @@ import {
   Text,
   useTheme2,
 } from '@grafana/ui';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import {
   type CSSProperties,
   type KeyboardEvent,
@@ -32,7 +32,7 @@ import {
 } from '@/components/hooks/queries/useAppSettingsQuery';
 import { useWebsiteAnnotationsQuery } from '@/components/hooks/queries/useWebsiteAnnotationsQuery';
 import { useWindowEvent } from '@/components/hooks/useWindowEvent';
-import { APP_COLOR_PALETTES, DEFAULT_APP_SETTINGS } from '@/lib/app-settings';
+import { APP_COLOR_PALETTES, DEFAULT_APP_SETTINGS, overviewColors } from '@/lib/app-settings';
 import { formatLongNumber } from '@/lib/format';
 import { OverviewSkeleton } from '../ReportSkeleton';
 import styles from './Overview.module.css';
@@ -72,31 +72,23 @@ interface AppOverviewData {
   };
 }
 
-const dayFormatter = new Intl.DateTimeFormat(undefined, {
-  month: 'short',
-  day: 'numeric',
-  timeZone: 'UTC',
-});
-
-function formatDate(value: string) {
-  if (!value) return '—';
-  const date = new Date(`${value}T00:00:00Z`);
-  if (Number.isNaN(date.getTime())) return value;
-  return dayFormatter.format(date);
-}
-
-function formatScopeDate(iso: string, timezone: string) {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return '';
-  try {
-    return new Intl.DateTimeFormat(undefined, {
+function useDayFormat(includeYear: boolean) {
+  const locale = useLocale();
+  return useMemo(() => {
+    const short = new Intl.DateTimeFormat(locale, {
       month: 'short',
       day: 'numeric',
-      timeZone: timezone,
-    }).format(date);
-  } catch {
-    return dayFormatter.format(date);
-  }
+      timeZone: 'UTC',
+    });
+    const full = includeYear
+      ? new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' })
+      : short;
+    return (value: string, axis = false) => {
+      const date = new Date(`${value}T00:00:00Z`);
+      if (Number.isNaN(date.getTime())) return value || '—';
+      return (axis ? short : full).format(date);
+    };
+  }, [locale, includeYear]);
 }
 
 interface TimelineAnnotation {
@@ -118,13 +110,6 @@ function toLocalDateKey(iso: string, timezone: string) {
   } catch {
     return date.toISOString().slice(0, 10);
   }
-}
-
-function formatPeriodRange(start?: string, end?: string) {
-  if (!start && !end) return '';
-  const first = formatDate(start ?? '');
-  const last = formatDate(end ?? '');
-  return first === last ? first : `${first} – ${last}`;
 }
 
 function formatDeltaSummary(current: number, previous: number, compareLabel: string) {
@@ -171,7 +156,7 @@ function PanelTitle({ title, testMode }: { title: string; testMode: boolean }) {
         {title}
       </Text>
       <Badge
-        color={testMode ? 'orange' : 'darkgrey'}
+        color={testMode ? 'brand' : 'darkgrey'}
         data-scope={testMode ? 'test' : 'release'}
         text={t(testMode ? 'scope-test' : 'scope-release')}
       />
@@ -179,21 +164,51 @@ function PanelTitle({ title, testMode }: { title: string; testMode: boolean }) {
   );
 }
 
+function RetryNotice({
+  message,
+  busy,
+  onRetry,
+}: {
+  message: string;
+  busy: boolean;
+  onRetry: () => void;
+}) {
+  const t = useTranslations('appReportsNav');
+  return (
+    <Banner
+      compact
+      variant="warning"
+      role="status"
+      action={
+        <Button disabled={busy} onClick={onRetry}>
+          {t('retry')}
+        </Button>
+      }
+    >
+      {message}
+    </Banner>
+  );
+}
+
 function DailyUsersChart({
   values,
   compareValues,
+  formatDate,
   currentPeriodLabel,
   comparePeriodLabel,
   annotations = [],
 }: {
   values: Array<{ x: string; y: number }>;
   compareValues?: Array<{ x: string; y: number }>;
+  formatDate: ReturnType<typeof useDayFormat>;
   currentPeriodLabel?: string;
   comparePeriodLabel?: string;
   annotations?: TimelineAnnotation[];
 }) {
   const chartId = useId();
   const t = useTranslations('appReportsNav');
+  const locale = useLocale();
+  const count = useMemo(() => new Intl.NumberFormat(locale).format, [locale]);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const activePointerIdRef = useRef<number | null>(null);
   const plotRef = useRef<HTMLDivElement | null>(null);
@@ -227,17 +242,39 @@ function DailyUsersChart({
     return map;
   }, [annotations]);
 
-  const points = safeValues.map((value, index) => {
-    const comparePoint = safeCompareValues?.[index];
-    return {
-      ...value,
-      xPct: safeValues.length <= 1 ? 50 : (index / (safeValues.length - 1)) * 100,
-      yPct: (value.y / max) * 100,
-      comparePoint,
-      compareYPct: comparePoint ? (comparePoint.y / max) * 100 : null,
-      dayAnnotations: annotationsByDate.get(value.x) ?? [],
-    };
-  });
+  const points = useMemo(
+    () =>
+      safeValues.map((value, index) => {
+        const comparePoint = safeCompareValues?.[index];
+        const dayAnnotations = annotationsByDate.get(value.x) ?? [];
+        const date = formatDate(value.x);
+        const parts = [t('daily-count', { date, count: value.y })];
+        const compareDate = comparePoint && formatDate(comparePoint.x);
+        if (comparePoint) {
+          const diff = value.y - comparePoint.y;
+          parts.push(
+            t('daily-comparison', {
+              date: compareDate,
+              count: count(comparePoint.y),
+              delta: `${diff > 0 ? '+' : ''}${count(diff)}`,
+            }),
+          );
+        }
+        if (dayAnnotations.length) parts.push(dayAnnotations.map(item => item.note).join('; '));
+        return {
+          ...value,
+          date,
+          compareDate,
+          label: parts.join(' · '),
+          xPct: safeValues.length <= 1 ? 50 : (index / (safeValues.length - 1)) * 100,
+          yPct: (value.y / max) * 100,
+          comparePoint,
+          compareYPct: comparePoint ? (comparePoint.y / max) * 100 : null,
+          dayAnnotations,
+        };
+      }),
+    [safeValues, safeCompareValues, annotationsByDate, formatDate, count, max, t],
+  );
   const matchedAnnotations = points.flatMap(point =>
     point.dayAnnotations.map(item => ({ ...item, xPct: point.xPct })),
   );
@@ -353,20 +390,9 @@ function DailyUsersChart({
     }
   };
 
-  const formatPointReadout = (point: (typeof points)[number]) => {
-    const parts = [`${formatDate(point.x)}: ${formatLongNumber(point.y)} ${identityUnit(point.y)}`];
-    if (point.comparePoint) {
-      const diff = point.y - point.comparePoint.y;
-      const sign = diff > 0 ? '+' : '';
-      parts.push(
-        `vs ${formatDate(point.comparePoint.x)}: ${formatLongNumber(point.comparePoint.y)} (${sign}${formatLongNumber(diff)})`,
-      );
-    }
-    if (point.dayAnnotations.length) {
-      parts.push(point.dayAnnotations.map(item => item.note).join('; '));
-    }
-    return parts.join(' · ');
-  };
+  if (!points.length) {
+    return <EmptyState variant="not-found" hideImage message={t('no-daily-data')} />;
+  }
 
   return (
     <div className={styles.chart}>
@@ -393,7 +419,7 @@ function DailyUsersChart({
           className={styles.chartPlot}
           role="listbox"
           tabIndex={0}
-          aria-label="Daily active app identities"
+          aria-label={t('daily-identities')}
           aria-activedescendant={activePoint ? `${chartId}-point-${activePoint.x}` : undefined}
           aria-describedby={`${chartId}-help`}
           onFocus={() => {
@@ -450,7 +476,6 @@ function DailyUsersChart({
             </div>
           )}
           {points.map(point => {
-            const label = formatPointReadout(point);
             const isActive = activePoint?.x === point.x;
             return (
               <div
@@ -458,7 +483,7 @@ function DailyUsersChart({
                 id={`${chartId}-point-${point.x}`}
                 role="option"
                 aria-selected={isActive}
-                aria-label={label}
+                aria-label={point.label}
                 className={styles.point}
                 style={{ left: `${point.xPct}%`, bottom: `${point.yPct}%` }}
                 data-active={isActive ? 'true' : undefined}
@@ -482,7 +507,7 @@ function DailyUsersChart({
                 className={`${styles.xAxisLabel} ${align}`}
                 style={{ left: `${point.xPct}%` }}
               >
-                {formatDate(point.x)}
+                {formatDate(point.x, true)}
               </span>
             );
           })}
@@ -496,7 +521,7 @@ function DailyUsersChart({
         </span>
         {activePoint && (
           <Text role="status" dir="auto" weight="bold" tabular>
-            {formatPointReadout(activePoint)}
+            {activePoint.label}
           </Text>
         )}
       </div>
@@ -504,7 +529,7 @@ function DailyUsersChart({
         <ul className={styles.annotationList} aria-label="Timeline markers">
           {matchedAnnotations.map(item => (
             <li key={item.id}>
-              <strong>{formatDate(item.dateKey)}</strong> — {item.note}
+              <strong>{formatDate(item.dateKey)}</strong> — <bdi>{item.note}</bdi>
             </li>
           ))}
         </ul>
@@ -519,8 +544,13 @@ function DailyUsersChart({
           <Icon name="angle-down" />
           {t('daily-table')}
         </summary>
-        <div className={styles.chartTableWrap}>
-          <table className={styles.chartTable} aria-label="Daily active app identities">
+        <div
+          className={styles.chartTableWrap}
+          role="region"
+          aria-label={t('daily-table')}
+          tabIndex={0}
+        >
+          <table className={styles.chartTable} aria-label={t('daily-identities')}>
             <thead>
               <tr>
                 <th scope="col">Date</th>
@@ -532,12 +562,12 @@ function DailyUsersChart({
             <tbody>
               {points.map(point => (
                 <tr key={point.x}>
-                  <td>{formatDate(point.x)}</td>
-                  <td>{formatLongNumber(point.y)}</td>
+                  <td>{point.date}</td>
+                  <td>{count(point.y)}</td>
                   {hasCompare && (
                     <td>
                       {point.comparePoint
-                        ? `${formatDate(point.comparePoint.x)}: ${formatLongNumber(point.comparePoint.y)}`
+                        ? `${point.compareDate}: ${count(point.comparePoint.y)}`
                         : '—'}
                     </td>
                   )}
@@ -608,7 +638,8 @@ function SegmentedControl<T extends string>({
         <Button
           key={option.value}
           type="button"
-          variant={value === option.value ? 'primary' : 'secondary'}
+          variant="primary"
+          fill={value === option.value ? 'solid' : 'outline'}
           aria-pressed={value === option.value}
           onClick={() => onChange(option.value)}
         >
@@ -635,7 +666,7 @@ function Breakdown({ values, total }: { values: BreakdownValue[]; total: number 
         return (
           <div className={styles.breakdownRow} key={item.value}>
             <div className={styles.breakdownLabel}>
-              <span title={item.value}>{item.value}</span>
+              <span dir="auto">{item.value}</span>
               <strong dir="auto">
                 {formatLongNumber(safeUsers)} {identityUnit(safeUsers)} · {rawPct.toFixed(1)}% of
                 selected range
@@ -709,7 +740,7 @@ function Overview({ websiteId }: { websiteId: string }) {
   const annotationsQuery = useWebsiteAnnotationsQuery(
     websiteId,
     { startAt, endAt, pageSize: 100 },
-    { enabled: !!websiteId, staleTime: 60_000 },
+    { enabled: !!websiteId, staleTime: 60_000, placeholderData: undefined },
   );
   const settingsQuery = useAppSettingsQuery(websiteId, { staleTime: 60_000 });
   const [appMode, setAppMode] = useState<'versions' | 'builds'>('versions');
@@ -719,14 +750,27 @@ function Overview({ websiteId }: { websiteId: string }) {
 
   const data = query.data;
   const refreshing = query.isFetching || compareQuery.isFetching;
-  const compareData = isComparing ? compareQuery.data : undefined;
+  const refresh = () => {
+    query.refetch();
+    if (isComparing) compareQuery.refetch();
+  };
+  // A failed refetch retains cached data. Don't compare two different refreshes.
+  const compareData =
+    isComparing && !query.error && !compareQuery.error ? compareQuery.data : undefined;
   // ponytail: reuse last persisted display settings while loading to prevent layout/accent shift
   const settings = settingsQuery.data
     ? settingsQuery.data
     : settingsQuery.error
       ? DEFAULT_APP_SETTINGS
       : (cachedSettings ?? DEFAULT_APP_SETTINGS);
-  const palette = APP_COLOR_PALETTES[settings.colorScheme];
+  const colors = overviewColors(theme.isDark);
+  const accent = APP_COLOR_PALETTES[settings.colorScheme][0];
+  const customSeries = theme.isDark
+    ? settings.colorScheme === 'emo'
+      ? '#d4d4dc'
+      : accent
+    : `color-mix(in srgb, ${accent} 78%, ${theme.colors.text.primary})`;
+  const defaultPalette = settings.colorScheme === 'default';
   const systemVersions = useMemo(
     () => aggregateSystemVersions(data?.dimensions.systemVersion ?? [], systemMode),
     [data?.dimensions.systemVersion, systemMode],
@@ -737,7 +781,7 @@ function Overview({ websiteId }: { websiteId: string }) {
         | { data?: Array<{ id: string; date: string; note: string }> }
         | undefined
     )?.data;
-    if (!rows?.length || !data) return [];
+    if (!rows?.length || !data || annotationsQuery.error) return [];
     return rows
       .filter(item => item?.id && item?.date && item?.note)
       .map(item => ({
@@ -746,14 +790,22 @@ function Overview({ websiteId }: { websiteId: string }) {
         note: item.note,
       }))
       .filter(item => Boolean(item.dateKey));
-  }, [annotationsQuery.data, data]);
+  }, [annotationsQuery.data, annotationsQuery.error, data]);
 
-  const currentPeriodLabel = data
-    ? formatPeriodRange(data.dailyUsers[0]?.x, data.dailyUsers.at(-1)?.x)
-    : '';
-  const comparePeriodLabel = compareData
-    ? formatPeriodRange(compareData.dailyUsers[0]?.x, compareData.dailyUsers.at(-1)?.x)
-    : '';
+  const firstDay =
+    compareData?.dailyUsers[0]?.x ?? data?.dailyUsers[0]?.x ?? toLocalDateKey(startDate, timezone);
+  const lastDay = data?.dailyUsers.at(-1)?.x ?? toLocalDateKey(endDate, timezone);
+  const formatDate = useDayFormat(
+    compareMode === 'yoy' || firstDay.slice(0, 4) !== lastDay.slice(0, 4),
+  );
+  const periodLabel = (report?: AppOverviewData) => {
+    const days = report?.dailyUsers;
+    if (!days?.length) return '';
+    const first = formatDate(days[0].x);
+    return days.length === 1 ? first : `${first} – ${formatDate(days[days.length - 1].x)}`;
+  };
+  const currentPeriodLabel = periodLabel(data);
+  const comparePeriodLabel = periodLabel(compareData);
   const compareKindLabel = t(
     compareMode === 'yoy' ? 'label.previous-year' : 'label.previous-period',
   );
@@ -821,16 +873,6 @@ function Overview({ websiteId }: { websiteId: string }) {
     return items;
   }, [data, compareData, comparePeriodLabel, currentPeriodLabel, testMode, websiteId, renderUrl]);
 
-  const scopeSummary = [
-    [formatScopeDate(startDate, timezone), formatScopeDate(endDate, timezone)]
-      .filter(Boolean)
-      .join('–'),
-    timezone,
-    t(testMode ? 'appReportsNav.scope-test' : 'appReportsNav.scope-release'),
-  ]
-    .filter(Boolean)
-    .join(' · ');
-
   return (
     <section
       className={`${styles.screen} ${
@@ -838,8 +880,8 @@ function Overview({ websiteId }: { websiteId: string }) {
       }`}
       style={
         {
-          '--overview-accent':
-            theme.isDark && settings.colorScheme === 'emo' ? '#d4d4dc' : palette[0],
+          '--overview-accent': defaultPalette ? colors.primary : customSeries,
+          '--overview-comparison': defaultPalette ? colors.comparison : colors.muted,
           '--surface': theme.colors.background.primary,
           '--secondary': theme.colors.background.secondary,
           '--muted': theme.colors.text.secondary,
@@ -856,33 +898,37 @@ function Overview({ websiteId }: { websiteId: string }) {
       aria-label="Overview"
     >
       {settingsQuery.error && !settingsQuery.isLoading && (
-        <Banner
-          compact
-          variant="warning"
-          role="status"
-          action={
-            <Button disabled={settingsQuery.isFetching} onClick={() => settingsQuery.refetch()}>
-              {t('appReportsNav.retry')}
-            </Button>
-          }
-        >
-          Using default display; settings unavailable.
-        </Banner>
+        <RetryNotice
+          message={t(
+            settingsQuery.data
+              ? 'appReportsNav.settings-stale'
+              : 'appReportsNav.settings-unavailable',
+          )}
+          busy={settingsQuery.isFetching}
+          onRetry={() => settingsQuery.refetch()}
+        />
       )}
 
-      {isComparing && compareQuery.error && !compareQuery.isLoading && data && (
-        <Banner
-          compact
-          variant="warning"
-          role="status"
-          action={
-            <Button disabled={compareQuery.isFetching} onClick={() => compareQuery.refetch()}>
-              {t('appReportsNav.retry')}
-            </Button>
-          }
-        >
-          Comparison period unavailable; showing selected period only.
-        </Banner>
+      {data && query.error && (
+        <RetryNotice
+          message={t('appReportsNav.overview-stale')}
+          busy={refreshing}
+          onRetry={refresh}
+        />
+      )}
+      {data && annotationsQuery.error && (
+        <RetryNotice
+          message={t('appReportsNav.markers-unavailable')}
+          busy={annotationsQuery.isFetching}
+          onRetry={() => annotationsQuery.refetch()}
+        />
+      )}
+      {isComparing && compareQuery.error && !query.error && data && (
+        <RetryNotice
+          message={t('appReportsNav.comparison-unavailable')}
+          busy={compareQuery.isFetching}
+          onRetry={() => compareQuery.refetch()}
+        />
       )}
 
       {query.error && !query.isLoading && !data ? (
@@ -898,7 +944,8 @@ function Overview({ websiteId }: { websiteId: string }) {
             Couldn’t load Overview
           </Text>
           <Text element="p" weight="medium">
-            Selected scope: {scopeSummary}
+            Selected scope: {formatDate(firstDay)}–{formatDate(lastDay)} · {timezone} ·{' '}
+            {t(testMode ? 'appReportsNav.scope-test' : 'appReportsNav.scope-release')}
           </Text>
           <Text element="p">
             The analytics service may be temporarily unavailable, your session may have expired, or
@@ -926,10 +973,7 @@ function Overview({ websiteId }: { websiteId: string }) {
                     aria-label={t('appReportsNav.refresh-overview')}
                     aria-busy={refreshing}
                     disabled={refreshing}
-                    onClick={() => {
-                      query.refetch();
-                      if (isComparing) compareQuery.refetch();
-                    }}
+                    onClick={refresh}
                   >
                     {refreshing ? t('appReportsNav.refreshing') : t('label.refresh')}
                   </Button>
@@ -939,8 +983,10 @@ function Overview({ websiteId }: { websiteId: string }) {
                   </Text>
                 </div>
                 <DailyUsersChart
+                  key={`${websiteId}:${testMode}:${startAt}:${endAt}`}
                   values={data.dailyUsers}
                   compareValues={compareData?.dailyUsers}
+                  formatDate={formatDate}
                   currentPeriodLabel={currentPeriodLabel}
                   comparePeriodLabel={
                     comparePeriodLabel ? `${comparePeriodLabel} (${compareKindLabel})` : undefined
@@ -1082,8 +1128,9 @@ function Overview({ websiteId }: { websiteId: string }) {
                   </ul>
                 ) : (
                   <p className={styles.synthesisEmpty}>
-                    No app identities or events were recorded in this range. Inspect Recent Events
-                    or check SDK setup if you expected traffic.
+                    {data.summary.users || data.summary.events
+                      ? t('appReportsNav.no-overview-insights')
+                      : t('appReportsNav.no-overview-activity')}
                   </p>
                 )}
                 <nav className={styles.synthesisLinks} aria-label="Next investigation reports">
