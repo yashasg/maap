@@ -1,10 +1,16 @@
 'use client';
 import { createTheme, ThemeContext } from '@grafana/data';
 import type { ReactNode } from 'react';
+import { cacheStore } from 'react-inlinesvg';
 import { useTheme } from '@/components/hooks/useTheme';
 
 if (typeof window !== 'undefined') {
-  Object.assign(window, { __grafana_build_path__: `${process.env.basePath || ''}/grafana/` });
+  const buildPath = `${process.env.basePath || ''}/grafana/`;
+  Object.assign(window, { __grafana_build_path__: buildPath });
+  const content = process.env.grafanaCloseIcon;
+  if (content) {
+    cacheStore.set(`${buildPath}img/icons/unicons/times.svg`, { content, status: 'loaded' });
+  }
 }
 
 const themes = {
