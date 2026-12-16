@@ -276,9 +276,10 @@ export default function (phase: string) {
   // Grafana 13.4 ships the animated Spinner component but omits its SVG.
   cpSync(`${icons}/unicons/sync.svg`, `${icons}/unicons/spinner.svg`);
   const grafanaCloseIcon = readFileSync(`${icons}/unicons/times.svg`, 'utf8');
+  const grafanaSubmenuIcon = readFileSync(`${icons}/unicons/angle-right.svg`, 'utf8');
   return {
     ...config,
-    env: { ...config.env, grafanaCloseIcon },
+    env: { ...config.env, grafanaCloseIcon, grafanaSubmenuIcon },
     ...(dev && { pageExtensions: ['dev.tsx', 'tsx', 'ts', 'jsx', 'js'] }),
   };
 }
