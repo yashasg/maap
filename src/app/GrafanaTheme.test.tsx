@@ -82,8 +82,18 @@ test('follows mode changes and reuses the stock Grafana themes', () => {
     const { result } = renderHook(useTheme2, { wrapper: GrafanaTheme });
     const light = result.current;
     expect(light.isLight).toBe(true);
+    const documentColor = (name: string) =>
+      getComputedStyle(document.documentElement).getPropertyValue(`--gf-${name}`).trim();
+    expect(documentColor('background-canvas')).toBe(light.colors.background.canvas);
+    expect(documentColor('primary-contrastText')).toBe(light.colors.primary.contrastText);
+    expect(documentColor('radius-default')).toBe(light.shape.radius.default);
     act(() => mode.current.setTheme('dark'));
     expect(result.current.isDark).toBe(true);
+    expect(documentColor('background-canvas')).toBe(result.current.colors.background.canvas);
+    expect(documentColor('action-selectedBorder')).toBe(
+      result.current.colors.action.selectedBorder,
+    );
+    expect(documentColor('text-maxContrast')).toBe(result.current.colors.text.maxContrast);
     act(() => mode.current.setTheme('light'));
     expect(result.current).toBe(light);
   } finally {

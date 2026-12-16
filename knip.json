@@ -10,8 +10,7 @@
         "docker/proxy.ts",
         ".eloqnt/config.ts"
       ],
-      "project": ["src/**/*.{ts,tsx,js,jsx}"],
-      "ignoreDependencies": ["@umami/react-zen"]
+      "project": ["src/**/*.{ts,tsx,js,jsx,css}"]
     }
   }
 }
