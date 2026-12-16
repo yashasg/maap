@@ -1,4 +1,5 @@
 import { colord } from 'colord';
+import type { Locale } from 'date-fns';
 import { useCallback, useMemo } from 'react';
 import { BarChart } from '@/components/charts/BarChart';
 import { useBarDrillDown, useLocale, useMessages } from '@/components/hooks';
@@ -144,7 +145,7 @@ export function RevenueChart({
   );
 }
 
-function getBucketDates(minDate: Date, maxDate: Date, unit: string, locale: string) {
+function getBucketDates(minDate: Date, maxDate: Date, unit: string, locale: Locale) {
   const add = DATE_FUNCTIONS[unit].add;
   const start = DATE_FUNCTIONS[unit].start;
   const fmt = DATE_FORMATS[unit];

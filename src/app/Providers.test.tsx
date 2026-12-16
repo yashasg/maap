@@ -1,5 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { StrictMode } from 'react';
+import { hydrateRoot } from 'react-dom/client';
+import { renderToString } from 'react-dom/server';
 import { afterEach, expect, test, vi } from 'vitest';
 import { useDateRange } from '@/components/hooks/useDateRange';
 import { useLocale } from '@/components/hooks/useLocale';
@@ -59,18 +61,51 @@ test('English renders immediately without fetching locale resources', () => {
   expect(httpGet).not.toHaveBeenCalled();
 });
 
+test.each([
+  ['/login?locale=fr-FR&date=0week', 'en-US', 'fr-FR', 1],
+  ['/login?date=0week', 'ar-SA', 'ar-SA', 0],
+  ['/websites?locale=fr-FR&date=0week', 'ar-SA', 'fr-FR', 1],
+] as const)(
+  'hydrates %s before mounting the first localized week',
+  async (url, stored, expected, weekStart) => {
+    const app = (
+      <Providers config={config} flags={getDefaultFlagValues()}>
+        <Report />
+      </Providers>
+    );
+    const container = document.createElement('div');
+    container.innerHTML = renderToString(app);
+    expect(container.querySelector('[role="status"]')).toHaveAccessibleName('Loading');
+    setTestUrl(url);
+    setLocale(stored);
+    vi.mocked(httpGet).mockResolvedValue(response);
+    const onRecoverableError = vi.fn();
+    let root: ReturnType<typeof hydrateRoot>;
+    await act(async () => {
+      root = hydrateRoot(container, app, { onRecoverableError });
+    });
+    try {
+      await waitFor(() => expect(container.textContent).toBe(expected));
+      expect(onRecoverableError).not.toHaveBeenCalled();
+      expect(firstWeeks).toHaveBeenNthCalledWith(1, expected, weekStart);
+    } finally {
+      act(() => root.unmount());
+    }
+  },
+);
+
 test('a direct URL overrides the stored locale before the first weekly report and does not reapply on change', async () => {
   setLocale('ar-SA');
-  setTestUrl('/?locale=fr-FR&date=0week');
+  setTestUrl('/?locale=de-CH&date=0week');
   const request = Promise.withResolvers<typeof response>();
   vi.mocked(httpGet).mockReturnValue(request.promise);
   openReport();
   expect(firstWeeks).not.toHaveBeenCalled();
-  expect(httpGet).toHaveBeenCalledExactlyOnceWith('/intl/messages/fr-FR.json');
+  expect(httpGet).toHaveBeenCalledExactlyOnceWith('/intl/messages/de-CH.json');
   await act(async () => request.resolve(response));
-  const report = await screen.findByRole('button', { name: 'fr-FR' });
-  expect(firstWeeks).toHaveBeenNthCalledWith(1, 'fr-FR', 1);
-  expect(getItem(LOCALE_CONFIG)).toBe('fr-FR');
+  const report = await screen.findByRole('button', { name: 'de-CH' });
+  expect(firstWeeks).toHaveBeenNthCalledWith(1, 'de-CH', 1);
+  expect(getItem(LOCALE_CONFIG)).toBe('de-CH');
   fireEvent.click(report);
   await waitFor(() => expect(getItem(LOCALE_CONFIG)).toBe('en-US'));
   expect(firstWeeks).toHaveBeenLastCalledWith('en-US', 0);

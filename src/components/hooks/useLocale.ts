@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { create } from 'zustand';
 import { DEFAULT_LOCALE, LOCALE_CONFIG } from '@/lib/constants';
 import { httpGet } from '@/lib/fetch';
@@ -14,6 +14,7 @@ const messages = {
 const selector = (state: { locale: string }) => state.locale;
 const timeFormatSelector = (state: { timeFormat: string }) => state.timeFormat;
 const useLoadStatus = create(() => ({ failed: '' }));
+const subscribe = () => () => {};
 const pending = new Map<string, Promise<void>>();
 let selection = 0;
 
@@ -84,10 +85,16 @@ export function useLocale() {
 export function useLocaleMessages() {
   const { locale, dir } = useLocale();
   const { failed } = useLoadStatus();
+  // Static HTML and hydration must show the same shell, before any localized queries mount.
+  const hydrated = useSyncExternalStore(
+    subscribe,
+    () => true,
+    () => false,
+  );
   const [initial] = useState(() => {
     const urlLocale =
       typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('locale');
-    return urlLocale && Object.hasOwn(languages, urlLocale) ? urlLocale : locale;
+    return urlLocale && Object.hasOwn(languages, urlLocale) ? urlLocale : useApp.getState().locale;
   });
   const [ready, setReady] = useState(
     initial === locale && !!messages[locale] && Object.hasOwn(languages, locale),
@@ -101,5 +108,5 @@ export function useLocaleMessages() {
     if (!ready) void load(initial);
   }, [initial, ready]);
 
-  return { locale, dir, messages, ready, failed, load };
+  return { locale, dir, messages, ready: hydrated && ready, failed, load };
 }
