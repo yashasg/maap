@@ -35,7 +35,7 @@ export function ShareNav({
   const { pathname, query } = useNavigation();
   const { slug, parameters } = share;
   const allowFilter = allowShareFilter(parameters);
-  const { isDark } = useTheme2();
+  const { colors, isDark } = useTheme2();
 
   const renderPath = (path: string) =>
     buildPath(`/share/${slug}${path}`, {
@@ -156,7 +156,7 @@ export function ShareNav({
         padding: collapsed ? '12px 4px' : '12px',
         width: isMobile ? '100%' : collapsed ? 60 : 240,
         height: '100dvh',
-        borderInlineEnd: isMobile ? undefined : '1px solid var(--zen-border)',
+        borderInlineEnd: isMobile ? undefined : `1px solid ${colors.border.weak}`,
       }}
     >
       <header

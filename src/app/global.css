@@ -131,12 +131,6 @@ select:is(:-webkit-autofill, :autofill) {
   -webkit-text-fill-color: var(--gf-text-primary);
 }
 
-/* Code snippet textareas */
-.code-textarea textarea {
-  min-height: 100px;
-  padding-right: 36px;
-}
-
 .rr-controller__btns {
   gap: 8px;
 }

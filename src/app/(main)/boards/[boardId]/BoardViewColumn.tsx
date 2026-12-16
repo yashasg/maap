@@ -1,3 +1,4 @@
+import { Text } from '@grafana/ui';
 import { Empty } from '@/components/common/Empty';
 import { Panel } from '@/components/common/Panel';
 import { useBoard } from '@/components/hooks';
@@ -45,12 +46,18 @@ export function BoardViewColumn({
           }}
         >
           {title && (
-            <h2 style={{ fontSize: '1rem', fontWeight: 600, overflowWrap: 'anywhere' }}>{title}</h2>
+            <h2 style={{ overflowWrap: 'anywhere' }}>
+              <Text variant="h6">{title}</Text>
+            </h2>
           )}
           {showBadge && <BoardEntityBadge {...entityBadge} />}
         </div>
       )}
-      {description && <p style={{ color: 'var(--zen-fg-muted)' }}>{description}</p>}
+      {description && (
+        <Text element="p" color="secondary">
+          {description}
+        </Text>
+      )}
       <div
         style={{
           display: 'flex',

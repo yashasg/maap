@@ -1,3 +1,4 @@
+import { Text } from '@grafana/ui';
 import { memo } from 'react';
 import { useFilterParameters } from '@/components/hooks/useFilterParameters';
 import type { BoardComponentConfig } from '@/lib/types';
@@ -25,10 +26,11 @@ function BoardComponentRendererComponent({
           placeItems: 'center',
           width: '100%',
           height: '100%',
-          color: 'var(--zen-fg-muted)',
         }}
       >
-        {definition ? 'Select a website' : `Unknown component: ${config.type}`}
+        <Text color="secondary">
+          {definition ? 'Select a website' : `Unknown component: ${config.type}`}
+        </Text>
       </div>
     );
   }

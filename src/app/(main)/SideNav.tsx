@@ -1,4 +1,4 @@
-import { Button } from '@grafana/ui';
+import { Button, useTheme2 } from '@grafana/ui';
 import { AdminNav } from '@/app/(main)/admin/AdminNav';
 import { SettingsNav } from '@/app/(main)/settings/SettingsNav';
 import { WebsiteNav } from '@/app/(main)/websites/[websiteId]/WebsiteNav';
@@ -19,6 +19,7 @@ import { UserButton } from '@/components/input/UserButton';
 import { Logo } from '@/components/svg';
 
 export function SideNav() {
+  const { colors, shape } = useTheme2();
   const { t, labels } = useMessages();
   const { pathname, renderUrl, websiteId, teamId } = useNavigation();
   const [isCollapsed, setIsCollapsed] = useGlobalState('sidenav-collapsed', false);
@@ -67,9 +68,9 @@ export function SideNav() {
         flexDirection: 'column',
         flexGrow: 1,
         minHeight: 0,
-        background: 'var(--zen-surface)',
-        border: '1px solid var(--zen-border)',
-        borderRadius: 4,
+        background: colors.background.primary,
+        border: `1px solid ${colors.border.weak}`,
+        borderRadius: shape.radius.sm,
         padding: 8,
         margin: 8,
         width: isCollapsed ? 60 : 240,

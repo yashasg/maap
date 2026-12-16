@@ -1,3 +1,4 @@
+import { useTheme2 } from '@grafana/ui';
 import { WebsiteNav } from '@/app/(main)/websites/[websiteId]/WebsiteNav';
 import { IconLabel } from '@/components/common/IconLabel';
 import Link from '@/components/common/Link';
@@ -10,6 +11,7 @@ import { AdminNav } from './admin/AdminNav';
 import { SettingsNav } from './settings/SettingsNav';
 
 export function MobileNav() {
+  const { colors, shape } = useTheme2();
   const { t, labels } = useMessages();
   const { pathname, websiteId, teamId, renderUrl } = useNavigation();
   const isAdmin = pathname.includes('/admin');
@@ -59,8 +61,8 @@ export function MobileNav() {
         display: 'grid',
         gridTemplateColumns: 'auto 1fr',
         flexGrow: 1,
-        background: 'var(--zen-surface-sunken)',
-        borderRadius: 4,
+        background: colors.background.primary,
+        borderRadius: shape.radius.sm,
       }}
     >
       <MobileMenuButton>
