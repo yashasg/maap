@@ -1,97 +1,31 @@
-import { Icon, ListItem, Row, Select, type SelectProps, Text } from '@umami/react-zen';
-import { useEffect, useState } from 'react';
-import { Empty } from '@/components/common/Empty';
+import { useState } from 'react';
 import { useMessages, usePixelQuery, usePixelsQuery } from '@/components/hooks';
 import { Grid2x2 } from '@/components/icons';
+import { type EntityPickerProps, EntitySelect } from './EntitySelect';
 
 export function PixelSelect({
   pixelId,
   teamId,
-  onChange,
-  isCollapsed,
-  buttonProps,
-  listProps,
+  value,
   ...props
-}: {
-  pixelId?: string;
-  teamId?: string;
-  isCollapsed?: boolean;
-} & SelectProps) {
+}: EntityPickerProps & { pixelId?: string }) {
   const { t, labels, messages } = useMessages();
-  const { data: pixel } = usePixelQuery(pixelId);
-  const [name, setName] = useState<string>(pixel?.name);
+  const selectedId = pixelId ?? value;
+  const { data: pixel } = usePixelQuery(selectedId);
   const [search, setSearch] = useState('');
   const { data, isLoading } = usePixelsQuery({ teamId }, { search, pageSize: 20 });
-  const listItems: { id: string; name: string }[] = data?.data || [];
-
-  useEffect(() => {
-    setName(pixel?.name);
-  }, [pixel?.name]);
-
-  const handleOpenChange = () => {
-    setSearch('');
-  };
-
-  const handleChange = (id: string) => {
-    setName(listItems.find(item => item.id === id)?.name);
-    onChange?.(id);
-  };
-
-  const renderValue = () => {
-    if (isCollapsed) {
-      return '';
-    }
-
-    const value = name || props.placeholder || t(labels.pixel);
-
-    return (
-      <Row alignItems="center" gap>
-        <Icon>
-          <Grid2x2 />
-        </Icon>
-        <Text truncate color={name ? undefined : 'muted'}>
-          {value}
-        </Text>
-      </Row>
-    );
-  };
 
   return (
-    <Select
+    <EntitySelect
       {...props}
-      value={pixelId}
+      selectedId={selectedId}
+      selectedName={pixel?.name}
+      options={data?.data ?? []}
+      placeholder={props.placeholder || t(labels.pixel)}
       isLoading={isLoading}
-      allowSearch={true}
-      searchValue={search}
+      icon={<Grid2x2 size={16} />}
+      emptyMessage={t(messages.noResultsFound)}
       onSearch={setSearch}
-      onChange={value => handleChange(value as string)}
-      onOpenChange={handleOpenChange}
-      renderValue={renderValue}
-      buttonProps={{
-        ...buttonProps,
-        style: {
-          minHeight: 40,
-          gap: 0,
-          justifyContent: isCollapsed ? 'start' : undefined,
-          ...buttonProps?.style,
-        },
-      }}
-      maxHeight={480}
-      listProps={{
-        ...listProps,
-        renderEmptyState:
-          listProps?.renderEmptyState || (() => <Empty message={t(messages.noResultsFound)} />),
-        style: {
-          width: 280,
-          ...listProps?.style,
-        },
-      }}
-    >
-      {listItems.map(({ id, name }) => (
-        <ListItem key={id} id={id}>
-          {name}
-        </ListItem>
-      ))}
-    </Select>
+    />
   );
 }

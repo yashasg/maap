@@ -1,4 +1,4 @@
-import { ListItem, Row, Select } from '@umami/react-zen';
+import { getInputStyles, useTheme2 } from '@grafana/ui';
 import { useMessages, useNavigation } from '@/components/hooks';
 import { DATE_RANGE_CONFIG, DEFAULT_DATE_RANGE_VALUE } from '@/lib/constants';
 import { getItem } from '@/lib/storage';
@@ -6,6 +6,7 @@ import { getItem } from '@/lib/storage';
 export function UnitFilter() {
   const { t, labels } = useMessages();
   const { router, query, updateParams } = useNavigation();
+  const theme = useTheme2();
 
   const DATE_RANGE_UNIT_CONFIG = {
     '0week': {
@@ -41,31 +42,26 @@ export function UnitFilter() {
     return null;
   }
 
-  const handleChange = (value: string) => {
-    router.push(updateParams({ unit: value }));
-  };
-
   const options = unitConfig.availableUnits.map(unit => ({
-    id: unit,
+    value: unit,
     label: t(labels[unit]),
   }));
 
   const selectedUnit = query.unit ?? unitConfig.defaultUnit;
 
   return (
-    <Row>
-      <Select
-        value={selectedUnit}
-        onChange={value => handleChange(value as string)}
-        popoverProps={{ side: 'bottom', align: 'end' }}
-        buttonProps={{ style: { width: 100 } }}
-      >
-        {options.map(({ id, label }) => (
-          <ListItem key={id} id={id}>
-            {label}
-          </ListItem>
-        ))}
-      </Select>
-    </Row>
+    <select
+      className={getInputStyles({ theme }).input}
+      aria-label="Time unit"
+      value={selectedUnit}
+      onChange={event => router.push(updateParams({ unit: event.target.value }))}
+      style={{ width: 100 }}
+    >
+      {options.map(option => (
+        <option key={option.value} value={option.value}>
+          {option.label}
+        </option>
+      ))}
+    </select>
   );
 }

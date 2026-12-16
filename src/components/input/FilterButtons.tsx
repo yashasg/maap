@@ -1,4 +1,4 @@
-import { Box, ToggleGroup, ToggleGroupItem } from '@umami/react-zen';
+import { RadioButtonGroup } from '@grafana/ui';
 
 export interface FilterButtonsProps {
   items: { id: string; label: string }[];
@@ -8,23 +8,10 @@ export interface FilterButtonsProps {
 
 export function FilterButtons({ items, value, onChange }: FilterButtonsProps) {
   return (
-    <Box>
-      <ToggleGroup
-        value={[value]}
-        onChange={e => {
-          const nextValue = e[0];
-
-          if (nextValue) {
-            onChange?.(nextValue);
-          }
-        }}
-      >
-        {items.map(({ id, label }) => (
-          <ToggleGroupItem key={id} id={id}>
-            {label}
-          </ToggleGroupItem>
-        ))}
-      </ToggleGroup>
-    </Box>
+    <RadioButtonGroup
+      value={value}
+      options={items.map(({ id, label }) => ({ label, value: id }))}
+      onChange={nextValue => onChange?.(nextValue)}
+    />
   );
 }

@@ -1,5 +1,5 @@
 'use client';
-import { Checkbox, Row } from '@umami/react-zen';
+import { Checkbox } from '@grafana/ui';
 import { useMessages } from '@/components/hooks/useMessages';
 import { useNavigation } from '@/components/hooks/useNavigation';
 
@@ -17,10 +17,10 @@ export function BounceFilter() {
   };
 
   return (
-    <Row alignItems="center" gap>
-      <Checkbox isSelected={isSelected} onChange={handleChange}>
-        {t(labels.excludeBounce)}
-      </Checkbox>
-    </Row>
+    <Checkbox
+      value={isSelected}
+      label={t(labels.excludeBounce)}
+      onChange={event => handleChange(event.currentTarget.checked)}
+    />
   );
 }

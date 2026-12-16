@@ -1,5 +1,4 @@
 'use client';
-import { Row, TextField } from '@umami/react-zen';
 import { type ClipboardEvent, type KeyboardEvent, useEffect, useRef } from 'react';
 
 interface OtpInputProps {
@@ -13,7 +12,7 @@ interface OtpInputProps {
 
 const LENGTH = 6;
 
-const focusInput = (el: HTMLDivElement | null) => el?.querySelector('input')?.focus();
+const focusInput = (el: HTMLInputElement | null) => el?.focus();
 
 export function OtpInput({
   value,
@@ -24,7 +23,7 @@ export function OtpInput({
   autoFocus,
 }: OtpInputProps) {
   const digits = Array.from({ length: LENGTH }, (_, i) => value?.[i] ?? '');
-  const refs = useRef<(HTMLDivElement | null)[]>([]);
+  const refs = useRef<(HTMLInputElement | null)[]>([]);
 
   // Disabling the inputs drops focus, so focus the first digit again once they are enabled.
   useEffect(() => {
@@ -79,11 +78,9 @@ export function OtpInput({
     }
   };
 
-  const handleKeyDown = (
-    index: number,
-    e: KeyboardEvent<HTMLInputElement & HTMLTextAreaElement>,
-  ) => {
+  const handleKeyDown = (index: number, e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Backspace' && !readOnly) {
+      e.preventDefault();
       if (digits[index]) {
         update(index, '');
       } else if (index > 0) {
@@ -97,7 +94,7 @@ export function OtpInput({
     }
   };
 
-  const handlePaste = (e: ClipboardEvent<HTMLInputElement & HTMLTextAreaElement>) => {
+  const handlePaste = (e: ClipboardEvent<HTMLInputElement>) => {
     e.preventDefault();
     if (!readOnly) {
       applyPastedValue(e.clipboardData.getData('text'));
@@ -105,30 +102,35 @@ export function OtpInput({
   };
 
   return (
-    <Row gap="2">
+    <div style={{ display: 'flex', gap: 8 }}>
       {digits.map((digit, i) => (
-        <div
+        <input
           key={i}
           ref={el => {
             refs.current[i] = el;
           }}
-        >
-          <TextField
-            value={digit}
-            onChange={char => handleInput(i, char)}
-            onKeyDown={e => handleKeyDown(i, e)}
-            onPaste={handlePaste}
-            isDisabled={disabled}
-            isReadOnly={readOnly}
-            inputMode="numeric"
-            maxLength={1}
-            autoComplete="one-time-code"
-            aria-label={`Digit ${i + 1}`}
-            placeholder="0"
-            style={{ width: 32 }}
-          />
-        </div>
+          value={digit}
+          onChange={event => handleInput(i, event.currentTarget.value)}
+          onKeyDown={e => handleKeyDown(i, e)}
+          onPaste={handlePaste}
+          disabled={disabled}
+          readOnly={readOnly}
+          inputMode="numeric"
+          maxLength={1}
+          autoComplete="one-time-code"
+          aria-label={`Digit ${i + 1}`}
+          placeholder="0"
+          style={{
+            width: 32,
+            minWidth: 0,
+            height: 36,
+            textAlign: 'center',
+            border: '1px solid var(--zen-border-strong)',
+            borderRadius: 4,
+            background: 'var(--zen-surface)',
+          }}
+        />
       ))}
-    </Row>
+    </div>
   );
 }

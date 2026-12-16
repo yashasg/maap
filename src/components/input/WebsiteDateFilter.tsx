@@ -1,4 +1,4 @@
-import { Button, Icon, ListItem, Row, Select, Text } from '@umami/react-zen';
+import { Button, getInputStyles, Stack, Text, useTheme2 } from '@grafana/ui';
 import { isAfter } from 'date-fns';
 import { useMemo } from 'react';
 import { useDateRange, useDateRangeQuery, useMessages, useNavigation } from '@/components/hooks';
@@ -22,6 +22,7 @@ export function WebsiteDateFilter({
 }: WebsiteDateFilterProps) {
   const { dateRange, isAllTime, isCustomRange } = useDateRange();
   const { t, labels } = useMessages();
+  const theme = useTheme2();
   const {
     router,
     updateParams,
@@ -48,67 +49,62 @@ export function WebsiteDateFilter({
     }
   };
 
-  const handleIncrement = increment => {
+  const handleIncrement = (increment: number) => {
     router.push(updateParams({ offset: Number(offset) + increment }));
-  };
-  const handleSelect = (compare: any) => {
-    router.push(updateParams({ compare }));
   };
 
   const dateValue = useMemo(() => {
     return offset !== 0
       ? getDateRangeValue(dateRange.startDate, dateRange.endDate)
       : dateRange.value;
-  }, [dateRange]);
+  }, [dateRange, offset]);
 
   return (
-    <Row wrap="wrap" gap>
+    <Stack alignItems="center" wrap="wrap">
       {showButtons && !isAllTime && !isCustomRange && (
-        <Row gap="1">
+        <Stack gap={0.5}>
           <Button
-            onPress={() => handleIncrement(-1)}
-            variant="outline"
+            onClick={() => handleIncrement(-1)}
+            variant="secondary"
+            fill="outline"
             aria-label="Previous period"
           >
-            <Icon rotate={180} aria-hidden="true">
-              <ChevronRight />
-            </Icon>
+            <span style={{ display: 'inline-flex', transform: 'rotate(180deg)' }}>
+              <ChevronRight size={16} />
+            </span>
           </Button>
           <Button
-            onPress={() => handleIncrement(1)}
-            variant="outline"
-            isDisabled={disableForward}
+            onClick={() => handleIncrement(1)}
+            variant="secondary"
+            fill="outline"
+            disabled={disableForward}
             aria-label="Next period"
           >
-            <Icon aria-hidden="true">
-              <ChevronRight />
-            </Icon>
+            <ChevronRight size={16} />
           </Button>
-        </Row>
+        </Stack>
       )}
       <DateFilter
-        className="min-w-[200px]"
         value={dateValue}
         onChange={handleChange}
-        showAllTime={hasData && showAllTime}
+        showAllTime={Boolean(hasData && showAllTime)}
         renderDate={+offset !== 0}
       />
       {showCompare && (
-        <Row alignItems="center" gap>
+        <Stack alignItems="center">
           <Text weight="bold">VS</Text>
-          <Row width="200px">
-            <Select
-              value={compare}
-              onChange={handleSelect}
-              buttonProps={{ style: { width: 200 } }}
-              popoverProps={{ style: { width: 200 } }}
-            >
-              <ListItem id="prev">{t(labels.previousPeriod)}</ListItem>
-              <ListItem id="yoy">{t(labels.previousYear)}</ListItem>
-            </Select>
-          </Row>
-        </Row>
+          <select
+            className={getInputStyles({ theme }).input}
+            aria-label={t(labels.compare)}
+            value={compare}
+            onChange={event => router.push(updateParams({ compare: event.target.value }))}
+            style={{ width: 200 }}
+          >
+            <option value="prev">{t(labels.previousPeriod)}</option>
+            <option value="yoy">{t(labels.previousYear)}</option>
+          </select>
+        </Stack>
       )}
-    </Row>
+    </Stack>
   );
 }

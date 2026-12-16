@@ -15,6 +15,16 @@ test('typing individual digits fills fields in order and advances focus', async 
   await user.keyboard('1');
 
   expect(onChange).toHaveBeenLastCalledWith('1');
+  expect(getDigitInput(1)).toHaveFocus();
+});
+
+test('backspace on an empty digit clears the previous digit and moves focus back', async () => {
+  const onChange = vi.fn();
+  const { user } = render(<OtpInput value="123" onChange={onChange} />);
+  await user.click(getDigitInput(3));
+  await user.keyboard('{Backspace}');
+  expect(onChange).toHaveBeenCalledExactlyOnceWith('12');
+  expect(getDigitInput(2)).toHaveFocus();
 });
 
 test('a real paste event distributes the code across all fields and calls onComplete', async () => {

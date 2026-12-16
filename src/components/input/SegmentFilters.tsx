@@ -1,4 +1,4 @@
-import { List, ListItem } from '@umami/react-zen';
+import { Button, Stack } from '@grafana/ui';
 import { Empty } from '@/components/common/Empty';
 import { IconLabel } from '@/components/common/IconLabel';
 import { LoadingPanel } from '@/components/common/LoadingPanel';
@@ -7,7 +7,7 @@ import { ChartPie, UserPlus } from '@/components/icons';
 
 export interface SegmentFiltersProps {
   websiteId?: string;
-  segmentId: string;
+  segmentId?: string;
   type?: string;
   onChange?: (id: string, type: string) => void;
 }
@@ -27,17 +27,27 @@ export function SegmentFilters({
   return (
     <LoadingPanel data={data} isLoading={isLoading} isFetching={isFetching} overflowY="auto">
       {data?.data?.length === 0 && <Empty />}
-      <List selectionMode="single" value={[segmentId]} onChange={id => handleChange(id[0])}>
+      <Stack direction="column" gap={0.5}>
         {data?.data?.map(item => {
+          const selected = item.id === segmentId;
+
           return (
-            <ListItem key={item.id} id={item.id}>
+            <Button
+              key={item.id}
+              variant={selected ? 'primary' : 'secondary'}
+              fill={selected ? 'solid' : 'text'}
+              fullWidth
+              aria-pressed={selected}
+              style={{ justifyContent: 'flex-start' }}
+              onClick={() => handleChange(item.id)}
+            >
               <IconLabel icon={type === 'segment' ? <ChartPie /> : <UserPlus />}>
                 {item.name}
               </IconLabel>
-            </ListItem>
+            </Button>
           );
         })}
-      </List>
+      </Stack>
     </LoadingPanel>
   );
 }

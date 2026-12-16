@@ -1,8 +1,8 @@
 'use client';
-import { Button, Column, Dialog, Modal, Row, Text } from '@umami/react-zen';
+import { Button, Checkbox, Stack } from '@grafana/ui';
 import { useState } from 'react';
-import { ControlledDialog } from '@/components/common/ControlledDialog';
 import { useMessages } from '@/components/hooks';
+import { TwoFactorDialog } from './TwoFactorDialog';
 import styles from './TwoFactorSuccessModal.module.css';
 
 interface TwoFactorSuccessModalProps {
@@ -31,53 +31,41 @@ export function TwoFactorSuccessModal({ backupCodes, onClose }: TwoFactorSuccess
   };
 
   return (
-    <ControlledDialog>
-      <Modal isOpen={true}>
-        <Dialog title={t(labels.twoFactorSuccessTitle)} className={styles.dialog}>
-          {() => (
-            <Column gap="5">
-              <Text>{t(messages.twoFactorEnabledDescription)}</Text>
+    <TwoFactorDialog title={t(labels.twoFactorSuccessTitle)}>
+      <Stack direction="column" gap={2.5}>
+        <p>{t(messages.twoFactorEnabledDescription)}</p>
 
-              <Column gap="2">
-                <Text weight="bold">{t(labels.twoFactorSaveBackupCodes)}</Text>
-                <Text>{t(messages.twoFactorBackupDescription)}</Text>
+        <Stack direction="column">
+          <strong>{t(labels.twoFactorSaveBackupCodes)}</strong>
+          <p>{t(messages.twoFactorBackupDescription)}</p>
 
-                <div className={styles.codesGrid}>
-                  {backupCodes.map((code, i) => (
-                    <code key={i} className={styles.code}>
-                      {code}
-                    </code>
-                  ))}
-                </div>
+          <div className={styles.codesGrid}>
+            {backupCodes.map((code, i) => (
+              <code key={i} className={styles.code}>
+                {code}
+              </code>
+            ))}
+          </div>
 
-                <Row>
-                  <Button variant="outline" onPress={handleDownload}>
-                    {t(labels.twoFactorDownloadCodes)}
-                  </Button>
-                </Row>
-              </Column>
+          <div>
+            <Button variant="secondary" onClick={handleDownload}>
+              {t(labels.twoFactorDownloadCodes)}
+            </Button>
+          </div>
+        </Stack>
 
-              <Row gap="2" alignItems="center">
-                <input
-                  type="checkbox"
-                  id="saved-codes"
-                  checked={saved}
-                  onChange={e => setSaved(e.target.checked)}
-                />
-                <label htmlFor="saved-codes">
-                  <Text>{t(labels.twoFactorSavedCodes)}</Text>
-                </label>
-              </Row>
+        <Checkbox
+          label={t(labels.twoFactorSavedCodes)}
+          checked={saved}
+          onChange={e => setSaved(e.currentTarget.checked)}
+        />
 
-              <Row justifyContent="flex-end">
-                <Button variant="primary" onPress={onClose} isDisabled={!saved}>
-                  {t(labels.close)}
-                </Button>
-              </Row>
-            </Column>
-          )}
-        </Dialog>
-      </Modal>
-    </ControlledDialog>
+        <Stack justifyContent="flex-end">
+          <Button onClick={onClose} disabled={!saved}>
+            {t(labels.close)}
+          </Button>
+        </Stack>
+      </Stack>
+    </TwoFactorDialog>
   );
 }

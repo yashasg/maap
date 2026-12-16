@@ -1,8 +1,15 @@
-import { ListItem, Row, Select } from '@umami/react-zen';
+import type { SelectableValue } from '@grafana/data';
+import { Select, Stack } from '@grafana/ui';
 import { useLocale } from '@/components/hooks';
 import { formatDate } from '@/lib/date';
 
-export function MonthSelect({ date = new Date(), onChange }) {
+export function MonthSelect({
+  date = new Date(),
+  onChange,
+}: {
+  date?: Date;
+  onChange?: (date: Date) => void;
+}) {
   const { locale } = useLocale();
   const month = date.getMonth();
   const year = date.getFullYear();
@@ -23,25 +30,32 @@ export function MonthSelect({ date = new Date(), onChange }) {
   };
 
   return (
-    <Row gap>
-      <Select value={month} onChange={value => handleMonthChange(value as number)}>
-        {months.map(m => {
-          return (
-            <ListItem id={m} key={m}>
-              {formatDate(new Date(year, m, 1), 'MMMM', locale)}
-            </ListItem>
-          );
-        })}
-      </Select>
-      <Select value={year} onChange={value => handleYearChange(value as number)}>
-        {years.map(y => {
-          return (
-            <ListItem id={y} key={y}>
-              {y}
-            </ListItem>
-          );
-        })}
-      </Select>
-    </Row>
+    <Stack direction="row" gap={1}>
+      <Select
+        aria-label="Month"
+        value={month}
+        options={months.map(value => ({
+          value,
+          label: formatDate(new Date(year, value, 1), 'MMMM', locale),
+        }))}
+        isSearchable={false}
+        onChange={(option: SelectableValue<number>) => {
+          if (option.value !== undefined) {
+            handleMonthChange(option.value);
+          }
+        }}
+      />
+      <Select
+        aria-label="Year"
+        value={year}
+        options={years.map(value => ({ value, label: String(value) }))}
+        isSearchable={false}
+        onChange={(option: SelectableValue<number>) => {
+          if (option.value !== undefined) {
+            handleYearChange(option.value);
+          }
+        }}
+      />
+    </Stack>
   );
 }

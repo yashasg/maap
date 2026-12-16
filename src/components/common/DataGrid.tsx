@@ -1,19 +1,9 @@
+import { Button, Input, Stack } from '@grafana/ui';
 import type { UseQueryResult } from '@tanstack/react-query';
-import {
-  Button,
-  Column,
-  Icon,
-  Row,
-  SearchField,
-  Text,
-  Tooltip,
-  TooltipTrigger,
-} from '@umami/react-zen';
 import { LayoutGrid, Table2 } from 'lucide-react';
 import {
   cloneElement,
   isValidElement,
-  type ReactElement,
   type ReactNode,
   useCallback,
   useEffect,
@@ -75,12 +65,6 @@ export function DataGrid({
     setUserDisplayMode(next);
   };
 
-  const handleSearch = (value: string) => {
-    if (value !== search) {
-      setSearch(value);
-    }
-  };
-
   const handlePageChange = useCallback(
     (page: number) => {
       router.push(updateParams({ search, page }));
@@ -120,45 +104,47 @@ export function DataGrid({
 
   const child = data ? (typeof children === 'function' ? children(data) : children) : null;
 
-  const viewToggleButton = (
-    <TooltipTrigger delay={0}>
-      <Button variant="zero" onPress={handleToggleDisplayMode}>
-        <Icon>{displayMode === 'cards' ? <Table2 /> : <LayoutGrid />}</Icon>
-      </Button>
-      <Tooltip>
-        <Text>
-          {displayMode === 'cards' ? t(labels.switchToTableView) : t(labels.switchToCardView)}
-        </Text>
-      </Tooltip>
-    </TooltipTrigger>
-  );
+  const toggleLabel =
+    displayMode === 'cards' ? t(labels.switchToTableView) : t(labels.switchToCardView);
 
   return (
-    <Column gap="4" minHeight="300px">
-      <Row alignItems="center" wrap="wrap" gap>
+    <Stack direction="column" gap={2} minHeight="300px">
+      <Stack alignItems="center" wrap gap={1.5}>
         {allowSearch && (
-          <div className="w-full max-w-md" style={{ maxWidth: searchWidth }}>
-            <SearchField
+          <div style={{ width: '100%', maxWidth: searchWidth ?? '28rem' }}>
+            <Input
+              type="search"
+              aria-label={t(labels.search)}
               value={search}
-              onSearch={handleSearch}
-              delay={0}
+              onChange={event => setSearch(event.currentTarget.value)}
               autoFocus={autoFocus}
               placeholder={t(labels.search)}
-              className="w-full"
             />
           </div>
         )}
-        <Row
-          alignItems="center"
-          gap
-          style={
-            isMobile ? { width: '100%', justifyContent: 'flex-start' } : { marginLeft: 'auto' }
-          }
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 12,
+            width: isMobile ? '100%' : undefined,
+            marginInlineStart: isMobile ? undefined : 'auto',
+          }}
         >
           {renderActions?.()}
-          {!isMobile && viewToggleButton}
-        </Row>
-      </Row>
+          {!isMobile && (
+            <Button
+              variant="secondary"
+              fill="text"
+              aria-label={toggleLabel}
+              tooltip={toggleLabel}
+              onClick={handleToggleDisplayMode}
+            >
+              {displayMode === 'cards' ? <Table2 size={16} /> : <LayoutGrid size={16} />}
+            </Button>
+          )}
+        </div>
+      </Stack>
       <LoadingPanel
         data={data?.data}
         isLoading={isLoading}
@@ -174,16 +160,16 @@ export function DataGrid({
               overflowX: 'auto',
             }}
           >
-            <Column>
-              {isValidElement(child)
-                ? cloneElement(child as ReactElement<any>, { displayMode })
+            <Stack direction="column" gap={0}>
+              {isValidElement<{ displayMode?: DisplayMode }>(child)
+                ? cloneElement(child, { displayMode })
                 : child}
-            </Column>
+            </Stack>
           </div>
         )}
       </LoadingPanel>
       {showPager && (
-        <Row marginTop="4">
+        <div style={{ display: 'flex', marginTop: 16 }}>
           <Pager
             page={data.page}
             pageSize={data.pageSize}
@@ -191,8 +177,8 @@ export function DataGrid({
             isCapped={data.isCapped}
             onPageChange={handlePageChange}
           />
-        </Row>
+        </div>
       )}
-    </Column>
+    </Stack>
   );
 }

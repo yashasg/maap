@@ -1,32 +1,15 @@
-import { Button, Icon, Menu, MenuItem, MenuTrigger, SearchField } from '@umami/react-zen';
-import { Children, type ReactNode } from 'react';
-import { ChevronRight } from '@/components/icons';
+import { MultiSelect as GrafanaMultiSelect } from '@grafana/ui';
+import type { ReactNode } from 'react';
 
-const listStyle = {
-  maxHeight: 'min(320px, calc(100dvh - 8rem))',
-  overflowY: 'auto' as const,
-};
-
-const menuItemProps = { closeOnClick: false };
-
-interface MultiSelectProps {
+export interface MultiSelectProps {
+  items: string[];
+  label: string;
+  formatValue?: (value: string) => string;
   value?: string[];
-  onChange?: (values: string[]) => void;
+  onChange: (values: string[]) => void;
   searchValue?: string;
   onSearch?: (value: string) => void;
-  placeholder?: string;
-  allowSearch?: boolean;
   renderEmptyState?: () => ReactNode;
-  renderValue?: (values: string[]) => ReactNode;
-  children: ReactNode;
-}
-
-export function MultiSelectItem({ value, children }: { value: string; children: ReactNode }) {
-  return (
-    <MenuItem id={value} {...menuItemProps}>
-      {children}
-    </MenuItem>
-  );
 }
 
 export function MultiSelect({
@@ -34,61 +17,30 @@ export function MultiSelect({
   onChange,
   searchValue,
   onSearch,
-  placeholder = 'Select an item',
-  allowSearch,
+  items,
+  label,
+  formatValue,
   renderEmptyState,
-  renderValue,
-  children,
 }: MultiSelectProps) {
-  const displayValue = renderValue
-    ? renderValue(value)
-    : value.length > 0
-      ? value.join(', ')
-      : null;
+  const option = (value: string) => ({ value, label: formatValue?.(value) ?? value });
 
   return (
-    <MenuTrigger>
-      <Button
-        variant="outline"
-        className="w-full justify-between"
-        style={{ maxWidth: '100%', overflow: 'hidden' }}
-      >
-        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-          {displayValue ?? placeholder}
-        </span>
-        <Icon rotate={90} size="sm" aria-hidden="true">
-          <ChevronRight />
-        </Icon>
-      </Button>
-      <Menu
-        selectionMode="multiple"
-        selectedKeys={value}
-        onSelectionChange={keys =>
-          onChange?.(keys === 'all' ? [] : Array.from(keys, key => String(key)))
+    <GrafanaMultiSelect<string>
+      aria-label={label}
+      value={value.map(option)}
+      options={items.map(option)}
+      onChange={selected => onChange(selected.map(item => item.value))}
+      filterOption={null}
+      inputValue={searchValue}
+      onInputChange={(nextValue, meta) => {
+        if (meta.action === 'input-change') {
+          onSearch?.(nextValue);
         }
-        className="flex flex-col gap-2"
-        style={{
-          width: 'var(--anchor-width)',
-          maxWidth: 'var(--available-width)',
-        }}
-      >
-        {allowSearch && (
-          <SearchField
-            value={searchValue}
-            onSearch={onSearch}
-            autoFocus
-            onKeyDown={event => {
-              if (event.key !== 'Escape' && event.key !== 'Tab') {
-                event.stopPropagation();
-              }
-            }}
-          />
-        )}
-        <div style={listStyle}>
-          {children}
-          {Children.count(children) === 0 && renderEmptyState?.()}
-        </div>
-      </Menu>
-    </MenuTrigger>
+      }}
+      closeMenuOnSelect={false}
+      blurInputOnSelect={false}
+      maxMenuHeight={320}
+      components={renderEmptyState ? { NoOptionsMessage: renderEmptyState } : undefined}
+    />
   );
 }

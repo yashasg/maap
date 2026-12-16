@@ -1,6 +1,4 @@
-import { Icon, ListItem, Row, Select, type SelectProps, Text } from '@umami/react-zen';
-import { useEffect, useState } from 'react';
-import { Empty } from '@/components/common/Empty';
+import { useState } from 'react';
 import {
   useLoginQuery,
   useMessages,
@@ -8,109 +6,39 @@ import {
   useWebsiteQuery,
 } from '@/components/hooks';
 import { Globe } from '@/components/icons';
+import { type EntityPickerProps, EntitySelect } from './EntitySelect';
 
 export function WebsiteSelect({
   websiteId,
   teamId,
-  onChange,
+  value,
   includeTeams,
-  isCollapsed,
-  buttonProps,
-  listProps,
   ...props
-}: {
+}: EntityPickerProps & {
   websiteId?: string;
-  teamId?: string;
   includeTeams?: boolean;
-  isCollapsed?: boolean;
-} & SelectProps) {
+}) {
   const { t, labels, messages } = useMessages();
-  const { data: website } = useWebsiteQuery(websiteId);
-  const [name, setName] = useState<string>(website?.name);
+  const selectedId = websiteId ?? value;
+  const { data: website, isPlaceholderData } = useWebsiteQuery(selectedId);
   const [search, setSearch] = useState('');
   const { user } = useLoginQuery();
   const { data, isLoading } = useUserWebsitesQuery(
     { userId: user?.id, teamId },
     { search, pageSize: 100, includeTeams: includeTeams || undefined },
   );
-  const listItems: { id: string; name: string }[] = data?.data || [];
-
-  useEffect(() => {
-    setName(websiteId ? website?.name : undefined);
-  }, [website?.name, websiteId]);
-
-  const handleSearch = (value: string) => {
-    setSearch(value);
-  };
-
-  const handleOpenChange = () => {
-    setSearch('');
-  };
-
-  const handleChange = (id: string) => {
-    setName(listItems.find(item => item.id === id)?.name);
-    onChange(id);
-  };
-
-  const renderValue = () => {
-    if (isCollapsed) {
-      return '';
-    }
-
-    const value = name || props.placeholder || t(labels.selectWebsite);
-
-    return (
-      <Row alignItems="center" gap>
-        <Icon>
-          <Globe />
-        </Icon>
-        <Text truncate color={name ? undefined : 'muted'}>
-          {value}
-        </Text>
-      </Row>
-    );
-  };
 
   return (
-    <Select
+    <EntitySelect
       {...props}
-      value={websiteId ?? null}
+      selectedId={selectedId}
+      selectedName={isPlaceholderData ? undefined : website?.name}
+      options={data?.data ?? []}
+      placeholder={props.placeholder || t(labels.selectWebsite)}
       isLoading={isLoading}
-      allowSearch={true}
-      onSearch={handleSearch}
-      onChange={value => handleChange(value as string)}
-      onOpenChange={handleOpenChange}
-      renderValue={renderValue}
-      buttonProps={{
-        ...buttonProps,
-        className: [
-          'border-transparent bg-transparent shadow-none hover:border-transparent hover:bg-interactive active:bg-interactive-hover',
-          buttonProps?.className,
-        ]
-          .filter(Boolean)
-          .join(' '),
-        style: {
-          gap: 0,
-          justifyContent: isCollapsed ? 'start' : undefined,
-          ...buttonProps?.style,
-        },
-      }}
-      maxHeight={480}
-      listProps={{
-        ...listProps,
-        renderEmptyState:
-          listProps?.renderEmptyState || (() => <Empty message={t(messages.noResultsFound)} />),
-        style: {
-          width: 280,
-          ...listProps?.style,
-        },
-      }}
-    >
-      {listItems.map(({ id, name }) => (
-        <ListItem key={id} id={id}>
-          {name}
-        </ListItem>
-      ))}
-    </Select>
+      icon={<Globe size={16} />}
+      emptyMessage={t(messages.noResultsFound)}
+      onSearch={setSearch}
+    />
   );
 }

@@ -1,4 +1,4 @@
-import { Button, Column, Icon, Row, Text, Tooltip, TooltipTrigger } from '@umami/react-zen';
+import { Tooltip } from '@grafana/ui';
 import { useSpring, useTransform } from 'motion/react';
 import { type KeyboardEvent, type ReactNode, useEffect } from 'react';
 import { AnimatedDiv } from '@/components/common/AnimatedDiv';
@@ -72,57 +72,46 @@ export const MetricCard = ({
   };
 
   return (
-    <Column
-      className={
-        onClick
-          ? [styles.clickable, bordered && styles.bordered, selected && styles.selected]
-              .filter(Boolean)
-              .join(' ')
-          : undefined
-      }
+    <div
+      className={[
+        styles.card,
+        onClick && styles.clickable,
+        bordered && styles.bordered,
+        onClick && selected && styles.selected,
+      ]
+        .filter(Boolean)
+        .join(' ')}
       role={onClick ? 'button' : undefined}
       tabIndex={onClick ? 0 : undefined}
       aria-pressed={onClick ? selected : undefined}
       onClick={onClick}
       onKeyDown={onClick ? handleKeyDown : undefined}
-      justifyContent="center"
-      paddingX="6"
-      paddingY="4"
-      borderRadius={bordered ? true : undefined}
-      backgroundColor={bordered ? 'surface' : undefined}
-      border={bordered ? true : undefined}
-      gap="2"
     >
       {showLabel && (
-        <Row justifyContent="space-between" alignItems="center">
-          <Text weight="bold" wrap="nowrap">
-            {label}
-          </Text>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <strong style={{ whiteSpace: 'nowrap' }}>{label}</strong>
           {tooltip && (
-            <span className={styles.tooltip}>
-              <TooltipTrigger delay={0}>
-                <Button size="sm" variant="quiet">
-                  <Icon size="sm">
-                    <Info />
-                  </Icon>
-                </Button>
-                <Tooltip placement="top">{tooltip}</Tooltip>
-              </TooltipTrigger>
-            </span>
+            <Tooltip placement="top" content={<div>{tooltip}</div>}>
+              <span
+                className={styles.tooltip}
+                aria-label={label}
+                tabIndex={onClick ? undefined : 0}
+              >
+                <Info size={16} />
+              </span>
+            </Tooltip>
           )}
-        </Row>
+        </div>
       )}
-      <Text size="4xl" weight="bold" wrap="nowrap">
-        <AnimatedDiv title={value?.toString()}>
-          {reducedMotion ? formatValue(x) : valueText}
-        </AnimatedDiv>
-      </Text>
+      <AnimatedDiv title={value?.toString()} className={styles.value}>
+        {reducedMotion ? formatValue(x) : valueText}
+      </AnimatedDiv>
       {showChange && (
         <ChangeLabel value={change} title={formatValue(change)} reverseColors={reverseColors}>
           <AnimatedDiv>{reducedMotion ? `${Math.abs(~~p)}%` : pctText}</AnimatedDiv>
         </ChangeLabel>
       )}
       {footer}
-    </Column>
+    </div>
   );
 };

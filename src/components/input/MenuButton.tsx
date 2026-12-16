@@ -73,9 +73,10 @@ export const MenuButton = forwardRef<HTMLButtonElement, MenuButtonProps>(functio
         aria-label={ariaLabel ?? t(labels.more)}
         disabled={isDisabled ?? disabled}
         fill={fill}
-        icon={<Ellipsis />}
         variant={variant}
-      />
+      >
+        <Ellipsis size={16} />
+      </Button>
     </Dropdown>
   );
 });
