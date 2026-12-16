@@ -121,6 +121,12 @@
   scrollbar-width: none;
 }
 
+.tabsTrack a > svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+
 .tabsTrack a,
 .manageTrigger,
 .side a {
