@@ -36,7 +36,10 @@
 .actions > *,
 .folder summary > *,
 .folderHeading > *,
+.cardHeader > *,
+.cardActions > *,
 .appIdentity > *,
+.metricRow > *,
 .metric > *,
 .metricLabel > *,
 .cardLinks > *,
@@ -47,7 +50,6 @@
 }
 
 .title {
-  margin: 0;
   overflow-wrap: anywhere;
   font-size: 1.714rem;
   font-weight: 500;
@@ -64,7 +66,8 @@
   font-size: 0.857rem;
 }
 
-.metaItem {
+.metaItem,
+.status {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -97,7 +100,8 @@
 }
 
 .controls,
-.bulkActions {
+.bulkActions,
+.apps {
   margin-top: 12px;
 }
 
@@ -188,10 +192,6 @@
   overflow-wrap: anywhere;
 }
 
-.apps {
-  margin-top: 12px;
-}
-
 .folder {
   margin-bottom: 1.25rem;
 }
@@ -220,8 +220,6 @@
 }
 
 .folderHeading h2 {
-  min-width: 0;
-  margin: 0;
   overflow-wrap: anywhere;
   font-size: 1rem;
   font-weight: 500;
@@ -274,35 +272,26 @@
 .cardActions,
 .metricRow {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
 }
 
 .cardHeader {
   min-width: 0;
-  flex-wrap: wrap;
   justify-content: space-between;
   gap: 0.25rem 0.75rem;
 }
 
-.cardHeader > *,
-.cardActions > *,
-.metricRow > * {
-  min-width: 0;
-}
-
 .appIdentity {
   display: flex;
-  min-width: 0;
   align-items: center;
   gap: 8px;
 }
 
 .appIdentity a {
-  min-width: 0;
   overflow-wrap: anywhere;
   color: var(--gf-text-primary);
   font-weight: 500;
-  text-decoration: none;
 }
 
 .appIdentity > svg {
@@ -324,7 +313,6 @@
 
 .metricRow {
   align-self: end;
-  flex-wrap: wrap;
   gap: 0.75rem 2rem;
   padding-top: 12px;
 }
@@ -352,7 +340,6 @@
 .cardActions {
   position: relative;
   z-index: 1;
-  flex-wrap: wrap;
   gap: 8px;
   margin-top: 0.5rem;
 }
@@ -405,19 +392,11 @@
 .footer a {
   display: inline-flex;
   align-items: center;
-  color: inherit;
-  text-decoration: none;
 }
 
 .footer a:hover {
   color: var(--gf-text-primary);
   text-decoration: underline;
-}
-
-.status {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
 }
 
 .statusDot {

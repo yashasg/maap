@@ -114,11 +114,6 @@ body {
   width: 100%;
 }
 
-/* ponytail: static report placeholders avoid another flashing animation, including reduced motion. */
-[data-report-skeleton] [data-slot="skeleton"] {
-  animation: none;
-}
-
 html[style*="padding-right"] {
   padding-right: 0 !important;
 }
@@ -166,11 +161,9 @@ select:is(:-webkit-autofill, :autofill) {
 
   .rr-controller__btns {
     width: calc(100% - 24px);
-    box-sizing: border-box;
     flex-wrap: wrap;
     justify-content: center;
     column-gap: 6px;
-    row-gap: 8px;
     font-size: 12px;
     overflow: hidden;
   }

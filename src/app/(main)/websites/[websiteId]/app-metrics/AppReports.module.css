@@ -10,9 +10,7 @@
 }
 
 .topBar {
-  min-height: 4rem;
   gap: 12px;
-  border-bottom: 1px solid var(--gf-border-weak);
 }
 
 .brand {
@@ -29,7 +27,6 @@
 
 .pickers {
   flex: 1;
-  min-width: 0;
 }
 
 .account {
@@ -71,7 +68,6 @@
 }
 
 .masthead h1 {
-  margin: 0;
   overflow-wrap: anywhere;
 }
 
@@ -88,14 +84,12 @@
 }
 
 .masthead dd {
-  margin: 0;
   overflow-wrap: anywhere;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
 
 .reportBody {
-  box-sizing: border-box;
   width: 100%;
   padding: 12px var(--report-gutter) 32px;
 }

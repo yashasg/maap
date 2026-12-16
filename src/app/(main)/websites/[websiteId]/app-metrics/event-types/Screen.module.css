@@ -10,7 +10,6 @@
 .table {
   width: 100%;
   min-width: 30rem;
-  border-collapse: collapse;
   table-layout: fixed;
   font-variant-numeric: tabular-nums;
 }
@@ -21,7 +20,8 @@
   text-align: left;
 }
 
-.table thead {
+.table thead,
+.table tbody tr:hover {
   background: var(--gf-background-secondary);
 }
 
@@ -43,17 +43,12 @@
   border-top: 1px solid var(--gf-border-weak);
 }
 
-.table tbody tr:hover {
-  background: var(--gf-background-secondary);
-}
-
 .eventLink {
   display: inline-block;
   max-width: 100%;
   color: var(--gf-text-primary);
   font-weight: 600;
   overflow-wrap: anywhere;
-  text-decoration: none;
 }
 
 .eventLink:hover {
@@ -63,8 +58,6 @@
 
 .eventLink:focus-visible {
   border-radius: var(--gf-radius-default);
-  outline: 2px solid var(--gf-accent-main);
-  outline-offset: 2px;
 }
 
 .noteRow {
@@ -73,7 +66,6 @@
 }
 
 .note {
-  display: block;
   max-width: 65ch;
 }
 
