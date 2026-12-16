@@ -1,4 +1,3 @@
-import { Column, Label } from '@umami/react-zen';
 import { useLoginQuery, useMessages } from '@/components/hooks';
 import { ROLES } from '@/lib/constants';
 
@@ -27,15 +26,15 @@ export function ProfileSettings() {
   };
 
   return (
-    <Column gap="6">
-      <Column>
-        <Label>{t(labels.username)}</Label>
-        {username}
-      </Column>
-      <Column>
-        <Label>{t(labels.role)}</Label>
-        {renderRole(role)}
-      </Column>
-    </Column>
+    <dl style={{ display: 'grid', gap: 24 }}>
+      <div>
+        <dt>{t(labels.username)}</dt>
+        <dd>{username}</dd>
+      </div>
+      <div>
+        <dt>{t(labels.role)}</dt>
+        <dd>{renderRole(role)}</dd>
+      </div>
+    </dl>
   );
 }

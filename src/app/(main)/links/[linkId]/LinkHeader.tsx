@@ -1,4 +1,3 @@
-import { Row } from '@umami/react-zen';
 import { IconLabel } from '@/components/common/IconLabel';
 import { LinkButton } from '@/components/common/LinkButton';
 import { PageHeader } from '@/components/common/PageHeader';
@@ -21,13 +20,13 @@ function LinkHeaderActions({ linkId, slug }: { linkId: string; slug: string }) {
   const { getSlugUrl } = useSlug('link');
 
   return (
-    <Row alignItems="center" gap="3">
+    <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
       <LinkButton href={renderUrl(`/links/${linkId}/edit`, false)}>
         <IconLabel icon={<Edit />} label={t(labels.edit)} />
       </LinkButton>
       <LinkButton href={getSlugUrl(slug)} target="_blank" prefetch={false} asAnchor>
         <IconLabel icon={<ExternalLink />} label={t(labels.view)} />
       </LinkButton>
-    </Row>
+    </div>
   );
 }

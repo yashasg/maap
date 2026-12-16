@@ -1,5 +1,4 @@
 'use client';
-import { Column } from '@umami/react-zen';
 import { LinksDataTable } from '@/app/(main)/links/LinksDataTable';
 import { PageBody } from '@/components/common/PageBody';
 import { PageHeader } from '@/components/common/PageHeader';
@@ -22,14 +21,14 @@ export function LinksPage() {
 
   return (
     <PageBody>
-      <Column gap="6" margin="2">
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 24, margin: 8 }}>
         <PageHeader title={t(labels.links)}>
           {showActions && user.role !== ROLES.viewOnly && <LinkAddButton teamId={teamId} />}
         </PageHeader>
         <Panel>
           <LinksDataTable showActions={showActions} />
         </Panel>
-      </Column>
+      </div>
     </PageBody>
   );
 }

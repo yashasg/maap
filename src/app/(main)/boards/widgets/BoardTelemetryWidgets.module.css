@@ -28,7 +28,8 @@
 }
 
 .state {
-  position: relative;
+  display: grid;
+  place-items: center;
   min-height: 220px;
 }
 

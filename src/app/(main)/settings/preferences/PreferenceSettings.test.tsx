@@ -2,7 +2,7 @@ import { beforeEach, expect, test, vi } from 'vitest';
 import { DATE_RANGE_CONFIG, DEFAULT_DATE_RANGE_VALUE, TIME_FORMAT_CONFIG } from '@/lib/constants';
 import { setItem } from '@/lib/storage';
 import { setTimeFormat, useApp } from '@/store/app';
-import { render, screen, userEvent } from '@/test/render';
+import { render, screen, userEvent, within } from '@/test/render';
 import { PreferenceSettings } from './PreferenceSettings';
 
 vi.mock('@/components/hooks', async () => {
@@ -33,12 +33,13 @@ test('renders all preference sections and resets saved preferences to defaults',
   expect(screen.getByText('Theme')).toBeInTheDocument();
   expect(screen.getByText('Version')).toBeInTheDocument();
 
-  const resetButtons = screen.getAllByRole('button', { name: 'Reset' });
-  await userEvent.click(resetButtons[0]);
+  const reset = (name: string) =>
+    within(screen.getByRole('group', { name })).getByRole('button', { name: 'Reset' });
+  await userEvent.click(reset('Default date range'));
   expect(JSON.parse(localStorage.getItem(DATE_RANGE_CONFIG) || '""')).toBe(
     DEFAULT_DATE_RANGE_VALUE,
   );
 
-  await userEvent.click(resetButtons[2]);
+  await userEvent.click(reset('Time format'));
   expect(useApp.getState().timeFormat).toBe('auto');
 });

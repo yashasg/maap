@@ -1,4 +1,3 @@
-import { Column, Grid, Row, Text } from '@umami/react-zen';
 import { WebsiteNav } from '@/app/(main)/websites/[websiteId]/WebsiteNav';
 import { IconLabel } from '@/components/common/IconLabel';
 import Link from '@/components/common/Link';
@@ -55,36 +54,52 @@ export function MobileNav() {
   ];
 
   return (
-    <Grid columns="auto 1fr" flexGrow={1} backgroundColor="surface-sunken" borderRadius>
+    <div
+      style={{
+        display: 'grid',
+        gridTemplateColumns: 'auto 1fr',
+        flexGrow: 1,
+        background: 'var(--zen-surface-sunken)',
+        borderRadius: 4,
+      }}
+    >
       <MobileMenuButton>
         {({ close }) => {
           return (
-            <Column gap="2" display="flex" flex-direction="column" padding="1" height="100%">
+            <div
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 8,
+                padding: 4,
+                height: '100%',
+              }}
+            >
               {isMain &&
                 links.map(link => {
                   return (
-                    <Row key={link.id} padding>
+                    <div key={link.id} style={{ display: 'flex', padding: '8px 12px' }}>
                       <Link href={renderUrl(link.path)} onClick={close}>
                         <IconLabel icon={link.icon} label={link.label} />
                       </Link>
-                    </Row>
+                    </div>
                   );
                 })}
               {websiteId && <WebsiteNav websiteId={websiteId} onItemClick={close} />}
               {isAdmin && <AdminNav onItemClick={close} />}
               {isSettings && <SettingsNav onItemClick={close} />}
-              <Row style={{ marginTop: 'auto' }}>
+              <div style={{ display: 'flex', marginTop: 'auto' }}>
                 <UserButton onClose={close} />
-              </Row>
-            </Column>
+              </div>
+            </div>
           );
         }}
       </MobileMenuButton>
-      <Row alignItems="center" justifyContent="center" flexGrow={1}>
+      <div style={{ display: 'grid', placeItems: 'center' }}>
         <IconLabel icon={<Logo />} style={{ width: 'auto' }}>
-          <Text weight="bold">maap</Text>
+          <strong>maap</strong>
         </IconLabel>
-      </Row>
-    </Grid>
+      </div>
+    </div>
   );
 }

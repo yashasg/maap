@@ -1,5 +1,4 @@
 'use client';
-import { Column } from '@umami/react-zen';
 import { PixelShareForm } from '@/app/(main)/pixels/[pixelId]/PixelShareForm';
 import { PixelEditForm } from '@/app/(main)/pixels/PixelEditForm';
 import { PixelProvider } from '@/app/(main)/pixels/PixelProvider';
@@ -13,17 +12,25 @@ import { ArrowLeft, Grid2x2 } from '@/components/icons';
 export function PixelEditPage({ pixelId }: { pixelId: string }) {
   return (
     <PixelProvider pixelId={pixelId}>
-      <Column margin="2" width="100%" maxWidth="800px" style={{ marginInline: 'auto' }}>
+      <div
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          width: '100%',
+          maxWidth: 800,
+          margin: '8px auto',
+        }}
+      >
         <PixelEditHeader />
-        <Column gap="6">
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
           <Panel>
             <PixelEditForm pixelId={pixelId} />
           </Panel>
           <Panel>
             <PixelShareForm pixelId={pixelId} />
           </Panel>
-        </Column>
-      </Column>
+        </div>
+      </div>
     </PixelProvider>
   );
 }
@@ -35,11 +42,11 @@ function PixelEditHeader() {
 
   return (
     <>
-      <Column marginTop="6">
+      <div style={{ display: 'flex', flexDirection: 'column', marginTop: 24 }}>
         <Link href={renderUrl(`/pixels/${pixel.id}`)}>
           <IconLabel icon={<ArrowLeft />} label={t(labels.pixel)} />
         </Link>
-      </Column>
+      </div>
       <PageHeader title={pixel.name} icon={<Grid2x2 />} />
     </>
   );

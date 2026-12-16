@@ -1,5 +1,4 @@
 'use client';
-import { Column } from '@umami/react-zen';
 import { TeamsDataTable } from '@/app/(main)/teams/TeamsDataTable';
 import { TeamsHeader } from '@/app/(main)/teams/TeamsHeader';
 import { PageBody } from '@/components/common/PageBody';
@@ -8,12 +7,12 @@ import { Panel } from '@/components/common/Panel';
 export function TeamsPage() {
   return (
     <PageBody>
-      <Column gap="6">
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
         <TeamsHeader />
         <Panel>
           <TeamsDataTable />
         </Panel>
-      </Column>
+      </div>
     </PageBody>
   );
 }

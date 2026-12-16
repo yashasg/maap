@@ -1,5 +1,4 @@
 'use client';
-import { Column } from '@umami/react-zen';
 import { PageBody } from '@/components/common/PageBody';
 import { PageHeader } from '@/components/common/PageHeader';
 import { Panel } from '@/components/common/Panel';
@@ -22,12 +21,12 @@ export function BoardsPage() {
 
   return (
     <PageBody>
-      <Column margin="2">
+      <div style={{ display: 'flex', flexDirection: 'column', margin: 8 }}>
         <PageHeader title={t(labels.boards)}>{canCreate && <BoardAddButton />}</PageHeader>
         <Panel>
           <BoardsDataTable />
         </Panel>
-      </Column>
+      </div>
     </PageBody>
   );
 }

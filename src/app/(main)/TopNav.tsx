@@ -1,5 +1,4 @@
 'use client';
-import { Icon, Row } from '@umami/react-zen';
 import { useEffect, useRef, useState } from 'react';
 import Link from '@/components/common/Link';
 import { useNavigation } from '@/components/hooks';
@@ -115,24 +114,8 @@ export function TopNav({
   };
 
   return (
-    <Row
-      position="sticky"
-      top="0"
-      alignItems="center"
-      justifyContent="flex-start"
-      paddingY="2"
-      paddingX="3"
-      paddingRight="5"
-      width="100%"
-      zIndex={100}
-      backgroundColor="surface-raised"
-      className={
-        propertyReports
-          ? styles.topBar
-          : workspaceHome
-            ? workspaceStyles.workspaceTopBar
-            : undefined
-      }
+    <header
+      className={`${workspaceStyles.bar} ${propertyReports ? styles.topBar : workspaceHome ? workspaceStyles.workspaceTopBar : ''}`}
     >
       {standalone && (
         <Link
@@ -143,27 +126,20 @@ export function TopNav({
           <Logo aria-hidden />
         </Link>
       )}
-      <Row
-        alignItems="center"
-        className={
-          propertyReports ? styles.pickers : workspaceHome ? workspaceStyles.pickers : undefined
-        }
+      <div
+        className={`${workspaceStyles.selectors} ${propertyReports ? styles.pickers : workspaceHome ? workspaceStyles.pickers : ''}`}
       >
         <div className={workspaceHome ? workspaceStyles.teamPicker : undefined}>
           <TeamsButton compact={standalone} />
         </div>
         {(workspaceHome || websiteId || linkId || pixelId || boardId) && (
           <>
-            <Icon
-              size="sm"
-              color="muted"
-              rotate={90}
+            <Minus
+              size={16}
               className={workspaceHome ? workspaceStyles.pickerDivider : undefined}
-              style={{ opacity: 0.7, margin: '0 6px' }}
+              style={{ opacity: 0.7, margin: '0 6px', transform: 'rotate(90deg)', flexShrink: 0 }}
               aria-hidden="true"
-            >
-              <Minus />
-            </Icon>
+            />
             {(workspaceHome || websiteId) && (
               <div
                 className={workspaceHome ? workspaceStyles.workspaceAppPicker : undefined}
@@ -227,7 +203,7 @@ export function TopNav({
             )}
           </>
         )}
-      </Row>
+      </div>
       {workspaceHome && (
         <>
           <span className={workspaceStyles.divider} aria-hidden />
@@ -262,6 +238,6 @@ export function TopNav({
           }}
         />
       )}
-    </Row>
+    </header>
   );
 }

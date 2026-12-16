@@ -1,4 +1,3 @@
-import { Column, Text } from '@umami/react-zen';
 import { memo } from 'react';
 import { useFilterParameters } from '@/components/hooks/useFilterParameters';
 import type { BoardComponentConfig } from '@/lib/types';
@@ -18,24 +17,24 @@ function BoardComponentRendererComponent({
   const definition = getComponentDefinition(config.type);
   const filters = useFilterParameters({ includePagination: false });
 
-  if (!definition) {
+  if (!definition || (!websiteId && definition.requiresWebsite !== false)) {
     return (
-      <Column alignItems="center" justifyContent="center" width="100%" height="100%">
-        <Text color="muted">Unknown component: {config.type}</Text>
-      </Column>
+      <div
+        style={{
+          display: 'grid',
+          placeItems: 'center',
+          width: '100%',
+          height: '100%',
+          color: 'var(--zen-fg-muted)',
+        }}
+      >
+        {definition ? 'Select a website' : `Unknown component: ${config.type}`}
+      </div>
     );
   }
 
   const Component =
     (entityType && definition.componentByEntityType?.[entityType]) || definition.component;
-
-  if (!websiteId && definition.requiresWebsite !== false) {
-    return (
-      <Column alignItems="center" justifyContent="center" width="100%" height="100%">
-        <Text color="muted">Select a website</Text>
-      </Column>
-    );
-  }
 
   // Reset query placeholders and chart state before showing a different audience.
   return (

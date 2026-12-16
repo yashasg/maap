@@ -1,5 +1,4 @@
 'use client';
-import { Column } from '@umami/react-zen';
 import { PageHeader } from '@/components/common/PageHeader';
 import { Panel } from '@/components/common/Panel';
 import { useMessages } from '@/components/hooks';
@@ -12,13 +11,13 @@ export function UsersPage() {
   const handleSave = () => {};
 
   return (
-    <Column gap="6" margin="2">
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 24, margin: 8 }}>
       <PageHeader title={t(labels.users)}>
         <UserAddButton onSave={handleSave} />
       </PageHeader>
       <Panel>
         <UsersDataTable />
       </Panel>
-    </Column>
+    </div>
   );
 }

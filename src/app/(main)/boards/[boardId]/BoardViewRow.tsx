@@ -1,4 +1,3 @@
-import { Box, Row } from '@umami/react-zen';
 import type { BoardColumn } from '@/lib/types';
 import { BoardViewColumn } from './BoardViewColumn';
 import { MIN_COLUMN_WIDTH } from './boardConstants';
@@ -11,18 +10,15 @@ export function BoardViewRow({
   showEntityBadges?: boolean;
 }) {
   return (
-    <Row gap="3" width="100%" overflowX="auto">
+    <div style={{ display: 'flex', gap: 12, width: '100%', overflowX: 'auto' }}>
       {columns.map(column => (
-        <Box
+        <div
           key={column.id}
-          flexGrow={column.size ?? 1}
-          flexShrink={1}
-          flexBasis="0%"
-          minWidth={`${MIN_COLUMN_WIDTH}px`}
+          style={{ flex: `${column.size ?? 1} 1 0%`, minWidth: MIN_COLUMN_WIDTH }}
         >
           <BoardViewColumn component={column.component} showEntityBadge={showEntityBadges} />
-        </Box>
+        </div>
       ))}
-    </Row>
+    </div>
   );
 }

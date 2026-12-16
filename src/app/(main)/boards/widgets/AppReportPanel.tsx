@@ -1,6 +1,6 @@
 'use client';
 
-import { Button, Loading } from '@umami/react-zen';
+import { Button, Spinner } from '@grafana/ui';
 import { useMemo } from 'react';
 import { EmptyPlaceholder } from '@/components/common/EmptyPlaceholder';
 import { useAnalyticsQuery } from '@/components/hooks/queries/useAnalyticsQuery';
@@ -53,7 +53,7 @@ export function AppReportPanel({
   if (query.isLoading) {
     return (
       <div className={styles.state} role="status" aria-label={`Loading ${report} app report`}>
-        <Loading icon="dots" placement="center" />
+        <Spinner />
       </div>
     );
   }
@@ -67,7 +67,7 @@ export function AppReportPanel({
         description={errorInfo.description}
       >
         {errorInfo.retryable && query.refetch && (
-          <Button size="sm" variant="quiet" onPress={() => query.refetch()}>
+          <Button size="sm" fill="text" onClick={() => query.refetch()}>
             Try again
           </Button>
         )}

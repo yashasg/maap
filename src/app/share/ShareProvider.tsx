@@ -1,7 +1,7 @@
 'use client';
-import { Loading } from '@umami/react-zen';
 import { usePathname, useRouter } from 'next/navigation';
 import { createContext, type ReactNode, useEffect } from 'react';
+import { PageLoading } from '@/app/PageLoading';
 import { useShareTokenQuery } from '@/components/hooks';
 import { ENTITY_TYPE } from '@/lib/constants';
 import type { ShareParameters, WhiteLabel } from '@/lib/types';
@@ -86,7 +86,7 @@ export function ShareProvider({ slug, children }: { slug: string; children: Reac
   }, [slug]);
 
   if ((isFetching && isLoading) || (share && !isShareReady)) {
-    return <Loading placement="absolute" />;
+    return <PageLoading />;
   }
 
   if (!share || !isShareReady || shouldRedirect) {

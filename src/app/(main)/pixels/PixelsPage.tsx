@@ -1,5 +1,4 @@
 'use client';
-import { Column } from '@umami/react-zen';
 import { PageBody } from '@/components/common/PageBody';
 import { PageHeader } from '@/components/common/PageHeader';
 import { Panel } from '@/components/common/Panel';
@@ -22,14 +21,14 @@ export function PixelsPage() {
 
   return (
     <PageBody>
-      <Column gap="6" margin="2">
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 24, margin: 8 }}>
         <PageHeader title={t(labels.pixels)}>
           {showActions && user.role !== ROLES.viewOnly && <PixelAddButton teamId={teamId} />}
         </PageHeader>
         <Panel>
           <PixelsDataTable showActions={showActions} />
         </Panel>
-      </Column>
+      </div>
     </PageBody>
   );
 }

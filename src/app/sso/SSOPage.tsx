@@ -1,7 +1,7 @@
 'use client';
-import { Loading } from '@umami/react-zen';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect } from 'react';
+import { PageLoading } from '@/app/PageLoading';
 import { setClientAuthToken } from '@/lib/client';
 
 function isSafeRedirectUrl(url: string): boolean {
@@ -28,5 +28,5 @@ export function SSOPage() {
     }
   }, [router, url, token]);
 
-  return <Loading placement="absolute" />;
+  return <PageLoading />;
 }

@@ -1,3 +1,19 @@
+:where(.bar) {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 0.5rem 1.25rem 0.5rem 0.75rem;
+  background: var(--zen-surface-raised);
+}
+
+:where(.selectors) {
+  display: flex;
+  align-items: center;
+}
+
 .workspaceTopBar {
   --zen-fg-muted: color-mix(in srgb, var(--zen-fg) 70%, var(--zen-surface));
   height: auto !important;

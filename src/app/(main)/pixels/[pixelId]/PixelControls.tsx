@@ -1,4 +1,3 @@
-import { Column, Row } from '@umami/react-zen';
 import { useShare } from '@/components/hooks';
 import { ExportButton } from '@/components/input/ExportButton';
 import { FilterBar } from '@/components/input/FilterBar';
@@ -24,14 +23,16 @@ export function PixelControls({
   const showFilter = allowFilter && allowShareFilter(share?.parameters);
 
   return (
-    <Column gap>
-      <Row alignItems="center" justifyContent="space-between" gap="3">
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <div
+        style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}
+      >
         {showFilter ? <WebsiteFilterButton websiteId={websiteId} /> : <div />}
         {allowDateFilter && <WebsiteDateFilter websiteId={websiteId} showAllTime={false} />}
         {allowDownload && <ExportButton websiteId={websiteId} />}
         {allowMonthFilter && <MonthFilter />}
-      </Row>
+      </div>
       {showFilter && <FilterBar websiteId={websiteId} />}
-    </Column>
+    </div>
   );
 }

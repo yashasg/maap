@@ -1,4 +1,3 @@
-import { Box } from '@umami/react-zen';
 import { LinkControls } from '@/app/(main)/links/[linkId]/LinkControls';
 import { PixelControls } from '@/app/(main)/pixels/[pixelId]/PixelControls';
 import { WebsiteControls } from '@/app/(main)/websites/[websiteId]/WebsiteControls';
@@ -17,7 +16,7 @@ export function BoardControls() {
   }
 
   return (
-    <Box marginBottom="4">
+    <div style={{ marginBottom: 16 }}>
       {entityType === BOARD_ENTITY_TYPES.pixel ? (
         <PixelControls pixelId={entityId} />
       ) : entityType === BOARD_ENTITY_TYPES.link ? (
@@ -25,6 +24,6 @@ export function BoardControls() {
       ) : (
         <WebsiteControls websiteId={entityId} />
       )}
-    </Box>
+    </div>
   );
 }

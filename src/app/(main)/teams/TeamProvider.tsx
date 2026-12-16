@@ -1,6 +1,6 @@
 'use client';
-import { Loading } from '@umami/react-zen';
 import { createContext, type ReactNode } from 'react';
+import { PageLoading } from '@/app/PageLoading';
 import { useTeamQuery } from '@/components/hooks/queries/useTeamQuery';
 import type { Team } from '@/generated/prisma/client';
 
@@ -10,7 +10,7 @@ export function TeamProvider({ teamId, children }: { teamId?: string; children: 
   const { data: team, isLoading, isFetching } = useTeamQuery(teamId);
 
   if (isFetching && isLoading) {
-    return <Loading placement="absolute" />;
+    return <PageLoading />;
   }
 
   if (!team) {

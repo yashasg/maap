@@ -1,5 +1,4 @@
 'use client';
-import { Column, Row } from '@umami/react-zen';
 import { useShare } from '@/components/hooks';
 import { ShareBranding } from './ShareBranding';
 
@@ -11,15 +10,24 @@ export function ShareFooter() {
   }
 
   return (
-    <Column
-      paddingX={{ base: '3', md: '6' }}
-      width="100%"
-      maxWidth="1320px"
-      style={{ margin: '0 auto' }}
+    <footer
+      style={{
+        width: '100%',
+        maxWidth: 1320,
+        margin: '0 auto',
+        paddingInline: 'clamp(12px, 3.125vw, 24px)',
+      }}
     >
-      <Row border="top" justifyContent="flex-end" paddingY="4">
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'flex-end',
+          borderTop: '1px solid var(--zen-border)',
+          paddingBlock: 16,
+        }}
+      >
         <ShareBranding size="sm" />
-      </Row>
-    </Column>
+      </div>
+    </footer>
   );
 }

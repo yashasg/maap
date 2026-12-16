@@ -1,5 +1,4 @@
 'use client';
-import { Column } from '@umami/react-zen';
 import { useEffect } from 'react';
 import { BoardControls } from '@/app/(main)/boards/[boardId]/BoardControls';
 import { BoardViewBody } from '@/app/(main)/boards/[boardId]/BoardViewBody';
@@ -38,11 +37,11 @@ export function DashboardViewPage() {
   return (
     <DashboardProvider>
       <PageBody>
-        <Column>
+        <div style={{ display: 'flex', flexDirection: 'column' }}>
           <DashboardViewHeader />
           <BoardControls />
           <DashboardContent />
-        </Column>
+        </div>
       </PageBody>
     </DashboardProvider>
   );
