@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { StrictMode } from 'react';
 import { hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
@@ -85,7 +85,7 @@ test.each([
       root = hydrateRoot(container, app, { onRecoverableError });
     });
     try {
-      await waitFor(() => expect(container.textContent).toBe(expected));
+      await within(container).findByRole('button', { name: expected });
       expect(onRecoverableError).not.toHaveBeenCalled();
       expect(firstWeeks).toHaveBeenNthCalledWith(1, expected, weekStart);
     } finally {
