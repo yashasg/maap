@@ -24,6 +24,8 @@ vi.mock('@/components/hooks', async () => {
       },
       messages: {
         twoFactorUserDescription: 'Protect your account with two-factor authentication.',
+        twoFactorRequiredMessage: 'Required by policy',
+        twoFactorActiveDescription: 'Active',
       },
     }),
     useTwoFactorStatusQuery: () => mockUseTwoFactorStatusQuery(),
@@ -33,6 +35,37 @@ vi.mock('@/components/hooks', async () => {
 vi.mock('./PasswordChangeButton', () => ({
   PasswordChangeButton: () => <button data-test="password-change-button">Change password</button>,
 }));
+
+vi.mock('@/components/modals/TwoFactorSetupModal', () => ({
+  TwoFactorSetupModal: () => <div role="dialog" aria-label="Setup" />,
+}));
+vi.mock('@/components/modals/TwoFactorDisableModal', () => ({
+  TwoFactorDisableModal: () => <div role="dialog" aria-label="Disable" />,
+}));
+
+test.each([
+  [false, 'Setup'],
+  [true, 'Disable'],
+] as const)('opens the right flow with the keyboard when enabled=%s', async (isEnabled, action) => {
+  mockUseConfig.mockReturnValue({ cloudMode: false });
+  mockUseTwoFactorStatusQuery.mockReturnValue({ data: { isConfigured: true, isEnabled } });
+  const { user } = render(<UserSecurityPage />);
+  screen.getByRole('switch', { name: 'Enable' }).focus();
+  await user.keyboard(' ');
+  expect(screen.getByRole('dialog', { name: action })).toBeInTheDocument();
+});
+
+test('does not let an account disable required two-factor authentication', () => {
+  mockUseConfig.mockReturnValue({ cloudMode: false });
+  mockUseTwoFactorStatusQuery.mockReturnValue({
+    data: { isConfigured: true, isEnabled: true, isRequired: true },
+  });
+  render(<UserSecurityPage />);
+  const toggle = screen.getByRole('switch', { name: 'Enable' });
+  expect(toggle).toBeDisabled();
+  expect(toggle).toBeChecked();
+  expect(screen.getByText('Required by policy')).toBeVisible();
+});
 
 test('renders password change panel and 2fa panel when cloudMode is disabled', () => {
   mockUseConfig.mockReturnValue({ cloudMode: false });

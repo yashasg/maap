@@ -1,6 +1,6 @@
 'use client';
+import { Stack, Switch, Text } from '@grafana/ui';
 import { useQueryClient } from '@tanstack/react-query';
-import { Column, Row, Switch, Text, Tooltip, TooltipTrigger } from '@umami/react-zen';
 import { useState } from 'react';
 import { Badge } from '@/components/common/Badge';
 import { PageBody } from '@/components/common/PageBody';
@@ -46,30 +46,30 @@ export function UserSecurityPage() {
 
   return (
     <PageBody>
-      <Column gap="6">
+      <Stack direction="column" gap={3}>
         <PageHeader title={t(labels.security)} />
         {!cloudMode && (
           <Panel>
-            <Column gap="4">
-              <Row alignItems="center" gap="3">
+            <Stack direction="column" gap={2}>
+              <Stack alignItems="center" gap={1.5}>
                 <Text weight="bold">{t(labels.password)}</Text>
-              </Row>
-              <Row>
+              </Stack>
+              <Stack>
                 <PasswordChangeButton />
-              </Row>
-            </Column>
+              </Stack>
+            </Stack>
           </Panel>
         )}
         <Panel>
-          <Column gap="4">
-            <Row alignItems="center" gap="3">
+          <Stack direction="column" gap={2}>
+            <Stack alignItems="center" gap={1.5}>
               <Text weight="bold">{t(labels.twoFactorAuth)}</Text>
               {isEnabled ? (
                 <Badge variant="good">{t(labels.twoFactorActive)}</Badge>
               ) : (
                 <Badge variant="gray">{t(labels.twoFactorStatusNotConfigured)}</Badge>
               )}
-            </Row>
+            </Stack>
 
             {showConfigurationError ? (
               <Text>{t(messages.twoFactorErrorNotConfigured)}</Text>
@@ -79,50 +79,26 @@ export function UserSecurityPage() {
               <Text>{t(messages.twoFactorUserDescription)}</Text>
             )}
 
-            {isConfigured === true && isEnabled && isRequired ? (
-              <TooltipTrigger>
-                <Row alignItems="center" gap="3">
-                  <Switch
-                    isSelected={isEnabled}
-                    isDisabled={isEnabled && isRequired}
-                    onChange={handleToggle}
-                  />
-                  <Text>{t(labels.twoFactorEnable)}</Text>
-                </Row>
-                <Tooltip>{t(messages.twoFactorRequiredMessage)}</Tooltip>
-              </TooltipTrigger>
-            ) : null}
-
-            {isConfigured === true && !isEnabled ? (
-              <Row alignItems="center" gap="3">
+            {isConfigured === true && (
+              <Stack alignItems="center" gap={1.5}>
                 <Switch
-                  isSelected={isEnabled}
-                  isDisabled={isEnabled && isRequired}
-                  onChange={handleToggle}
+                  id="account-2fa"
+                  value={isEnabled}
+                  disabled={isEnabled && isRequired}
+                  onChange={event => handleToggle(event.currentTarget.checked)}
                 />
-                <Text>{t(labels.twoFactorEnable)}</Text>
-              </Row>
-            ) : null}
-
-            {isConfigured === true && isEnabled && !isRequired ? (
-              <Row alignItems="center" gap="3">
-                <Switch
-                  isSelected={isEnabled}
-                  isDisabled={isEnabled && isRequired}
-                  onChange={handleToggle}
-                />
-                <Text>{t(labels.twoFactorEnable)}</Text>
-              </Row>
-            ) : null}
+                <label htmlFor="account-2fa">{t(labels.twoFactorEnable)}</label>
+              </Stack>
+            )}
 
             {isConfigured === true && isEnabled && isRequired && (
-              <Text size="sm" color="muted">
+              <Text variant="bodySmall" color="secondary">
                 {t(messages.twoFactorRequiredMessage)}
               </Text>
             )}
-          </Column>
+          </Stack>
         </Panel>
-      </Column>
+      </Stack>
 
       {showSetup && <TwoFactorSetupModal required={false} onClose={handleSetupClose} />}
       {showDisable && (

@@ -1,4 +1,4 @@
-import { Button, ListItem, Row, Select } from '@umami/react-zen';
+import { Button, Combobox, Stack } from '@grafana/ui';
 import { useMessages } from '@/components/hooks';
 import { DEFAULT_TIME_FORMAT, TIME_FORMAT_CONFIG, TIME_FORMATS } from '@/lib/constants';
 import { setItem } from '@/lib/storage';
@@ -16,17 +16,21 @@ export function TimeFormatSetting() {
   };
 
   return (
-    <Row gap>
-      <Select
+    <Stack gap={1.5} wrap="wrap">
+      <Combobox
+        aria-label={t(labels.timeFormat)}
+        width={31}
         value={timeFormat}
-        onChange={val => saveTimeFormat(val as string)}
-        buttonProps={{ style: { minWidth: '250px' } }}
-      >
-        <ListItem id={TIME_FORMATS.auto}>{t(labels.languageDefault)}</ListItem>
-        <ListItem id={TIME_FORMATS.h12}>{t(labels.format12Hour)}</ListItem>
-        <ListItem id={TIME_FORMATS.h24}>{t(labels.format24Hour)}</ListItem>
-      </Select>
-      <Button onPress={() => saveTimeFormat(DEFAULT_TIME_FORMAT)}>{t(labels.reset)}</Button>
-    </Row>
+        onChange={option => option && saveTimeFormat(option.value)}
+        options={[
+          { value: TIME_FORMATS.auto, label: t(labels.languageDefault) },
+          { value: TIME_FORMATS.h12, label: t(labels.format12Hour) },
+          { value: TIME_FORMATS.h24, label: t(labels.format24Hour) },
+        ]}
+      />
+      <Button variant="secondary" onClick={() => saveTimeFormat(DEFAULT_TIME_FORMAT)}>
+        {t(labels.reset)}
+      </Button>
+    </Stack>
   );
 }

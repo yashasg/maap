@@ -399,7 +399,18 @@
 }
 
 .pickerItem {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: start;
+  text-align: start;
+  padding: 8px 12px;
+  gap: 12px;
   cursor: pointer;
+}
+
+.pickerItem:hover,
+.pickerItem[aria-pressed="true"] {
+  background: var(--zen-surface-sunken);
 }
 
 .pickerItem:focus-visible,

@@ -1,5 +1,6 @@
-import { Button, Dialog, DialogTrigger, Modal } from '@umami/react-zen';
+import { Button, Modal } from '@grafana/ui';
 import { useRouter } from 'next/navigation';
+import { useState } from 'react';
 import { ActionForm } from '@/components/common/ActionForm';
 import { useMessages, useModified } from '@/components/hooks';
 import { TeamDeleteForm } from './TeamDeleteForm';
@@ -8,6 +9,8 @@ export function TeamManage({ teamId }: { teamId: string }) {
   const { t, labels, messages } = useMessages();
   const router = useRouter();
   const { touch } = useModified();
+  const [open, setOpen] = useState(false);
+  const close = () => setOpen(false);
 
   const handleLeave = async () => {
     touch('teams');
@@ -16,14 +19,12 @@ export function TeamManage({ teamId }: { teamId: string }) {
 
   return (
     <ActionForm label={t(labels.deleteTeam)} description={t(messages.deleteTeamWarning)}>
-      <DialogTrigger>
-        <Button variant="danger">{t(labels.delete)}</Button>
-        <Modal>
-          <Dialog title={t(labels.deleteTeam)} style={{ width: 400 }}>
-            {({ close }) => <TeamDeleteForm teamId={teamId} onSave={handleLeave} onClose={close} />}
-          </Dialog>
-        </Modal>
-      </DialogTrigger>
+      <Button variant="destructive" onClick={() => setOpen(true)}>
+        {t(labels.delete)}
+      </Button>
+      <Modal isOpen={open} title={t(labels.deleteTeam)} onDismiss={close}>
+        <TeamDeleteForm teamId={teamId} onSave={handleLeave} onClose={close} />
+      </Modal>
     </ActionForm>
   );
 }

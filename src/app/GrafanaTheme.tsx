@@ -14,5 +14,10 @@ const themes = {
 
 export function GrafanaTheme({ children }: { children: ReactNode }) {
   const mode = useTheme(state => state.theme);
-  return <ThemeContext.Provider value={themes[mode]}>{children}</ThemeContext.Provider>;
+  return (
+    <ThemeContext.Provider value={themes[mode]}>
+      {children}
+      <div id="grafana-portal-container" />
+    </ThemeContext.Provider>
+  );
 }

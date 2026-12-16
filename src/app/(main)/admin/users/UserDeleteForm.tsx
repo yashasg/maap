@@ -1,4 +1,4 @@
-import { AlertDialog, Row } from '@umami/react-zen';
+import { Button, Modal } from '@grafana/ui';
 import { useDeleteQuery, useMessages, useModified } from '@/components/hooks';
 
 export function UserDeleteForm({
@@ -12,13 +12,13 @@ export function UserDeleteForm({
   onSave?: () => void;
   onClose?: () => void;
 }) {
-  const { messages, labels, t } = useMessages();
-  const { mutateAsync } = useDeleteQuery(`/users/${userId}`);
+  const { messages, labels, t, getErrorMessage } = useMessages();
+  const { mutate, isPending, error } = useDeleteQuery(`/users/${userId}`);
   const { touch } = useModified();
 
-  const handleConfirm = async () => {
-    await mutateAsync(null, {
-      onSuccess: async () => {
+  const handleConfirm = () => {
+    mutate(null, {
+      onSuccess: () => {
         touch('users');
         touch(`users:${userId}`);
         onSave?.();
@@ -28,14 +28,23 @@ export function UserDeleteForm({
   };
 
   return (
-    <AlertDialog
-      title={t(labels.delete)}
-      onConfirm={handleConfirm}
-      onCancel={onClose}
-      confirmLabel={t(labels.delete)}
-      isDanger
-    >
-      <Row gap="1">{t(messages.confirmDelete, { target: username })}</Row>
-    </AlertDialog>
+    <>
+      <p>{t(messages.confirmDelete, { target: username })}</p>
+      {error && <p role="alert">{getErrorMessage(error)}</p>}
+      <Modal.ButtonRow>
+        <Button variant="secondary" onClick={onClose}>
+          {t(labels.cancel)}
+        </Button>
+        <Button
+          variant="destructive"
+          data-test="button-confirm"
+          disabled={isPending}
+          aria-busy={isPending}
+          onClick={handleConfirm}
+        >
+          {t(labels.delete)}
+        </Button>
+      </Modal.ButtonRow>
+    </>
   );
 }

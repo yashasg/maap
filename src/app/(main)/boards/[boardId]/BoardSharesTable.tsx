@@ -1,18 +1,18 @@
-import { Row, type DataTableProps } from '@umami/react-zen';
+import { Stack } from '@grafana/ui';
 import { ShareDeleteButton } from '@/app/(main)/websites/[websiteId]/settings/ShareDeleteButton';
+import { SharedSharesTable, type ShareRow } from '@/components/share/SharedSharesTable';
 import { SimpleShareEditButton } from '@/components/share/SimpleShareEditButton';
-import { SharedSharesTable } from '@/components/share/SharedSharesTable';
 
-export function BoardSharesTable(props: DataTableProps) {
+export function BoardSharesTable({ data }: { data: ShareRow[] }) {
   return (
     <SharedSharesTable
-      data={props.data as any[]}
+      data={data}
       renderActions={({ id, slug }) => (
-          <Row>
-            <SimpleShareEditButton shareId={id} />
-            <ShareDeleteButton shareId={id} slug={slug} />
-          </Row>
-        )}
+        <Stack gap={0}>
+          <SimpleShareEditButton shareId={id} />
+          <ShareDeleteButton shareId={id} slug={slug} />
+        </Stack>
+      )}
     />
   );
 }

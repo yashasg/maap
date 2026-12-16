@@ -1,45 +1,25 @@
-import { Button, ListItem, Row, Select } from '@umami/react-zen';
-import { useState } from 'react';
+import { Button, Combobox, Stack } from '@grafana/ui';
 import { useMessages, useTimezone } from '@/components/hooks';
 import { getTimezone } from '@/lib/date';
 
-const timezones = Intl.supportedValuesOf('timeZone');
+const timezones = Intl.supportedValuesOf('timeZone').map(value => ({ value }));
 
 export function TimezoneSetting() {
-  const [search, setSearch] = useState('');
   const { t, labels } = useMessages();
   const { timezone, saveTimezone } = useTimezone();
-  const items = search
-    ? timezones.filter(n => n.toLowerCase().includes(search.toLowerCase()))
-    : timezones;
-
-  const handleReset = () => saveTimezone(getTimezone());
-
-  const handleOpen = isOpen => {
-    if (isOpen) {
-      setSearch('');
-    }
-  };
 
   return (
-    <Row gap>
-      <Select
+    <Stack gap={1.5} wrap="wrap">
+      <Combobox
+        aria-label={t(labels.timezone)}
+        width={31}
+        options={timezones}
         value={timezone}
-        onChange={(value: any) => saveTimezone(value)}
-        allowSearch={true}
-        onSearch={setSearch}
-        onOpenChange={handleOpen}
-        maxHeight={480}
-        buttonProps={{ style: { minWidth: '250px' } }}
-      >
-        {items.map((item: any) => (
-          <ListItem key={item} id={item}>
-            {item}
-          </ListItem>
-        ))}
-        {!items.length && <ListItem></ListItem>}
-      </Select>
-      <Button onPress={handleReset}>{t(labels.reset)}</Button>
-    </Row>
+        onChange={option => option && saveTimezone(option.value)}
+      />
+      <Button variant="secondary" onClick={() => saveTimezone(getTimezone())}>
+        {t(labels.reset)}
+      </Button>
+    </Stack>
   );
 }

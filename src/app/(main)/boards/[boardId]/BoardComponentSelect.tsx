@@ -1,15 +1,4 @@
-import {
-  Button,
-  Column,
-  Icon,
-  ListItem,
-  Loading,
-  Row,
-  Select,
-  Text,
-  TextField,
-  useDebounce,
-} from '@umami/react-zen';
+import { Button, Combobox, Input, Modal, Stack, Text, TextArea } from '@grafana/ui';
 import { useEffect, useMemo, useState } from 'react';
 import { ComboBox } from '@/components/common/ComboBox';
 import { Empty } from '@/components/common/Empty';
@@ -20,6 +9,7 @@ import {
   useMessages,
   useMobile,
 } from '@/components/hooks';
+import { useDebounce } from '@/components/hooks/useDebounce';
 import { useModified } from '@/components/hooks/useModified';
 import { Plus, X } from '@/components/icons';
 import { LinkSelect } from '@/components/input/LinkSelect';
@@ -230,8 +220,8 @@ export function BoardComponentSelect({
       })
     : false;
 
-  const handleEntityTypeChange = (value: string) => {
-    setSelectedEntityType(value as BoardEntityType);
+  const handleEntityTypeChange = (value: BoardEntityType) => {
+    setSelectedEntityType(value);
     setSelectedEntityId(undefined);
     setSelectedDef(null);
     setConfigValues({});
@@ -367,18 +357,21 @@ export function BoardComponentSelect({
   }, [availableDefinitions]);
 
   return (
-    <Column gap="4">
-      <Row
-        gap="6"
+    <Stack direction="column" gap={2}>
+      <div
         style={{
+          display: 'flex',
+          gap: 24,
           height: isMobile ? 'auto' : 600,
           flexDirection: isMobile ? 'column' : 'row',
           alignItems: 'stretch',
         }}
       >
-        <Column
-          gap="3"
+        <div
           style={{
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 12,
             width: isMobile ? '100%' : 300,
             flexShrink: 0,
             overflowY: isMobile ? 'visible' : 'auto',
@@ -388,21 +381,23 @@ export function BoardComponentSelect({
 
           {needsWebsite && isOpenType && (
             <>
-              <Column gap="2">
-                <Text size="sm" color="muted">
+              <Stack direction="column">
+                <Text variant="bodySmall" color="secondary">
                   {t(labels.type)}
                 </Text>
-                <Select
+                <Combobox<BoardEntityType>
+                  aria-label={t(labels.type)}
                   value={selectedEntityType}
-                  onChange={value => handleEntityTypeChange(value as string)}
-                >
-                  <ListItem id={BOARD_ENTITY_TYPES.website}>{t(labels.website)}</ListItem>
-                  <ListItem id={BOARD_ENTITY_TYPES.pixel}>{t(labels.pixel)}</ListItem>
-                  <ListItem id={BOARD_ENTITY_TYPES.link}>{t(labels.link)}</ListItem>
-                </Select>
-              </Column>
-              <Column gap="2">
-                <Text size="sm" color="muted">
+                  onChange={option => option && handleEntityTypeChange(option.value)}
+                  options={[
+                    { value: BOARD_ENTITY_TYPES.website, label: t(labels.website) },
+                    { value: BOARD_ENTITY_TYPES.pixel, label: t(labels.pixel) },
+                    { value: BOARD_ENTITY_TYPES.link, label: t(labels.link) },
+                  ]}
+                />
+              </Stack>
+              <Stack direction="column">
+                <Text variant="bodySmall" color="secondary">
                   {selectedEntityType === BOARD_ENTITY_TYPES.pixel
                     ? t(labels.pixel)
                     : selectedEntityType === BOARD_ENTITY_TYPES.link
@@ -431,106 +426,100 @@ export function BoardComponentSelect({
                     onChange={value => setSelectedEntityId(value as string)}
                   />
                 )}
-              </Column>
+              </Stack>
             </>
           )}
 
-          <Column gap="2">
-            <Text size="sm" color="muted">
+          <Stack direction="column">
+            <Text variant="bodySmall" color="secondary">
               {t(labels.title)}
             </Text>
-            <TextField value={title} onChange={setTitle} autoComplete="off" />
-          </Column>
+            <Input
+              aria-label={t(labels.title)}
+              value={title}
+              onChange={event => setTitle(event.currentTarget.value)}
+              autoComplete="off"
+            />
+          </Stack>
 
-          <Column gap="2">
-            <Text size="sm" color="muted">
+          <Stack direction="column">
+            <Text variant="bodySmall" color="secondary">
               {t(labels.description)}
             </Text>
-            <TextField value={description} onChange={setDescription} autoComplete="off" />
-          </Column>
+            <Input
+              aria-label={t(labels.description)}
+              value={description}
+              onChange={event => setDescription(event.currentTarget.value)}
+              autoComplete="off"
+            />
+          </Stack>
 
           {selectedDef?.configFields && selectedDef.configFields.length > 0 && (
-            <Column gap="3">
+            <Stack direction="column" gap={1.5}>
               {selectedDef.configFields
                 .filter(field => field.when?.(configValues) !== false)
                 .map((field: ConfigField) => (
-                  <Column key={field.name} gap="2">
-                    <Text size="sm" color="muted">
+                  <Stack key={field.name} direction="column">
+                    <Text variant="bodySmall" color="secondary">
                       {field.label}
                       {field.required ? ' *' : ''}
                     </Text>
 
                     {field.type === 'select' && (
-                      <Select
+                      <Combobox
                         aria-label={field.label}
                         value={String(configValues[field.name] ?? field.defaultValue ?? '')}
-                        onChange={value => handleConfigChange(field.name, value as string)}
-                        maxHeight={300}
-                        popoverProps={{ style: { width: 220 } }}
-                      >
-                        {(field.optionsByEntityType?.[activeEntityType] ?? field.options)?.map(
-                          option => (
-                            <ListItem key={option.value} id={option.value}>
-                              {option.label}
-                            </ListItem>
-                          ),
-                        )}
-                      </Select>
-                    )}
-
-                    {field.type === 'text' && (
-                      <TextField
-                        aria-label={field.label}
-                        value={String(configValues[field.name] ?? field.defaultValue ?? '')}
-                        onChange={(value: string) => handleConfigChange(field.name, value)}
-                        placeholder={field.placeholder}
+                        onChange={option => option && handleConfigChange(field.name, option.value)}
+                        options={
+                          field.optionsByEntityType?.[activeEntityType] ?? field.options ?? []
+                        }
                       />
                     )}
 
-                    {field.type === 'number' && (
-                      <TextField
+                    {(field.type === 'text' || field.type === 'number') && (
+                      <Input
                         aria-label={field.label}
-                        type="number"
+                        type={field.type}
                         value={String(configValues[field.name] ?? field.defaultValue ?? '')}
-                        onChange={(value: string) => handleConfigChange(field.name, value)}
+                        onChange={event =>
+                          handleConfigChange(field.name, event.currentTarget.value)
+                        }
                         placeholder={field.placeholder}
                       />
                     )}
 
                     {field.type === 'textarea' && (
-                      <TextField
+                      <TextArea
                         aria-label={field.label}
-                        asTextArea
                         value={String(configValues[field.name] ?? field.defaultValue ?? '')}
-                        onChange={(value: string) => handleConfigChange(field.name, value)}
+                        onChange={event =>
+                          handleConfigChange(field.name, event.currentTarget.value)
+                        }
                         style={{ minHeight: 200 }}
                       />
                     )}
 
                     {field.type === 'report' && (
                       <>
-                        <Select
+                        <Combobox
                           aria-label={field.label}
-                          value={String(configValues[field.name] ?? field.defaultValue ?? '')}
-                          onChange={value => handleConfigChange(field.name, value as string)}
-                          maxHeight={300}
-                          popoverProps={{ style: { width: 220 } }}
-                        >
-                          {(reportOptionsByType[field.reportType ?? ''] ?? []).map(option => (
-                            <ListItem key={option.id} id={option.id}>
-                              {option.name}
-                            </ListItem>
-                          ))}
-                        </Select>
+                          value={configValues[field.name] ?? field.defaultValue ?? null}
+                          onChange={option =>
+                            option && handleConfigChange(field.name, option.value)
+                          }
+                          options={(reportOptionsByType[field.reportType ?? ''] ?? []).map(
+                            option => ({ value: option.id, label: option.name }),
+                          )}
+                        />
                         {isLoadingReportOptions && (
-                          <Text size="xs" color="muted">
+                          <Text variant="bodySmall" color="secondary">
                             Loading options...
                           </Text>
                         )}
                         {!isLoadingReportOptions &&
                           resolvedEntityId &&
                           (reportOptionsByType[field.reportType ?? '']?.length ?? 0) === 0 && (
-                            <Text size="xs" color="muted">
+                            <Text variant="bodySmall" color="secondary">
                               No saved items found.
                             </Text>
                           )}
@@ -539,6 +528,7 @@ export function BoardComponentSelect({
 
                     {(field.type === 'eventName' || field.type === 'eventNames') && (
                       <EventNameConfigInput
+                        label={field.label}
                         websiteId={resolvedEntityId ?? ''}
                         value={
                           Array.isArray(configValues[field.name])
@@ -577,16 +567,18 @@ export function BoardComponentSelect({
                         onChange={value => handleConfigChange(field.name, value)}
                       />
                     )}
-                  </Column>
+                  </Stack>
                 ))}
-            </Column>
+            </Stack>
           )}
-        </Column>
+        </div>
 
-        <Column
-          gap="3"
-          height={isMobile ? undefined : '100%'}
+        <div
           style={{
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 12,
+            height: isMobile ? undefined : '100%',
             width: isMobile ? '100%' : 280,
             flexShrink: 0,
             minWidth: 0,
@@ -594,87 +586,60 @@ export function BoardComponentSelect({
           }}
         >
           <Text weight="bold">Components</Text>
-          <Column
-            border={isMobile ? 'top' : 'left'}
-            paddingTop={isMobile ? '4' : undefined}
-            paddingLeft={isMobile ? undefined : '4'}
-            height="100%"
-            style={{ minHeight: 0 }}
-          >
+          <div style={{ minHeight: 0, overflowY: 'auto', flexGrow: 1 }}>
             {hasSelectedEntity ? (
-              <Column gap="1" height="100%" style={{ overflowY: 'auto', minHeight: 0 }}>
+              <Stack direction="column" gap={0.5}>
                 {groupedDefinitions.map(({ group, definitions }) => (
-                  <Column key={group} gap="1" paddingBottom="2">
-                    <Text size="sm" color="muted" weight="bold">
+                  <Stack key={group} direction="column" gap={0.5}>
+                    <Text variant="bodySmall" color="secondary" weight="bold">
                       {group}
                     </Text>
                     {definitions.map(def => {
                       const Icon = def.icon;
 
                       return (
-                        <Row
+                        <button
                           key={def.type}
+                          type="button"
                           className={widgetStyles.pickerItem}
-                          role="button"
                           aria-pressed={selectedDef?.type === def.type}
-                          tabIndex={0}
-                          gap="3"
-                          alignItems="flex-start"
-                          paddingX="3"
-                          paddingY="2"
-                          borderRadius
-                          backgroundColor={
-                            selectedDef?.type === def.type ? 'surface-sunken' : undefined
-                          }
-                          hover={{ backgroundColor: 'surface-sunken' }}
                           onClick={() => handleSelectComponent(def)}
-                          onKeyDown={event => {
-                            if (event.key === 'Enter' || event.key === ' ') {
-                              event.preventDefault();
-                              handleSelectComponent(def);
-                            }
-                          }}
                         >
-                          <Icon size={16} />
-                          <Column gap="1">
-                            <Text
-                              size="sm"
-                              weight={selectedDef?.type === def.type ? 'bold' : undefined}
-                            >
+                          <Icon size={16} aria-hidden />
+                          <span style={{ display: 'grid', gap: 4 }}>
+                            <Text weight={selectedDef?.type === def.type ? 'bold' : undefined}>
                               {def.name}
                             </Text>
-                            <Text size="xs" color="muted">
+                            <Text variant="bodySmall" color="secondary">
                               {def.description}
                             </Text>
-                          </Column>
-                        </Row>
+                          </span>
+                        </button>
                       );
                     })}
-                  </Column>
+                  </Stack>
                 ))}
-              </Column>
+              </Stack>
             ) : (
-              <Column alignItems="center" justifyContent="center" height="100%">
-                <Text color="muted">{t(messages.selectBoardEntityFirst)}</Text>
-              </Column>
+              <div style={{ display: 'grid', placeItems: 'center', height: '100%' }}>
+                <Text color="secondary">{t(messages.selectBoardEntityFirst)}</Text>
+              </div>
             )}
-          </Column>
-        </Column>
+          </div>
+        </div>
 
-        <Column
-          gap="3"
-          flexGrow={1}
-          height={isMobile ? undefined : '100%'}
-          style={{ minWidth: 0, minHeight: isMobile ? 360 : 0 }}
+        <div
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 12,
+            flexGrow: 1,
+            minWidth: 0,
+            minHeight: isMobile ? 360 : 0,
+          }}
         >
           <Text weight="bold">Preview</Text>
-          <Column
-            border={isMobile ? 'top' : 'left'}
-            paddingTop={isMobile ? '4' : undefined}
-            paddingLeft={isMobile ? undefined : '4'}
-            height="100%"
-            style={{ minWidth: 0 }}
-          >
+          <div style={{ minWidth: 0, height: '100%', overflow: 'auto' }}>
             {hasSelectedEntity && previewConfig && (!needsWebsite || resolvedEntityId) ? (
               <BoardComponentRenderer
                 config={previewConfig}
@@ -683,29 +648,29 @@ export function BoardComponentSelect({
                 isPreview
               />
             ) : (
-              <Column alignItems="center" justifyContent="center" height="100%">
-                <Text color="muted">
+              <div style={{ display: 'grid', placeItems: 'center', height: '100%' }}>
+                <Text color="secondary">
                   {!hasSelectedEntity
                     ? t(messages.selectBoardEntityFirst)
                     : resolvedEntityId
                       ? t(messages.selectComponentPreview)
                       : t(messages.selectBoardEntityFirst)}
                 </Text>
-              </Column>
+              </div>
             )}
-          </Column>
-        </Column>
-      </Row>
+          </div>
+        </div>
+      </div>
 
-      <Row justifyContent="flex-end" gap="2" paddingTop="4">
-        <Button variant="quiet" onPress={onClose}>
+      <Modal.ButtonRow>
+        <Button variant="secondary" onClick={onClose}>
           {t(labels.cancel)}
         </Button>
-        <Button variant="primary" onPress={handleAdd} isDisabled={!canSave}>
+        <Button onClick={handleAdd} disabled={!canSave}>
           {t(labels.save)}
         </Button>
-      </Row>
-    </Column>
+      </Modal.ButtonRow>
+    </Stack>
   );
 }
 
@@ -742,30 +707,26 @@ function LookupComboBox({
       onInputValueChange={onInputChange}
       renderEmptyState={() =>
         isLoading ? (
-          <Loading placement="center" icon="dots" />
+          <progress aria-label="Loading" />
         ) : error ? (
           <Empty message={errorMessage} />
         ) : (
           <Empty message={emptyMessage} />
         )
       }
-    >
-      {items.map(item => (
-        <ListItem key={item} id={item}>
-          {item}
-        </ListItem>
-      ))}
-    </ComboBox>
+    />
   );
 }
 
 function EventNameConfigInput({
+  label,
   websiteId,
   value,
   multiple,
   placeholder,
   onChange,
 }: {
+  label: string;
   websiteId: string;
   value: string;
   multiple?: boolean;
@@ -809,7 +770,7 @@ function EventNameConfigInput({
 
   return (
     <LookupComboBox
-      ariaLabel={multiple ? 'Event names' : 'Event name'}
+      ariaLabel={label}
       items={items}
       value={value}
       placeholder={placeholder}
@@ -892,7 +853,7 @@ function EventFiltersConfig({
   };
 
   return (
-    <Column gap="2">
+    <Stack direction="column">
       {filters.map((filter, index) => (
         <EventFilterConfigRow
           key={index}
@@ -905,15 +866,12 @@ function EventFiltersConfig({
       ))}
       <Button
         size="sm"
-        variant="quiet"
-        onPress={() => onChange([...filters, { property: '', operator: 'eq', value: '' }])}
+        fill="text"
+        onClick={() => onChange([...filters, { property: '', operator: 'eq', value: '' }])}
       >
-        <Icon size="sm">
-          <Plus />
-        </Icon>
-        Add filter
+        <Plus size={16} aria-hidden /> Add filter
       </Button>
-    </Column>
+    </Stack>
   );
 }
 
@@ -940,25 +898,22 @@ function EventFilterConfigRow({
           placeholder="Property"
           onChange={(property, dataType) => onChange({ ...filter, property, dataType })}
         />
-        <Button size="sm" variant="quiet" aria-label="Remove filter" onPress={onRemove}>
-          <Icon size="sm">
-            <X />
-          </Icon>
+        <Button size="sm" fill="text" aria-label="Remove filter" onClick={onRemove}>
+          <X size={16} aria-hidden />
         </Button>
       </div>
       <div className={widgetStyles.filterRowBottom}>
-        <Select
+        <Combobox<EventFilterSpec['operator']>
           aria-label="Filter operator"
           value={filter.operator}
-          onChange={operator =>
-            onChange({ ...filter, operator: operator as EventFilterSpec['operator'] })
-          }
-        >
-          <ListItem id="eq">is</ListItem>
-          <ListItem id="neq">is not</ListItem>
-          <ListItem id="c">contains</ListItem>
-          <ListItem id="dnc">does not contain</ListItem>
-        </Select>
+          onChange={option => option && onChange({ ...filter, operator: option.value })}
+          options={[
+            { value: 'eq', label: 'is' },
+            { value: 'neq', label: 'is not' },
+            { value: 'c', label: 'contains' },
+            { value: 'dnc', label: 'does not contain' },
+          ]}
+        />
         <EventFilterValueInput
           websiteId={websiteId}
           eventName={eventName}

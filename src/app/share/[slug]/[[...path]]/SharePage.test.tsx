@@ -19,10 +19,12 @@ const mockShare = vi.hoisted(() => ({
   parameters: {
     events: true,
     sessions: true,
+    theme: undefined as string | undefined,
   },
 }));
 
 const initTheme = vi.fn();
+const setTheme = vi.fn();
 const reports = vi.hoisted(() => ({ websitePending: false, sessions: vi.fn(), realtime: vi.fn() }));
 
 vi.mock('@umami/react-zen', async importOriginal => {
@@ -31,7 +33,7 @@ vi.mock('@umami/react-zen', async importOriginal => {
   return {
     ...actual,
     useTheme: (select?: (state: { theme: string }) => string) =>
-      select ? select({ theme: 'light' }) : { initTheme },
+      select ? select({ theme: 'light' }) : { initTheme, theme: 'light', setTheme },
   };
 });
 
@@ -146,15 +148,15 @@ vi.mock('./ShareFooter', () => ({
   ShareFooter: () => <div>share footer</div>,
 }));
 
-vi.mock('./ShareNav', () => ({
-  ShareNav: () => <div>share nav</div>,
-}));
+vi.mock('@/components/input/LanguageButton', () => ({ LanguageButton: () => null }));
+vi.mock('@/components/input/PreferencesButton', () => ({ PreferencesButton: () => null }));
 
 describe('SharePage', () => {
   beforeEach(() => {
     resetTestNavigation();
     mockShare.shareType = ENTITY_TYPE.website;
     mockShare.parameters.events = true;
+    mockShare.parameters.theme = undefined;
     reports.websitePending = false;
     initTheme.mockReset();
     setShareData(mockShare, { token: mockShare.token });
@@ -190,7 +192,7 @@ describe('SharePage', () => {
       { route: '/share/slug' },
     );
     expect(await screen.findByText('Read only board-1')).toBeVisible();
-    expect(screen.queryByText('share nav')).not.toBeInTheDocument();
+    expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
   });
 
   test('does not preload Events or the chart on a restricted share', async () => {
@@ -210,18 +212,32 @@ describe('SharePage', () => {
 
   test('keeps navigation and the website header visible while loading an allowed report', async () => {
     const chart = vi.spyOn(eventTabs.chart, 'preload').mockResolvedValue(undefined);
-    render(
+    const { user, rerender } = render(
       <ShareProvider slug="slug">
         <SharePage />
       </ShareProvider>,
       { route: '/share/slug/events' },
     );
 
-    expect(screen.getAllByText('share nav')).toHaveLength(2);
+    expect(screen.getAllByRole('navigation')).toHaveLength(2);
     expect(screen.getByText('website header')).toBeInTheDocument();
     expect(screen.getByRole('status', { name: 'Loading' })).toBeVisible();
     expect(await screen.findByText('events page')).toBeVisible();
     expect(chart).toHaveBeenCalledOnce();
     expect(initTheme).toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Toggle sidebar' }));
+    const links = screen.getAllByRole('link', { name: 'Events' });
+    expect(links).toHaveLength(2);
+    for (const link of links) expect(link).toHaveAttribute('aria-current', 'page');
+    expect(screen.queryByRole('link', { name: 'Revenue' })).not.toBeInTheDocument();
+    await user.click(screen.getAllByRole('button', { name: 'Theme' })[0]);
+    expect(setTheme).toHaveBeenCalledWith('dark');
+    mockShare.parameters.theme = 'light';
+    rerender(
+      <ShareProvider slug="slug">
+        <SharePage />
+      </ShareProvider>,
+    );
+    expect(screen.queryByRole('button', { name: 'Theme' })).not.toBeInTheDocument();
   });
 });

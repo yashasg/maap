@@ -1,18 +1,9 @@
-import {
-  Button,
-  type ButtonProps,
-  Column,
-  Icon,
-  Row,
-  Text,
-  Tooltip,
-  TooltipTrigger,
-} from '@umami/react-zen';
+import { Button } from '@grafana/ui';
 import { AdminNav } from '@/app/(main)/admin/AdminNav';
 import { SettingsNav } from '@/app/(main)/settings/SettingsNav';
 import { WebsiteNav } from '@/app/(main)/websites/[websiteId]/WebsiteNav';
+import { NavLink } from '@/app/NavLink';
 import { IconLabel } from '@/components/common/IconLabel';
-import Link from '@/components/common/Link';
 import { OverlayScrollArea } from '@/components/common/OverlayScrollArea';
 import styles from '@/components/common/OverlayScrollArea.module.css';
 import { useGlobalState, useMessages, useNavigation } from '@/components/hooks';
@@ -27,10 +18,10 @@ import {
 import { UserButton } from '@/components/input/UserButton';
 import { Logo } from '@/components/svg';
 
-export function SideNav(props: any) {
+export function SideNav() {
   const { t, labels } = useMessages();
   const { pathname, renderUrl, websiteId, teamId } = useNavigation();
-  const [isCollapsed] = useGlobalState('sidenav-collapsed', false);
+  const [isCollapsed, setIsCollapsed] = useGlobalState('sidenav-collapsed', false);
 
   const links = [
     ...(!teamId
@@ -70,41 +61,44 @@ export function SideNav(props: any) {
   ];
 
   return (
-    <Column
-      {...props}
-      backgroundColor="surface"
-      border
-      borderRadius
-      padding="2"
-      flexGrow="1"
-      minHeight="0"
-      margin="2"
+    <aside
       style={{
-        width: isCollapsed ? '60px' : '240px',
-        transition: 'width 0.2s ease-in-out',
+        display: 'flex',
+        flexDirection: 'column',
+        flexGrow: 1,
+        minHeight: 0,
+        background: 'var(--zen-surface)',
+        border: '1px solid var(--zen-border)',
+        borderRadius: 4,
+        padding: 8,
+        margin: 8,
+        width: isCollapsed ? 60 : 240,
         overflow: 'hidden',
       }}
     >
-      <Row
-        alignItems="center"
-        justifyContent="space-between"
-        minHeight="9"
-        style={{ flexShrink: 0 }}
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: isCollapsed ? 'center' : 'space-between',
+          minHeight: 40,
+        }}
       >
-        <Row
-          padding="3"
-          alignItems="center"
-          justifyContent={isCollapsed ? 'center' : 'space-between'}
-          flexGrow="1"
+        {!isCollapsed && (
+          <IconLabel icon={<Logo />}>
+            <strong>maap</strong>
+          </IconLabel>
+        )}
+        <Button
+          variant="secondary"
+          fill="text"
+          aria-label="Toggle sidebar"
+          aria-expanded={!isCollapsed}
+          onClick={() => setIsCollapsed(!isCollapsed)}
         >
-          {!isCollapsed && (
-            <IconLabel icon={<Logo />}>
-              <Text weight="bold">maap</Text>
-            </IconLabel>
-          )}
-          <PanelButton />
-        </Row>
-      </Row>
+          <PanelLeft size={16} aria-hidden />
+        </Button>
+      </div>
       <OverlayScrollArea
         showScrollIndicators
         className={isCollapsed ? styles.collapsed : undefined}
@@ -115,69 +109,34 @@ export function SideNav(props: any) {
         ) : pathname.includes('/settings') ? (
           <SettingsNav isCollapsed={isCollapsed} />
         ) : pathname.includes('/admin') ? (
-          <AdminNav />
+          <AdminNav isCollapsed={isCollapsed} />
         ) : (
-          <Column gap="2">
+          <nav style={{ display: 'grid', gap: 8 }}>
             {links.map(({ id, path, label, icon }) => {
-              const isSelected = pathname.startsWith(renderUrl(path, false));
-              const content = (
-                <Row
-                  tabIndex={0}
-                  alignItems="center"
-                  justifyContent={isCollapsed ? 'center' : undefined}
-                  hover={{ backgroundColor: 'surface-sunken' }}
-                  backgroundColor={isSelected ? 'surface-sunken' : undefined}
-                  borderRadius
-                  minHeight="9"
-                >
-                  <IconLabel
-                    icon={icon}
-                    label={isCollapsed ? '' : label}
-                    weight={isSelected ? 'bold' : undefined}
-                    padding
-                  />
-                </Row>
-              );
+              const href = renderUrl(path, false);
               return (
-                <Link key={id} href={renderUrl(path, false)} role="button">
-                  {isCollapsed ? (
-                    <TooltipTrigger delay={0}>
-                      {content}
-                      <Tooltip placement="right">{label}</Tooltip>
-                    </TooltipTrigger>
-                  ) : (
-                    content
-                  )}
-                </Link>
+                <NavLink
+                  key={id}
+                  path={href}
+                  label={label}
+                  icon={icon}
+                  selected={pathname.startsWith(href)}
+                  collapsed={isCollapsed}
+                />
               );
             })}
-          </Column>
+          </nav>
         )}
       </OverlayScrollArea>
-      <Row
-        paddingTop="2"
-        width="100%"
-        justifyContent={isCollapsed ? 'center' : undefined}
-        style={{ flexShrink: 0 }}
+      <div
+        style={{
+          display: 'flex',
+          paddingTop: 8,
+          justifyContent: isCollapsed ? 'center' : undefined,
+        }}
       >
         <UserButton showText={!isCollapsed} />
-      </Row>
-    </Column>
+      </div>
+    </aside>
   );
 }
-
-const PanelButton = (props: ButtonProps) => {
-  const [isCollapsed, setIsCollapsed] = useGlobalState('sidenav-collapsed', false);
-  return (
-    <Button
-      onPress={() => setIsCollapsed(!isCollapsed)}
-      variant="zero"
-      {...props}
-      style={{ padding: 0 }}
-    >
-      <Icon strokeColor="muted">
-        <PanelLeft />
-      </Icon>
-    </Button>
-  );
-};

@@ -56,12 +56,15 @@ function ShareContent() {
     setNavCollapsed(value);
   };
   const share = useShare();
-  const { initTheme } = useTheme();
+  const { initTheme, theme, setTheme } = useTheme();
   const router = useRouter();
   const pathname = usePathname();
   const path = getSharePath(pathname);
   const { slug, websiteId, boardId, pixelId, linkId, parameters = {}, shareType } = share;
   const shareTheme = getShareTheme(parameters);
+  const onToggleTheme = shareTheme
+    ? undefined
+    : () => setTheme(theme === 'dark' ? 'light' : 'dark');
 
   useEffect(() => {
     initTheme(shareTheme, 'system');
@@ -113,12 +116,16 @@ function ShareContent() {
       <Row display={{ base: 'flex', lg: 'none' }} alignItems="center" gap padding="3">
         <MobileMenuButton>
           {({ close }) => {
-            return <ShareNav onItemClick={close} />;
+            return <ShareNav onItemClick={close} onToggleTheme={onToggleTheme} />;
           }}
         </MobileMenuButton>
       </Row>
       <Column display={{ base: 'none', lg: 'flex' }} marginRight="2">
-        <ShareNav collapsed={navCollapsed} onCollapse={handleCollapse} />
+        <ShareNav
+          collapsed={navCollapsed}
+          onCollapse={handleCollapse}
+          onToggleTheme={onToggleTheme}
+        />
       </Column>
       <PageBody gap>
         <WebsiteProvider websiteId={websiteId}>
