@@ -1,6 +1,9 @@
+import { render as renderRoot } from '@testing-library/react';
+import { PHASE_PRODUCTION_BUILD } from 'next/constants';
 import { afterEach, expect, test, vi } from 'vitest';
 import { useApp } from '@/store/app';
-import { render, screen } from '@/test/render';
+import { render, screen, userEvent } from '@/test/render';
+import configure from '../../../next.config';
 import { UserButton } from './UserButton';
 
 vi.mock('next/navigation', () => ({
@@ -27,8 +30,17 @@ vi.mock('@/components/hooks', () => ({
   useMobile: () => ({ isMobile: false }),
 }));
 
-test('renders the expanded sidebar control at full width and opens its menu', async () => {
-  const { user } = render(<UserButton />);
+test('opens the full-width account menu and language submenu without fetching icons', async () => {
+  const { env } = configure(PHASE_PRODUCTION_BUILD);
+  vi.stubEnv('grafanaSubmenuIcon', env?.grafanaSubmenuIcon);
+  const { GrafanaTheme } = await import('@/app/GrafanaTheme');
+  const fetch = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('Unexpected request'));
+  const user = userEvent.setup();
+  renderRoot(
+    <GrafanaTheme>
+      <UserButton />
+    </GrafanaTheme>,
+  );
   const button = screen.getByRole('button', { name: 'admin' });
 
   expect(button).toHaveStyle({ width: '100%' });
@@ -37,6 +49,14 @@ test('renders the expanded sidebar control at full width and opens its menu', as
   await user.keyboard('{Enter}');
 
   expect(screen.getByRole('menuitem', { name: 'Settings' })).toBeInTheDocument();
+  for (const name of ['Language', 'Theme']) {
+    expect(screen.getByRole('menuitem', { name }).querySelector('svg path')).toBeVisible();
+  }
+  await user.keyboard('{ArrowDown}{ArrowRight}');
+  expect(screen.getAllByRole('menuitemradio')[0]).toHaveFocus();
+  await user.keyboard('{ArrowLeft}');
+  expect(screen.getByRole('menuitem', { name: 'Language' })).toHaveFocus();
+  expect(fetch).not.toHaveBeenCalled();
 });
 
 test('keeps the collapsed sidebar control accessible and interactive', async () => {
@@ -61,6 +81,7 @@ test('closes the menu after selecting settings', async () => {
 });
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   useApp.setState({ theme: 'light' });
   localStorage.removeItem('theme');
   localStorage.removeItem('umami.theme');

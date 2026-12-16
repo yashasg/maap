@@ -64,24 +64,22 @@ export function UserButton({ showText = true, onClose }: UserButtonProps) {
     if (submenu) {
       return (
         <Menu key={submenu} ariaLabel={t(labels[submenu])} style={scroll}>
-          <Menu.Item label={t(labels.back)} icon="arrow-left" onClick={event => openMenu(event)} />
+          <Menu.Item label={t(labels.back)} onClick={event => openMenu(event)} />
           {submenu === 'language' ? languageItems : themeItems}
         </Menu>
       );
     }
     return (
       <Menu key="account" ariaLabel={user.username} style={{ minWidth: 200 }}>
-        <Menu.Item label={t(labels.settings)} icon="cog" onClick={() => navigate('/settings')} />
+        <Menu.Item label={t(labels.settings)} onClick={() => navigate('/settings')} />
         <Menu.Item
           label={t(labels.language)}
-          icon="globe"
           onClick={event => openMenu(event, 'language')}
           customSubMenuContainerStyles={scroll}
           childItems={isMobile ? undefined : languageItems}
         />
         <Menu.Item
           label={t(labels.theme)}
-          icon="palette"
           onClick={event => openMenu(event, 'theme')}
           childItems={isMobile ? undefined : themeItems}
         />
@@ -89,23 +87,18 @@ export function UserButton({ showText = true, onClose }: UserButtonProps) {
           <>
             <Menu.Item
               label={t(labels.documentation)}
-              icon="external-link-alt"
               url={DOCS_URL}
               target="_blank"
               onClick={onClose}
             />
-            <Menu.Item
-              label={t(labels.support)}
-              icon="question-circle"
-              onClick={() => navigate('/settings/support')}
-            />
+            <Menu.Item label={t(labels.support)} onClick={() => navigate('/settings/support')} />
           </>
         )}
         {!cloudMode && user.isAdmin && (
-          <Menu.Item label={t(labels.admin)} icon="lock" onClick={() => navigate('/admin')} />
+          <Menu.Item label={t(labels.admin)} onClick={() => navigate('/admin')} />
         )}
         <Menu.Divider />
-        <Menu.Item label={t(labels.logout)} icon="signout" onClick={() => navigate('/logout')} />
+        <Menu.Item label={t(labels.logout)} onClick={() => navigate('/logout')} />
       </Menu>
     );
   };
