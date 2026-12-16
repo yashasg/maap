@@ -1,15 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { useTheme } from '@umami/react-zen';
-import { beforeEach, expect, test, vi } from 'vitest';
+import { expect, test } from 'vitest';
 import Gallery from './Gallery';
-
-beforeEach(() => {
-  // Grafana measures combobox labels on canvas, which jsdom doesn't implement.
-  const context = vi.spyOn(HTMLCanvasElement.prototype, 'getContext');
-  vi.mocked(context, { partial: true }).mockReturnValue({
-    measureText: () => ({ width: 80 }) as TextMetrics,
-  });
-});
 
 test('previews a different theme without changing the app theme', () => {
   const initial = useTheme.getState().theme;
