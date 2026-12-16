@@ -202,13 +202,7 @@ export function PropertyFilterRecord({
                   <Empty message={t(messages.noResultsFound)} />
                 )
               }
-            >
-              {filteredValues.map(v => (
-                <ListItem key={v} id={v}>
-                  {v}
-                </ListItem>
-              ))}
-            </ComboBox>
+            />
           ) : isNumeric || isFreeText ? (
             <TextField
               value={filter.value}
