@@ -1,11 +1,11 @@
-import { type ComboBoxProps, ListItem, Loading, useDebounce } from '@umami/react-zen';
 import { endOfDay, subMonths } from 'date-fns';
-import { type SetStateAction, useMemo, useState } from 'react';
-import { ComboBox } from '@/components/common/ComboBox';
+import { useMemo, useState } from 'react';
+import { ComboBox, type ComboBoxProps } from '@/components/common/ComboBox';
 import { Empty } from '@/components/common/Empty';
 import { useMessages, useWebsiteValuesQuery } from '@/components/hooks';
+import { useDebounce } from '@/components/hooks/useDebounce';
 
-export interface LookupFieldProps extends Omit<ComboBoxProps, 'onChange'> {
+export interface LookupFieldProps extends Omit<ComboBoxProps, 'items' | 'onChange'> {
   websiteId: string;
   type: string;
   value: string;
@@ -49,41 +49,24 @@ export function LookupField({
     return items;
   }, [allowCustomValue, items, value]);
 
-  const handleSearch = (value: SetStateAction<string>) => {
-    setSearch(value);
-  };
-
   return (
     <ComboBox
       aria-label="LookupField"
       {...props}
       items={options}
-      value={value ?? ''}
       inputValue={value ?? ''}
-      onChange={value => {
-        const next = value ?? '';
-        handleSearch(next);
-        onChange?.(next);
-        onValueChange?.(next);
-      }}
       onInputValueChange={value => {
-        handleSearch(value);
+        setSearch(value);
         onChange?.(value);
         onValueChange?.(value);
       }}
       renderEmptyState={() =>
         isLoading ? (
-          <Loading placement="center" icon="dots" />
+          <progress aria-label="Loading" />
         ) : (
           <Empty message={t(messages.noResultsFound)} />
         )
       }
-    >
-      {options.map(item => (
-        <ListItem key={item} id={item}>
-          {item}
-        </ListItem>
-      ))}
-    </ComboBox>
+    />
   );
 }
