@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup, configure } from '@testing-library/react';
-import { afterEach, vi } from 'vitest';
+import { afterEach, beforeEach, vi } from 'vitest';
 import { resetTestNavigation } from './navigation';
 
 configure({ testIdAttribute: 'data-test' });
@@ -51,6 +51,15 @@ class IntersectionObserver {
 
 window.ResizeObserver = ResizeObserver;
 window.IntersectionObserver = IntersectionObserver;
+
+beforeEach(() => {
+  if (!navigator.userAgent.includes('jsdom')) return;
+  // Grafana measures combobox labels on canvas, which jsdom doesn't implement.
+  const context = vi.spyOn(HTMLCanvasElement.prototype, 'getContext');
+  vi.mocked(context, { partial: true }).mockImplementation(type =>
+    type === '2d' ? { measureText: () => ({ width: 80 }) as TextMetrics } : null,
+  );
+});
 
 afterEach(() => {
   cleanup();

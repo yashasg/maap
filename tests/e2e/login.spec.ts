@@ -1,8 +1,10 @@
 import { expect, test } from '@playwright/test';
+import { UPDATES_URL } from '../../src/lib/constants';
 import { logout, umamiUser } from './helpers';
 
 test.describe('Login tests', () => {
   test.beforeEach(async ({ page }) => {
+    await page.route(`${UPDATES_URL}?v=*`, route => route.fulfill({ json: { latest: null } }));
     await page.goto('/login');
   });
 
