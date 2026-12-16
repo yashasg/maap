@@ -1,7 +1,7 @@
 'use client';
-import { Dropdown, Menu, useTheme2 } from '@grafana/ui';
+import { Dropdown, Menu } from '@grafana/ui';
 import { useTranslations } from 'next-intl';
-import type { CSSProperties, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import Link from '@/components/common/Link';
 import { useMessages, useNavigation, useWebsiteNavItems } from '@/components/hooks';
 import { clearDashboardFilters } from '@/components/hooks/useFilterScope';
@@ -14,7 +14,6 @@ import {
   Settings,
   Users,
 } from '@/components/icons';
-import { overviewColors } from '@/lib/app-settings';
 import { AppReportControls } from './AppReportControls';
 import styles from './AppReports.module.css';
 import { type AppReport, manageReports, reportGroups } from './sections';
@@ -35,25 +34,6 @@ const slugLabelKeys: Partial<Record<AppReport, string>> = {
   settings: 'Settings',
 };
 
-function overviewStyle(dark: boolean) {
-  const colors = overviewColors(dark);
-  return {
-    color: colors.text,
-    '--zen-fg': colors.text,
-    '--zen-fg-muted': colors.muted,
-    '--zen-primary': colors.primary,
-    '--zen-primary-fg': colors.onPrimary,
-    '--zen-focus-ring': colors.primary,
-    '--zen-border': colors.border,
-    '--zen-surface': colors.surface,
-    '--zen-surface-raised': colors.raised,
-    '--zen-surface-sunken': colors.canvas,
-    '--report-test-bg': colors.secondary,
-    '--report-test-fg': colors.onSecondary,
-    '--report-test-label': dark ? colors.secondary : colors.onSecondary,
-  };
-}
-
 export function AppReportNav({
   websiteId,
   screen,
@@ -68,7 +48,6 @@ export function AppReportNav({
   header?: ReactNode;
 }) {
   const { query, renderUrl } = useNavigation();
-  const dark = useTheme2().isDark;
   const leavingDashboard =
     screen === 'dashboards' ? { ...clearDashboardFilters(query), dashboardId: undefined } : {};
   const { t: tMsg, labels } = useMessages();
@@ -95,7 +74,6 @@ export function AppReportNav({
   }));
   return (
     <ReportNav
-      style={screen === 'overview' ? overviewStyle(dark) : undefined}
       groups={groups}
       manageLabel={tMsg(labels.manage)}
       manageItems={manageItems}
@@ -156,7 +134,6 @@ export function WebsiteReportNav({
 }
 
 function ReportNav({
-  style,
   groups,
   manageLabel,
   manageItems,
@@ -166,7 +143,6 @@ function ReportNav({
   controls,
   header,
 }: {
-  style?: CSSProperties;
   groups: {
     label: string;
     icon: ReactNode;
@@ -187,7 +163,7 @@ function ReportNav({
   const siblings = activeGroup?.items ?? [];
   const hasSidebar = siblings.length > 1;
   return (
-    <div className={styles.shell} style={style}>
+    <div className={styles.shell}>
       {header}
       <nav className={styles.tabs} aria-label={navigationLabel}>
         <div className={styles.tabsTrack}>
