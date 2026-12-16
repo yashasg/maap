@@ -1,21 +1,18 @@
-import {
-  Button,
-  Checkbox,
-  Menu,
-  MenuItem,
-  MenuTrigger,
-  Popover,
-  Row,
-  Text,
-} from '@umami/react-zen';
+import { Button, Checkbox, Dropdown, Menu, Stack, Text } from '@grafana/ui';
 import { useState } from 'react';
+import { clientComponent } from '@/app/clientComponent';
 import { useFilters, useMessages, useNavigation, usePropertyValuesQuery } from '@/components/hooks';
 import { ChevronDown, ListFilter } from '@/components/icons';
 import { DialogButton } from '@/components/input/DialogButton';
-import { FilterEditForm, type FilterEditFormProps } from '@/components/input/FilterEditForm';
+import type { FilterEditFormProps } from '@/components/input/FilterEditForm';
 import { DATA_TYPE, OPERATORS } from '@/lib/constants';
 import { filtersArrayToObject, serializeSessionPropertyFilters } from '@/lib/params';
 import styles from './WebsiteFilterButton.module.css';
+
+const FilterEditForm = clientComponent(
+  async () => (await import('./FilterEditForm')).FilterEditForm,
+  <progress aria-label="Loading" />,
+);
 
 export function WebsiteFilterButton({
   websiteId,
@@ -74,20 +71,18 @@ export function WebsiteFilterButton({
     >
       {({ close }) => {
         return (
-          <>
+          <Stack direction="column" gap={1}>
             {(isOverview || allowBounceFilter) && (
-              <Row position="absolute" top="30px" right="30px">
+              <div style={{ alignSelf: 'flex-end' }}>
                 <Checkbox
-                  value={excludeBounce ? 'true' : ''}
-                  onChange={setExcludeBounce}
-                  style={{ marginTop: '3px' }}
-                >
-                  {t(labels.excludeBounce)}
-                </Checkbox>
-              </Row>
+                  value={excludeBounce}
+                  label={t(labels.excludeBounce)}
+                  onChange={event => setExcludeBounce(event.currentTarget.checked)}
+                />
+              </div>
             )}
             <FilterEditForm websiteId={websiteId} onChange={handleChange} onClose={close} />
-          </>
+          </Stack>
         );
       }}
     </DialogButton>
@@ -110,16 +105,16 @@ export function PlatformFilter({ websiteId }: { websiteId: string }) {
     const status = error && 'status' in error ? error.status : undefined;
     const denied = status === 401 || status === 403;
     return (
-      <Row alignItems="center" wrap="wrap" gap="2">
+      <Stack alignItems="center" wrap gap={1}>
         <Text role="status">
           {denied ? t('appReportsNav.platform-denied') : t('appReportsNav.platform-error')}
         </Text>
         {!denied && (
-          <Button size="sm" variant="outline" isDisabled={isFetching} onPress={() => refetch()}>
+          <Button size="sm" variant="secondary" disabled={isFetching} onClick={() => refetch()}>
             {t('appReportsNav.retry')}
           </Button>
         )}
-      </Row>
+      </Stack>
     );
   }
   const platforms = new Set<string>();
@@ -163,56 +158,56 @@ export function PlatformFilter({ websiteId }: { websiteId: string }) {
     router.push(updateParams(getEventPropertyParams(next)), { scroll: false });
   };
 
+  const overflowMenu = (
+    <Menu ariaLabel={label} size="sm" className={styles.platformMenu}>
+      {more.map(value => (
+        <Menu.Item
+          key={value}
+          label={platformLabel(value)}
+          active={selectedOverflow === value}
+          ariaChecked={selectedOverflow === value}
+          role="menuitemradio"
+          onClick={() => select(value)}
+        />
+      ))}
+    </Menu>
+  );
+
   return (
-    <Row
+    <Stack
       role="group"
       aria-label={label}
       alignItems="center"
-      wrap="wrap"
-      gap="2"
+      wrap
+      gap={1}
       minWidth="0"
       maxWidth="100%"
     >
-      <Text color="muted">{label}:</Text>
+      <Text color="secondary">{label}:</Text>
       {['', ...shortcuts].map(value => (
         <Button
           key={value}
           size="sm"
           aria-pressed={selected === value}
-          variant="outline"
-          onPress={() => select(value)}
+          variant={selected === value ? 'primary' : 'secondary'}
+          onClick={() => select(value)}
           className={styles.platform}
         >
           <bdi title={platformLabel(value)}>{platformLabel(value)}</bdi>
         </Button>
       ))}
       {more.length > 0 && (
-        <MenuTrigger>
+        <Dropdown overlay={overflowMenu} placement="bottom-end">
           <Button
-            variant="outline"
+            variant={selectedOverflow ? 'primary' : 'secondary'}
             size="sm"
             className={styles.platform}
-            data-active={!!selectedOverflow}
           >
             <bdi title={overflowLabel}>{overflowLabel ?? t(labels.more)}</bdi>
             <ChevronDown size={14} aria-hidden />
           </Button>
-          <Popover side="bottom" align="end">
-            <Menu
-              aria-label={label}
-              className={styles.platformMenu}
-              selectionMode="single"
-              selectedKeys={selectedOverflow ? [selectedOverflow] : []}
-            >
-              {more.map(value => (
-                <MenuItem key={value} id={value} onAction={() => select(value)}>
-                  <bdi>{platformLabel(value)}</bdi>
-                </MenuItem>
-              ))}
-            </Menu>
-          </Popover>
-        </MenuTrigger>
+        </Dropdown>
       )}
-    </Row>
+    </Stack>
   );
 }

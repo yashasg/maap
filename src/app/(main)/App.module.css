@@ -1,0 +1,59 @@
+.shell,
+.standalone {
+  display: grid;
+  height: 100vh;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 1fr;
+}
+
+.shell {
+  grid-template-rows: auto 1fr;
+}
+
+.mobileNav {
+  display: flex;
+  align-items: center;
+  padding: 8px;
+}
+
+.sideNav {
+  display: none;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+@media (min-width: 1024px) {
+  .shell {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: 1fr;
+  }
+  .mobileNav {
+    display: none;
+  }
+  .sideNav {
+    display: flex;
+  }
+}
+
+.content {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow-x: hidden;
+}
+
+.page,
+.blocked {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.blocked {
+  justify-content: center;
+  padding: 24px;
+  gap: 8px;
+  text-align: center;
+}

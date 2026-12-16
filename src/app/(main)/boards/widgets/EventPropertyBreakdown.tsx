@@ -1,15 +1,14 @@
 'use client';
 
-import { Button, Loading } from '@umami/react-zen';
+import { Button, useTheme2 } from '@grafana/ui';
 import { useCallback, useMemo } from 'react';
-import { DistributionBarChart } from '@/components/charts/DistributionBarChart';
-import { PieChart } from '@/components/charts/PieChart';
+import { clientComponent } from '@/app/clientComponent';
 import { EmptyPlaceholder } from '@/components/common/EmptyPlaceholder';
 import { useApi } from '@/components/hooks/useApi';
 import { useDateParameters } from '@/components/hooks/useDateParameters';
 import { useFilterParameters } from '@/components/hooks/useFilterParameters';
 import { ListTable } from '@/components/metrics/ListTable';
-import { CHART_COLORS } from '@/lib/constants';
+import { getSeriesColors } from '@/lib/colors';
 import { formatLongNumber } from '@/lib/format';
 import type { EventFilterSpec } from '@/lib/types';
 import styles from './BoardTelemetryWidgets.module.css';
@@ -20,6 +19,19 @@ import {
   formatFilterSummary,
   toUniversalEventPropertyParams,
 } from './eventFilters';
+
+const DistributionBarChart = clientComponent(
+  async () => (await import('@/components/charts/DistributionBarChart')).DistributionBarChart,
+  <div style={{ height: 280, display: 'grid', placeItems: 'center' }}>
+    <progress aria-label="Loading bar chart" />
+  </div>,
+);
+const PieChart = clientComponent(
+  async () => (await import('@/components/charts/PieChart')).PieChart,
+  <div style={{ height: 260, display: 'grid', placeItems: 'center' }}>
+    <progress aria-label="Loading donut chart" />
+  </div>,
+);
 
 export interface EventPropertyBreakdownProps {
   websiteId: string;
@@ -84,21 +96,21 @@ export function EventPropertyBreakdown({
     [rows],
   );
 
-  const chartData = useMemo(
-    () => ({
+  const theme = useTheme2();
+  const chartData = useMemo(() => {
+    if (display !== 'donut') return;
+    const palette = getSeriesColors(theme);
+    return {
       labels: displayedRows.map(row => row.label),
       datasets: [
         {
           data: displayedRows.map(row => row.count),
-          backgroundColor: displayedRows.map(
-            (_, index) => CHART_COLORS[index % CHART_COLORS.length],
-          ),
+          backgroundColor: displayedRows.map((_, index) => palette[index % palette.length]),
           borderWidth: 0,
         },
       ],
-    }),
-    [displayedRows],
-  );
+    };
+  }, [display, displayedRows, theme]);
 
   if (!eventName || !propertyName) {
     return (
@@ -113,7 +125,7 @@ export function EventPropertyBreakdown({
   if (query.isLoading) {
     return (
       <div className={styles.state} role="status" aria-label="Loading event property breakdown">
-        <Loading icon="dots" placement="center" />
+        <progress aria-hidden="true" />
       </div>
     );
   }
@@ -127,7 +139,7 @@ export function EventPropertyBreakdown({
         description={errorInfo.description}
       >
         {errorInfo.retryable && query.refetch && (
-          <Button size="sm" variant="quiet" onPress={() => query.refetch()}>
+          <Button size="sm" fill="text" onClick={() => query.refetch()}>
             Try again
           </Button>
         )}
@@ -169,7 +181,7 @@ export function EventPropertyBreakdown({
             renderLabel={renderLabel}
           />
         </div>
-      ) : display === 'donut' ? (
+      ) : chartData ? (
         <div className={styles.donutLayout}>
           <PieChart type="doughnut" chartData={chartData} height="260px" />
           <ul className={styles.legend} aria-label={`${propertyName} breakdown`}>
@@ -177,7 +189,7 @@ export function EventPropertyBreakdown({
               <li className={styles.legendRow} key={row.label}>
                 <span
                   className={styles.swatch}
-                  style={{ backgroundColor: CHART_COLORS[index % CHART_COLORS.length] }}
+                  style={{ backgroundColor: chartData.datasets[0].backgroundColor[index] }}
                   aria-hidden="true"
                 />
                 <span className={styles.truncate} title={row.label}>

@@ -1,16 +1,6 @@
-import {
-  Box,
-  Button,
-  Form,
-  FormField,
-  FormSubmitButton,
-  ListItem,
-  Loading,
-  Row,
-  Select,
-  Text,
-  TextField,
-} from '@umami/react-zen';
+import { Button, Combobox, Field, Input, Stack, TextArea } from '@grafana/ui';
+import { Controller, useForm } from 'react-hook-form';
+import { PageLoading } from '@/app/PageLoading';
 import { useBoardQuery, useMessages, useNavigation, useUpdateQuery } from '@/components/hooks';
 import { LinkSelect } from '@/components/input/LinkSelect';
 import { PixelSelect } from '@/components/input/PixelSelect';
@@ -25,170 +15,170 @@ import {
 } from '@/lib/boards';
 import type { Board } from '@/lib/types';
 
-interface BoardFormValues {
-  name: string;
-  description: string;
-  type: BoardType;
-  entityId: string;
-}
-
-function getDefaultValues(board?: Partial<Board>): BoardFormValues {
-  const boardType = getBoardType(board, { coerceDashboard: true });
-  const { entityId } = getBoardEntity(board);
-
-  return {
-    name: board?.name ?? '',
-    description: board?.description ?? '',
-    type: boardType,
-    entityId: entityId ?? '',
-  };
-}
-
 export function BoardEditForm({
   boardId,
   teamId,
   onSave,
   onClose,
+  clone = false,
 }: {
   boardId?: string;
   teamId?: string;
   onSave?: (board: Board) => void | Promise<void>;
   onClose?: () => void;
+  clone?: boolean;
 }) {
   const { t, labels, messages, getErrorMessage } = useMessages();
   const { teamId: navigationTeamId } = useNavigation();
-  const resolvedTeamId = teamId ?? navigationTeamId;
-  const { data: board, isLoading } = useBoardQuery(boardId || '');
-  const { mutateAsync, error, isPending, touch, toast } = useUpdateQuery(
-    boardId ? `/boards/${boardId}` : '/boards',
-    {
-      id: boardId,
-      teamId: resolvedTeamId,
-    },
+  const {
+    data: board,
+    isLoading,
+    error: loadError,
+  } = useBoardQuery(boardId || '', { placeholderData: undefined });
+  const resolvedTeamId = clone ? board?.teamId : (teamId ?? navigationTeamId);
+  const { mutate, error, isPending, touch, toast } = useUpdateQuery(
+    clone ? `/boards/${boardId}/clone` : boardId ? `/boards/${boardId}` : '/boards',
+    clone ? undefined : { id: boardId, teamId: resolvedTeamId },
   );
-  const values = getDefaultValues(board);
-
-  const handleSubmit = async (data: BoardFormValues) => {
-    const result = await mutateAsync({
-      name: data.name,
-      description: data.description,
-      type: data.type,
-      parameters: setBoardEntity(board?.parameters, data.type, data.entityId || undefined),
-    });
-
-    toast(t(messages.saved));
-    touch('boards');
-    touch(`board:${result.id}`);
-    await onSave?.(result);
-    onClose?.();
-  };
-
-  if (boardId && isLoading) {
-    return <Loading placement="absolute" />;
-  }
-
+  const {
+    register,
+    control,
+    handleSubmit,
+    setValue,
+    watch,
+    formState: { errors },
+  } = useForm<{ name: string; description: string; type: BoardType; entityId: string }>({
+    values: {
+      name: clone && board?.name ? `${board.name} copy` : (board?.name ?? ''),
+      description: board?.description ?? '',
+      type: getBoardType(board, { coerceDashboard: true }),
+      entityId: getBoardEntity(board).entityId ?? '',
+    },
+  });
+  const type = watch('type');
+  const types = [
+    { value: BOARD_TYPES.mixed, label: t(labels.open) },
+    { value: BOARD_TYPES.website, label: t(labels.website) },
+    { value: BOARD_TYPES.pixel, label: t(labels.pixel) },
+    { value: BOARD_TYPES.link, label: t(labels.link) },
+  ];
+  const entityLabel = types.find(option => option.value === type)?.label;
+  const Picker =
+    type === BOARD_TYPES.pixel
+      ? PixelSelect
+      : type === BOARD_TYPES.link
+        ? LinkSelect
+        : WebsiteSelect;
+  const submit = handleSubmit(data => {
+    mutate(
+      {
+        name: data.name,
+        description: data.description,
+        ...(!clone && { type: data.type }),
+        parameters: setBoardEntity(board?.parameters, data.type, data.entityId || undefined),
+      },
+      {
+        onSuccess: async result => {
+          toast(t(messages.saved));
+          touch('boards');
+          touch(`board:${result.id}`);
+          await onSave?.(result);
+          onClose?.();
+        },
+      },
+    );
+  });
+  if (boardId && isLoading) return <PageLoading />;
+  if (loadError && !board) return <p role="alert">{getErrorMessage(loadError)}</p>;
   return (
-    <Form onSubmit={handleSubmit} error={getErrorMessage(error)} values={values}>
-      {({ watch, setValue }) => {
-        const type = watch('type') as BoardType;
-        const entityId = watch('entityId') as string;
-        const entityLabel =
-          type === BOARD_TYPES.pixel
-            ? t(labels.pixel)
-            : type === BOARD_TYPES.link
-              ? t(labels.link)
-              : t(labels.website);
-        const boardTypeLabel =
-          type === BOARD_TYPES.mixed
-            ? t(labels.open)
-            : type === BOARD_TYPES.pixel
-              ? t(labels.pixel)
-              : type === BOARD_TYPES.link
-                ? t(labels.link)
-                : t(labels.website);
-
-        const handleTypeChange = (value: string | number | null) => {
-          setValue('type', value as BoardType, { shouldDirty: true });
-          setValue('entityId', '', { shouldDirty: true });
-        };
-
-        const handleEntityChange = (value: string | number | null) => {
-          setValue('entityId', (value as string) ?? '', { shouldDirty: true });
-        };
-
-        return (
-          <>
-            <FormField name="name" label={t(labels.name)} rules={{ required: t(labels.required) }}>
-              <TextField autoComplete="off" autoFocus={!boardId} placeholder={t(labels.untitled)} />
-            </FormField>
-            <FormField name="description" label={t(labels.description)}>
-              <TextField
-                autoComplete="off"
-                asTextArea
-                resize="vertical"
-                placeholder={t(labels.addDescription)}
-              />
-            </FormField>
-            <FormField
-              name="type"
+    <form onSubmit={submit}>
+      {error && <p role="alert">{getErrorMessage(error)}</p>}
+      <Field label={t(labels.name)} invalid={!!errors.name} error={errors.name?.message}>
+        <Input
+          {...register('name', { required: t(labels.required) })}
+          autoComplete="off"
+          autoFocus={!boardId || clone}
+          placeholder={t(labels.untitled)}
+        />
+      </Field>
+      <Field label={t(labels.description)}>
+        <TextArea
+          {...register('description')}
+          placeholder={t(labels.addDescription)}
+          style={{ resize: 'vertical' }}
+        />
+      </Field>
+      {boardId ? (
+        <Field label={t(labels.boardType)}>
+          <Input readOnly value={entityLabel} />
+        </Field>
+      ) : (
+        <Controller
+          control={control}
+          name="type"
+          rules={{ required: t(labels.required) }}
+          render={({ field, fieldState }) => (
+            <Field
               label={t(labels.boardType)}
-              rules={{ required: t(labels.required) }}
+              invalid={fieldState.invalid}
+              error={fieldState.error?.message}
             >
-              <Box width="100%" maxWidth="360px">
-                {boardId ? (
-                  <Text>{boardTypeLabel}</Text>
-                ) : (
-                  <Select value={type} onChange={handleTypeChange}>
-                    <ListItem id={BOARD_TYPES.mixed}>{t(labels.open)}</ListItem>
-                    <ListItem id={BOARD_TYPES.website}>{t(labels.website)}</ListItem>
-                    <ListItem id={BOARD_TYPES.pixel}>{t(labels.pixel)}</ListItem>
-                    <ListItem id={BOARD_TYPES.link}>{t(labels.link)}</ListItem>
-                  </Select>
-                )}
-              </Box>
-            </FormField>
-            {requiresBoardEntity(type) && (
-              <FormField
-                name="entityId"
-                label={entityLabel}
-                rules={{ required: t(labels.required) }}
-              >
-                <Box width="100%" maxWidth="360px">
-                  {type === BOARD_TYPES.website ? (
-                    <WebsiteSelect
-                      websiteId={entityId}
-                      teamId={resolvedTeamId}
-                      onChange={handleEntityChange}
-                    />
-                  ) : type === BOARD_TYPES.pixel ? (
-                    <PixelSelect
-                      pixelId={entityId}
-                      teamId={resolvedTeamId}
-                      placeholder={t(labels.selectPixel)}
-                      onChange={handleEntityChange}
-                    />
-                  ) : (
-                    <LinkSelect
-                      linkId={entityId}
-                      teamId={resolvedTeamId}
-                      placeholder={t(labels.selectLink)}
-                      onChange={handleEntityChange}
-                    />
-                  )}
-                </Box>
-              </FormField>
-            )}
-            <Row justifyContent="flex-end" paddingTop="3" gap="3">
-              {onClose && (
-                <Button isDisabled={isPending} onPress={onClose}>
-                  {t(labels.cancel)}
-                </Button>
-              )}
-              <FormSubmitButton isDisabled={isPending}>{t(labels.save)}</FormSubmitButton>
-            </Row>
-          </>
-        );
-      }}
-    </Form>
+              <Combobox<BoardType>
+                value={field.value}
+                options={types}
+                inputRef={field.ref}
+                onChange={option => {
+                  if (!option || option.value === field.value) return;
+                  field.onChange(option.value);
+                  setValue('entityId', '', { shouldDirty: true });
+                }}
+              />
+            </Field>
+          )}
+        />
+      )}
+      {requiresBoardEntity(type) && (
+        <Controller
+          key={type}
+          control={control}
+          name="entityId"
+          rules={{ required: t(labels.required) }}
+          render={({ field, fieldState }) => (
+            <Field
+              label={entityLabel}
+              htmlFor="board-entity"
+              invalid={fieldState.invalid}
+              error={fieldState.error?.message}
+              style={{ maxWidth: 360 }}
+            >
+              <Picker
+                {...field}
+                id="board-entity"
+                teamId={resolvedTeamId}
+                aria-label={entityLabel}
+                aria-invalid={fieldState.invalid}
+                placeholder={
+                  type === BOARD_TYPES.pixel
+                    ? t(labels.selectPixel)
+                    : type === BOARD_TYPES.link
+                      ? t(labels.selectLink)
+                      : t(labels.selectWebsite)
+                }
+              />
+            </Field>
+          )}
+        />
+      )}
+      <Stack justifyContent="flex-end" gap={1.5}>
+        {onClose && (
+          <Button variant="secondary" disabled={isPending} onClick={onClose}>
+            {t(labels.cancel)}
+          </Button>
+        )}
+        <Button type="submit" disabled={isPending} aria-busy={isPending}>
+          {clone ? 'Clone' : t(labels.save)}
+        </Button>
+      </Stack>
+    </form>
   );
 }

@@ -1,89 +1,102 @@
-.workspaceTopBar {
-  --zen-fg-muted: color-mix(in srgb, var(--zen-fg) 70%, var(--zen-surface));
-  height: auto !important;
+:where(.bar) {
+  position: sticky;
+  top: 0;
+  z-index: 1000;
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  width: 100%;
   min-height: 4rem;
-  flex-shrink: 0 !important;
-  gap: 0.75rem;
-  border-bottom: 1px solid var(--zen-border);
+  padding: 4px 16px;
+  background: var(--gf-background-primary);
+  border-bottom: 1px solid var(--gf-border-weak);
 }
 
-.workspaceTopBar button,
-.brand {
-  min-height: 2.75rem;
-  min-width: 2.75rem;
+:where(.selectors) {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  width: 100%;
+}
+
+.workspaceTopBar {
+  gap: 12px;
 }
 
 .brand {
+  min-height: 40px;
+  min-width: 40px;
   display: inline-flex;
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  padding: 0.25rem;
+  padding: 4px;
 }
 
 .brand svg {
-  width: 2rem;
-  height: 2rem;
+  width: 28px;
+  height: 28px;
 }
 
 .pickers {
-  flex-shrink: 0;
+  width: auto;
 }
 
-.workspaceAppPicker {
-  --app-picker-max-width: min(28vw, 200px);
+.entityPicker {
+  min-width: 0;
+  width: 200px;
 }
 
 .divider {
   width: 1px;
-  height: 1.5rem;
-  margin-inline: 0.25rem;
-  background: var(--zen-border);
+  height: 24px;
+  margin-inline: 4px;
+  background: var(--gf-border-weak);
 }
 
 .search {
   display: flex;
   flex: 0 1 18rem;
   align-items: center;
-  gap: 0.5rem;
+  gap: 8px;
   min-width: 8rem;
-  margin-inline-start: 0.25rem;
-  padding-inline: 0.75rem;
-  border: 1px solid var(--zen-border);
-  border-radius: 0.5rem;
-  background: var(--zen-surface-sunken);
-  color: var(--zen-fg-muted);
+  margin-inline-start: 4px;
+  padding-inline: 8px;
+  border: 1px solid var(--gf-border-medium);
+  border-radius: var(--gf-radius-default);
+  background: var(--gf-background-canvas);
+  color: var(--gf-text-secondary);
 }
 
 .search:focus-within {
-  border-color: var(--zen-border-strong);
-  outline: 2px solid var(--zen-focus-ring, var(--zen-primary));
-  outline-offset: 1px;
+  border-color: var(--gf-border-strong);
+  outline: 2px solid var(--gf-accent-main);
+  outline-offset: 2px;
 }
 
 .search input {
   width: 100%;
-  min-height: 2.75rem;
+  min-height: 30px;
   min-width: 0;
   border: 0;
   outline: 0;
   background: transparent;
-  color: var(--zen-fg);
+  color: var(--gf-text-primary);
   font: inherit;
 }
 
 .search input::placeholder {
-  color: var(--zen-fg-muted);
+  color: var(--gf-text-secondary);
   opacity: 1;
 }
 
 .shortcut {
   flex-shrink: 0;
-  font-size: 0.68rem;
+  font-size: calc(12rem / 14);
 }
 
 .account {
-  width: 2.75rem;
+  width: 40px;
   flex-shrink: 0;
   margin-inline-start: auto;
 }
@@ -91,9 +104,16 @@
 @media (max-width: 760px) {
   .workspaceTopBar {
     display: grid;
-    grid-template-columns: minmax(9rem, 2fr) minmax(0, 3fr) auto;
-    gap: 0.25rem 0.5rem;
-    padding-inline: 0.5rem;
+    grid-template-columns: minmax(160px, 2fr) minmax(0, 3fr) auto;
+    min-height: 7.25rem;
+    gap: 4px 8px;
+    padding: 3px 8px;
+  }
+
+  .workspaceTopBar button,
+  .workspaceTopBar .entityPicker > div,
+  .search input {
+    height: 44px;
   }
 
   .brand {
@@ -109,31 +129,44 @@
     grid-row: 1;
   }
 
-  .pickerDivider,
+  .workspaceTopBar .pickerDivider,
   .divider,
   .shortcut {
     display: none;
   }
 
-  .workspaceAppPicker {
-    --app-picker-max-width: 100%;
+  .workspaceTopBar .entityPicker {
+    width: 100%;
     grid-column: 1;
     grid-row: 2;
-  }
-
-  .pickers button {
-    padding-inline: 0.375rem;
   }
 
   .search {
     grid-column: 2 / -1;
     grid-row: 2;
+    min-width: 0;
     margin-inline-start: 0;
-    font-size: 1rem;
+    gap: 4px;
+    padding-inline: 4px;
+  }
+
+  @media (max-width: 480px) {
+    .team > button {
+      max-width: 128px;
+    }
+
+    .pickerDivider {
+      display: none;
+    }
+
+    .selectors {
+      gap: 4px;
+    }
   }
 
   .account {
     grid-column: 3;
     grid-row: 1;
+    width: 44px;
   }
 }

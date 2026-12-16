@@ -1,27 +1,17 @@
-import {
-  Button,
-  Icon,
-  Menu,
-  MenuItem,
-  MenuSeparator,
-  MenuTrigger,
-  Popover,
-  Text,
-} from '@umami/react-zen';
-import { Fragment } from 'react';
 import { useMessages, useNavigation } from '@/components/hooks';
-import { Edit, MoreHorizontal, Share } from '@/components/icons';
+import { Edit, Share } from '@/components/icons';
+import { MenuButton } from '@/components/input/MenuButton';
 
 export function WebsiteMenu({ websiteId }: { websiteId: string }) {
   const { t, labels } = useMessages();
   const { router, updateParams, renderUrl } = useNavigation();
 
   const menuItems = [
-    { id: 'share', label: t(labels.share), icon: <Share /> },
-    { id: 'edit', label: t(labels.edit), icon: <Edit />, seperator: true },
+    { id: 'share', label: t(labels.share), icon: <Share size={16} /> },
+    { id: 'edit', label: t(labels.edit), icon: <Edit size={16} /> },
   ];
 
-  const handleAction = (id: any) => {
+  const handleAction = (id: string) => {
     if (id === 'compare') {
       router.push(updateParams({ compare: 'prev' }));
     } else if (id === 'edit') {
@@ -29,28 +19,5 @@ export function WebsiteMenu({ websiteId }: { websiteId: string }) {
     }
   };
 
-  return (
-    <MenuTrigger>
-      <Button variant="quiet">
-        <Icon>
-          <MoreHorizontal />
-        </Icon>
-      </Button>
-      <Popover side="bottom">
-        <Menu>
-          {menuItems.map(({ id, label, icon, seperator }, index) => {
-            return (
-              <Fragment key={index}>
-                {seperator && <MenuSeparator />}
-                <MenuItem id={id} onAction={handleAction}>
-                  <Icon>{icon}</Icon>
-                  <Text>{label}</Text>
-                </MenuItem>
-              </Fragment>
-            );
-          })}
-        </Menu>
-      </Popover>
-    </MenuTrigger>
-  );
+  return <MenuButton items={menuItems} onAction={handleAction} />;
 }

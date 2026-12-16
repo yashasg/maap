@@ -4,20 +4,8 @@ import { AppReportPanel } from '@/app/(main)/boards/widgets/AppReportPanel';
 import { EventPropertyBreakdown } from '@/app/(main)/boards/widgets/EventPropertyBreakdown';
 import { EventStatCard } from '@/app/(main)/boards/widgets/EventStatCard';
 import { NumericPropertyStats } from '@/app/(main)/boards/widgets/NumericPropertyStats';
-import { LinkMetricsBar } from '@/app/(main)/links/[linkId]/LinkMetricsBar';
-import { PixelMetricsBar } from '@/app/(main)/pixels/[pixelId]/PixelMetricsBar';
-import { BoardFunnel } from '@/app/(main)/websites/[websiteId]/(reports)/funnels/BoardFunnel';
-import { BoardGoal } from '@/app/(main)/websites/[websiteId]/(reports)/goals/BoardGoal';
-import { BoardRevenueChart } from '@/app/(main)/websites/[websiteId]/(reports)/revenue/BoardRevenueChart';
-import { BoardRevenueMetricsBar } from '@/app/(main)/websites/[websiteId]/(reports)/revenue/BoardRevenueMetricsBar';
-import { BoardRevenueMetricsTable } from '@/app/(main)/websites/[websiteId]/(reports)/revenue/BoardRevenueMetricsTable';
-import { BoardUTM } from '@/app/(main)/websites/[websiteId]/(reports)/utm/BoardUTM';
-import { EventsMetricsBar } from '@/app/(main)/websites/[websiteId]/events/EventsMetricsBar';
 import { BoardRealtimeActiveUsers } from '@/app/(main)/websites/[websiteId]/realtime/BoardRealtimeActiveUsers';
-import { BoardRealtimeChart } from '@/app/(main)/websites/[websiteId]/realtime/BoardRealtimeChart';
-import { BoardRealtimeMetricsBar } from '@/app/(main)/websites/[websiteId]/realtime/BoardRealtimeMetricsBar';
-import { WebsiteChart } from '@/app/(main)/websites/[websiteId]/WebsiteChart';
-import { WebsiteMetricsBar } from '@/app/(main)/websites/[websiteId]/WebsiteMetricsBar';
+import { clientComponent } from '@/app/clientComponent';
 import {
   Activity,
   Calendar,
@@ -31,11 +19,11 @@ import {
   Target,
   Users,
 } from '@/components/icons';
-import { EventsChart } from '@/components/metrics/EventsChart';
-import { MetricsTable } from '@/components/metrics/MetricsTable';
-import { WeeklyTraffic } from '@/components/metrics/WeeklyTraffic';
-import { WorldMap } from '@/components/metrics/WorldMap';
 import { CURRENCIES, DEFAULT_CURRENCY } from '@/lib/constants';
+
+function widget<P extends object>(load: () => Promise<ComponentType<P>>) {
+  return clientComponent(load, <progress aria-label="Loading widget" />);
+}
 
 export interface ConfigField {
   name: string;
@@ -137,6 +125,13 @@ const CURRENCY_OPTIONS = CURRENCIES.map(({ id, name }) => ({
   value: id,
 }));
 
+const PixelMetricsBar = widget(
+  async () => (await import('../pixels/[pixelId]/PixelMetricsBar')).PixelMetricsBar,
+);
+const LinkMetricsBar = widget(
+  async () => (await import('../links/[linkId]/LinkMetricsBar')).LinkMetricsBar,
+);
+
 const PixelMetricsBarAdapter = ({ websiteId }: { websiteId?: string }) =>
   websiteId ? <PixelMetricsBar pixelId={websiteId} /> : null;
 
@@ -152,7 +147,9 @@ const componentDefinitions: ComponentDefinition[] = [
     category: 'overview',
     group: 'Traffic',
     icon: PanelTop,
-    component: WebsiteMetricsBar,
+    component: widget(
+      async () => (await import('../websites/[websiteId]/WebsiteMetricsBar')).WebsiteMetricsBar,
+    ),
     componentByEntityType: {
       pixel: PixelMetricsBarAdapter,
       link: LinkMetricsBarAdapter,
@@ -165,7 +162,10 @@ const componentDefinitions: ComponentDefinition[] = [
     category: 'overview',
     group: 'Events',
     icon: PanelTop,
-    component: EventsMetricsBar,
+    component: widget(
+      async () =>
+        (await import('../websites/[websiteId]/events/EventsMetricsBar')).EventsMetricsBar,
+    ),
   },
   {
     type: 'Goal',
@@ -174,7 +174,9 @@ const componentDefinitions: ComponentDefinition[] = [
     category: 'overview',
     group: 'Behavior',
     icon: Target,
-    component: BoardGoal,
+    component: widget(
+      async () => (await import('../websites/[websiteId]/(reports)/goals/BoardGoal')).BoardGoal,
+    ),
     configFields: [
       {
         name: 'reportId',
@@ -192,7 +194,10 @@ const componentDefinitions: ComponentDefinition[] = [
     category: 'overview',
     group: 'Behavior',
     icon: GitBranch,
-    component: BoardFunnel,
+    component: widget(
+      async () =>
+        (await import('../websites/[websiteId]/(reports)/funnels/BoardFunnel')).BoardFunnel,
+    ),
     configFields: [
       {
         name: 'reportId',
@@ -210,7 +215,9 @@ const componentDefinitions: ComponentDefinition[] = [
     category: 'overview',
     group: 'Traffic',
     icon: ChartColumnBig,
-    component: WebsiteChart,
+    component: widget(
+      async () => (await import('../websites/[websiteId]/WebsiteChart')).WebsiteChart,
+    ),
   },
   {
     type: 'UTM',
@@ -219,7 +226,9 @@ const componentDefinitions: ComponentDefinition[] = [
     category: 'visualization',
     group: 'Growth',
     icon: ChartPie,
-    component: BoardUTM,
+    component: widget(
+      async () => (await import('../websites/[websiteId]/(reports)/utm/BoardUTM')).BoardUTM,
+    ),
     defaultProps: { param: 'utm_source', limit: 10 },
     configFields: [
       {
@@ -245,7 +254,11 @@ const componentDefinitions: ComponentDefinition[] = [
     category: 'overview',
     group: 'Realtime',
     icon: PanelTop,
-    component: BoardRealtimeMetricsBar,
+    component: widget(
+      async () =>
+        (await import('../websites/[websiteId]/realtime/BoardRealtimeMetricsBar'))
+          .BoardRealtimeMetricsBar,
+    ),
   },
   {
     type: 'RealtimeChart',
@@ -254,7 +267,10 @@ const componentDefinitions: ComponentDefinition[] = [
     category: 'visualization',
     group: 'Realtime',
     icon: Activity,
-    component: BoardRealtimeChart,
+    component: widget(
+      async () =>
+        (await import('../websites/[websiteId]/realtime/BoardRealtimeChart')).BoardRealtimeChart,
+    ),
   },
   {
     type: 'RealtimeActiveUsers',
@@ -272,7 +288,11 @@ const componentDefinitions: ComponentDefinition[] = [
     category: 'overview',
     group: 'Revenue',
     icon: PanelTop,
-    component: BoardRevenueMetricsBar,
+    component: widget(
+      async () =>
+        (await import('../websites/[websiteId]/(reports)/revenue/BoardRevenueMetricsBar'))
+          .BoardRevenueMetricsBar,
+    ),
     defaultProps: { currency: DEFAULT_CURRENCY },
     configFields: [
       {
@@ -291,7 +311,11 @@ const componentDefinitions: ComponentDefinition[] = [
     category: 'visualization',
     group: 'Revenue',
     icon: ChartColumnBig,
-    component: BoardRevenueChart,
+    component: widget(
+      async () =>
+        (await import('../websites/[websiteId]/(reports)/revenue/BoardRevenueChart'))
+          .BoardRevenueChart,
+    ),
     defaultProps: { currency: DEFAULT_CURRENCY },
     configFields: [
       {
@@ -310,7 +334,11 @@ const componentDefinitions: ComponentDefinition[] = [
     category: 'tables',
     group: 'Revenue',
     icon: Sheet,
-    component: BoardRevenueMetricsTable,
+    component: widget(
+      async () =>
+        (await import('../websites/[websiteId]/(reports)/revenue/BoardRevenueMetricsTable'))
+          .BoardRevenueMetricsTable,
+    ),
     defaultProps: { type: 'referrer', currency: DEFAULT_CURRENCY },
     configFields: [
       {
@@ -337,7 +365,7 @@ const componentDefinitions: ComponentDefinition[] = [
     category: 'tables',
     group: 'Traffic',
     icon: Sheet,
-    component: MetricsTable,
+    component: widget(async () => (await import('@/components/metrics/MetricsTable')).MetricsTable),
     defaultProps: { type: 'path', limit: 10 },
     configFields: [
       {
@@ -369,7 +397,7 @@ const componentDefinitions: ComponentDefinition[] = [
     category: 'visualization',
     group: 'Traffic',
     icon: Globe,
-    component: WorldMap,
+    component: widget(async () => (await import('@/components/metrics/WorldMap')).WorldMap),
   },
   {
     type: 'WeeklyTraffic',
@@ -378,7 +406,9 @@ const componentDefinitions: ComponentDefinition[] = [
     category: 'visualization',
     group: 'Traffic',
     icon: Calendar,
-    component: WeeklyTraffic,
+    component: widget(
+      async () => (await import('@/components/metrics/WeeklyTraffic')).WeeklyTraffic,
+    ),
   },
   {
     type: 'EventsChart',
@@ -387,7 +417,7 @@ const componentDefinitions: ComponentDefinition[] = [
     category: 'visualization',
     group: 'Events',
     icon: ChartPie,
-    component: EventsChart,
+    component: widget(async () => (await import('@/components/metrics/EventsChart')).EventsChart),
     defaultProps: { limit: 10 },
     configFields: [
       {

@@ -1,0 +1,33 @@
+.layout {
+  display: grid;
+  width: 100%;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.mobile {
+  display: flex;
+  align-items: center;
+  padding: 12px;
+}
+
+.desktop {
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  .layout {
+    grid-template-columns: 240px minmax(0, 1fr);
+  }
+
+  .layout[data-collapsed="true"] {
+    grid-template-columns: 60px minmax(0, 1fr);
+  }
+
+  .mobile {
+    display: none;
+  }
+
+  .desktop {
+    display: flex;
+  }
+}

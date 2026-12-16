@@ -1,13 +1,13 @@
 'use client';
 
+import { Button, Stack, Text, useTheme2 } from '@grafana/ui';
 import { useQuery } from '@tanstack/react-query';
-import { Button, Column, Heading, Icon, Text } from '@umami/react-zen';
 import { useMemo } from 'react';
 import { useApi } from '@/components/hooks/useApi';
 import { useDateParameters } from '@/components/hooks/useDateParameters';
 import { useNavigation } from '@/components/hooks/useNavigation';
-import { AlertTriangle, RefreshCw } from '@/components/icons';
-import { CHART_COLORS } from '@/lib/constants';
+import { AlertTriangle } from '@/components/icons';
+import { getSeriesColors } from '@/lib/colors';
 import { AcquisitionHeader, AcquisitionSkeleton } from '../ReportSkeleton';
 import styles from './Screen.module.css';
 
@@ -101,7 +101,7 @@ export default function AcquisitionScreen({ websiteId }: { websiteId: string }) 
   });
 
   return (
-    <Column gap="5" minWidth="0">
+    <Stack direction="column" gap={2.5} minWidth={0}>
       <AcquisitionHeader />
 
       {query.isLoading ? (
@@ -111,7 +111,7 @@ export default function AcquisitionScreen({ websiteId }: { websiteId: string }) 
       ) : query.data ? (
         <Report report={query.data} />
       ) : null}
-    </Column>
+    </Stack>
   );
 }
 
@@ -138,11 +138,11 @@ function Report({ report }: { report: AcquisitionReport }) {
     <div className={styles.report}>
       <section className={styles.identity} aria-labelledby="acquisition-method">
         <div>
-          <Heading id="acquisition-method" size="sm">
+          <Text element="h2" variant="h6" id="acquisition-method">
             What Maap counts as a new user
-          </Heading>
+          </Text>
           <span className={styles.status}>First-seen app users</span>
-          <Text color="muted">
+          <Text color="secondary">
             The first stored signal for each SDK <code>clientUser</code>, including history before
             the selected range. Unidentified signals are excluded rather than counted as sessions.
           </Text>
@@ -251,9 +251,9 @@ function ReportSection({ title, children }: { title: string; children: React.Rea
 
   return (
     <section className={styles.reportSection} aria-labelledby={id}>
-      <Heading id={id} size="sm" className={styles.sectionTitle}>
+      <h2 id={id} className={styles.sectionTitle}>
         {title}
-      </Heading>
+      </h2>
       {children}
     </section>
   );
@@ -360,13 +360,14 @@ function CountSeriesCard({
 }
 
 function DonutCard({ title, points }: { title: string; points: AcquisitionBreakdownPoint[] }) {
+  const seriesColors = getSeriesColors(useTheme2());
   const visible = points.filter(point => point.users > 0).slice(0, 8);
   const total = visible.reduce((sum, point) => sum + point.users, 0);
   let cursor = 0;
   const stops = visible.map((point, index) => {
     const start = cursor;
     cursor += total ? (point.users / total) * 100 : 0;
-    return `${CHART_COLORS[index % CHART_COLORS.length]} ${start}% ${cursor}%`;
+    return `${seriesColors[index % seriesColors.length]} ${start}% ${cursor}%`;
   });
 
   return (
@@ -389,7 +390,7 @@ function DonutCard({ title, points }: { title: string; points: AcquisitionBreakd
           <ul className={styles.breakdownList}>
             {visible.map((point, index) => (
               <li key={point.name}>
-                <i style={{ background: CHART_COLORS[index % CHART_COLORS.length] }} />
+                <i style={{ background: seriesColors[index % seriesColors.length] }} />
                 <span>{point.name}</span>
                 <strong>{number.format(point.users)}</strong>
               </li>
@@ -416,9 +417,11 @@ function ChartCard({
     <article className={styles.card}>
       <header className={styles.cardHeader}>
         <div>
-          <Heading size="sm">{title}</Heading>
+          <Text element="h2" variant="h6">
+            {title}
+          </Text>
           {subtitle && (
-            <Text size="sm" color="muted">
+            <Text variant="bodySmall" color="secondary">
               {subtitle}
             </Text>
           )}
@@ -464,8 +467,10 @@ function Legend({ values }: { values: ('activeUsers' | 'newUsers')[] }) {
 function StateCard({ title, body }: { title: string; body: string }) {
   return (
     <div className={styles.state}>
-      <Heading size="base">{title}</Heading>
-      <Text color="muted">{body}</Text>
+      <Text element="h2" variant="h5">
+        {title}
+      </Text>
+      <Text color="secondary">{body}</Text>
     </div>
   );
 }
@@ -477,17 +482,14 @@ function CardEmpty() {
 function ErrorState({ onRetry }: { onRetry: () => void }) {
   return (
     <div className={styles.state}>
-      <Icon size="lg">
-        <AlertTriangle />
-      </Icon>
-      <Heading size="base">Acquisition could not be loaded</Heading>
-      <Text color="muted">
+      <AlertTriangle size={24} aria-hidden />
+      <Text element="h2" variant="h5">
+        Acquisition could not be loaded
+      </Text>
+      <Text color="secondary">
         The report request failed. No activity has been interpreted as zero.
       </Text>
-      <Button onPress={onRetry}>
-        <Icon>
-          <RefreshCw />
-        </Icon>
+      <Button icon="sync" onClick={onRetry}>
         Try again
       </Button>
     </div>

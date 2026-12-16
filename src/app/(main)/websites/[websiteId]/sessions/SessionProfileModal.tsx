@@ -1,7 +1,7 @@
 'use client';
-import { Column, Dialog, Modal } from '@umami/react-zen';
+import { Modal } from '@grafana/ui';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { ControlledDialog } from '@/components/common/ControlledDialog';
+import { useMessages } from '@/components/hooks';
 import { buildPath } from '@/lib/url';
 import styles from './SessionModal.module.css';
 import { SessionProfile } from './SessionProfile';
@@ -14,6 +14,7 @@ export function SessionProfileModal({
   sessionId: string;
 }) {
   const router = useRouter();
+  const { t, labels } = useMessages();
   const searchParams = useSearchParams();
 
   const closeModal = () => {
@@ -23,23 +24,9 @@ export function SessionProfileModal({
     router.replace(buildPath(`/websites/${websiteId}/sessions`, query), { scroll: false });
   };
 
-  const handleOpenChange = (isOpen: boolean) => {
-    if (!isOpen) {
-      closeModal();
-    }
-  };
-
   return (
-    <ControlledDialog>
-      <Modal className={styles.modal} isOpen onOpenChange={handleOpenChange}>
-        <Column height="100%">
-          <Dialog className="h-full rounded-lg">
-            <Column padding="10">
-              <SessionProfile websiteId={websiteId} sessionId={sessionId} onClose={closeModal} />
-            </Column>
-          </Dialog>
-        </Column>
-      </Modal>
-    </ControlledDialog>
+    <Modal className={styles.modal} isOpen title={t(labels.session)} onDismiss={closeModal}>
+      <SessionProfile websiteId={websiteId} sessionId={sessionId} onClose={closeModal} />
+    </Modal>
   );
 }

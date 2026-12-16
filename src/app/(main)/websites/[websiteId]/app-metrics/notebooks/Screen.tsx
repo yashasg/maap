@@ -1,9 +1,9 @@
 'use client';
 
+import { Button, Stack, Text } from '@grafana/ui';
 import { useQueryClient } from '@tanstack/react-query';
-import { Button, Column, Heading, Row, Text } from '@umami/react-zen';
 import { formatDistanceToNow } from 'date-fns';
-import { ArrowLeft, CheckSquare, FileText, Heading2, Plus, Trash2 } from 'lucide-react';
+import { FileText } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { LoadingPanel } from '@/components/common/LoadingPanel';
 import { SectionHeader } from '@/components/common/SectionHeader';
@@ -89,14 +89,17 @@ export default function NotebooksScreen({ websiteId }: { websiteId: string }) {
   }
 
   return (
-    <Column className={`${styles.screen} ${styles.landing}`} gap>
+    <div
+      className={`${styles.screen} ${styles.landing}`}
+      style={{ display: 'flex', flexDirection: 'column', gap: 12 }}
+    >
       <SectionHeader title="Notebooks">
         <Button
+          icon="plus"
           variant="primary"
-          isDisabled={!listQuery.data?.canWrite || createMutation.isPending}
-          onPress={() => createMutation.mutate()}
+          disabled={!listQuery.data?.canWrite || createMutation.isPending}
+          onClick={() => createMutation.mutate()}
         >
-          <Plus size={16} aria-hidden />
           Create New
         </Button>
       </SectionHeader>
@@ -126,7 +129,7 @@ export default function NotebooksScreen({ websiteId }: { websiteId: string }) {
                 }
               >
                 <span className={styles.cardTitle}>{notebook.title}</span>
-                <Text color="muted">Open this notebook to continue writing.</Text>
+                <Text color="secondary">Open this notebook to continue writing.</Text>
                 <span className={styles.cardMeta}>
                   Updated{' '}
                   {formatDistanceToNow(new Date(notebook.updatedAt || notebook.createdAt), {
@@ -137,24 +140,35 @@ export default function NotebooksScreen({ websiteId }: { websiteId: string }) {
             ))}
           </div>
         ) : (
-          <Column className={styles.empty} alignItems="center" justifyContent="center" gap="3">
+          <div
+            className={styles.empty}
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 12,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
             <div className={styles.emptyIcon}>
               <FileText size={24} aria-hidden />
             </div>
-            <Heading size="lg">Keep analysis notes with this app</Heading>
-            <Text color="muted" align="center">
+            <Text element="h2" variant="h4">
+              Keep analysis notes with this app
+            </Text>
+            <Text color="secondary" textAlignment="center">
               Create a notebook for findings, questions, and follow-up work.
             </Text>
             <Button
-              isDisabled={!listQuery.data?.canWrite || createMutation.isPending}
-              onPress={() => createMutation.mutate()}
+              disabled={!listQuery.data?.canWrite || createMutation.isPending}
+              onClick={() => createMutation.mutate()}
             >
               Create your first notebook
             </Button>
-          </Column>
+          </div>
         )}
       </LoadingPanel>
-    </Column>
+    </div>
   );
 }
 
@@ -230,14 +244,13 @@ function NotebookEditor({
   };
 
   return (
-    <Column className={styles.editor} gap>
+    <div className={styles.editor} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       <SectionHeader>
-        <Button variant="quiet" onPress={leaveEditor}>
-          <ArrowLeft size={16} aria-hidden />
+        <Button icon="arrow-left" variant="secondary" fill="text" onClick={leaveEditor}>
           All notebooks
         </Button>
-        <Row gap="3" alignItems="center">
-          <Text color="muted">
+        <Stack gap={1.5} alignItems="center">
+          <Text color="secondary">
             {!canWrite
               ? 'Read only'
               : saveMutation.isPending
@@ -248,12 +261,12 @@ function NotebookEditor({
           </Text>
           <Button
             variant="primary"
-            isDisabled={!canWrite || !dirty || !title.trim() || saveMutation.isPending}
-            onPress={() => saveMutation.mutate()}
+            disabled={!canWrite || !dirty || !title.trim() || saveMutation.isPending}
+            onClick={() => saveMutation.mutate()}
           >
             Save notebook
           </Button>
-        </Row>
+        </Stack>
       </SectionHeader>
 
       {saveMutation.error && (
@@ -314,36 +327,43 @@ function NotebookEditor({
             )}
 
             {canWrite && content.blocks.length > 1 && (
-              <Row className={styles.blockActions}>
+              <div className={styles.blockActions} style={{ display: 'flex' }}>
                 <Button
-                  variant="quiet"
+                  icon="trash-alt"
+                  variant="secondary"
+                  fill="text"
                   aria-label={`Remove block ${index + 1}`}
-                  onPress={() => removeBlock(block.id)}
-                >
-                  <Trash2 size={15} aria-hidden />
-                </Button>
-              </Row>
+                  onClick={() => removeBlock(block.id)}
+                />
+              </div>
             )}
           </div>
         ))}
 
         {canWrite && (
-          <Row className={styles.addBar} gap="2" wrap="wrap">
-            <Button variant="quiet" onPress={() => addBlock('paragraph')}>
-              <Plus size={15} aria-hidden />
+          <div className={styles.addBar} style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <Button
+              icon="plus"
+              variant="secondary"
+              fill="text"
+              onClick={() => addBlock('paragraph')}
+            >
               Text
             </Button>
-            <Button variant="quiet" onPress={() => addBlock('heading')}>
-              <Heading2 size={15} aria-hidden />
+            <Button icon="edit" variant="secondary" fill="text" onClick={() => addBlock('heading')}>
               Heading
             </Button>
-            <Button variant="quiet" onPress={() => addBlock('checklist')}>
-              <CheckSquare size={15} aria-hidden />
+            <Button
+              icon="checkbox-multiple"
+              variant="secondary"
+              fill="text"
+              onClick={() => addBlock('checklist')}
+            >
               Checklist
             </Button>
-          </Row>
+          </div>
         )}
       </article>
-    </Column>
+    </div>
   );
 }

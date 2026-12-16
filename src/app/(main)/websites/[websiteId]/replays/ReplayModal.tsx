@@ -1,20 +1,21 @@
 'use client';
-import { Column, Dialog, Modal, type ModalProps } from '@umami/react-zen';
+import { Modal } from '@grafana/ui';
 import { useEffect, useState } from 'react';
 import { ReplayPlayback } from '@/app/(main)/websites/[websiteId]/replays/[replayId]/ReplayPlayback';
-import { ControlledDialog } from '@/components/common/ControlledDialog';
-import { useNavigation } from '@/components/hooks';
+import { useMessages, useNavigation } from '@/components/hooks';
 import { buildPath } from '@/lib/url';
 import type { ReplaySource } from '@/store/replays';
 import styles from './ReplayModal.module.css';
 
-export interface ReplayModalProps extends ModalProps {
+export interface ReplayModalProps {
   websiteId: string;
   replayId?: string;
   replaySource?: ReplaySource;
+  className?: string;
 }
 
-export function ReplayModal({ websiteId, replayId, replaySource, className, ...props }: ReplayModalProps) {
+export function ReplayModal({ websiteId, replayId, replaySource, className }: ReplayModalProps) {
+  const { t, labels } = useMessages();
   const {
     router,
     query: { replay },
@@ -38,45 +39,26 @@ export function ReplayModal({ websiteId, replayId, replaySource, className, ...p
     .filter(Boolean)
     .join(' ');
 
-  const handleOpenChange = (isOpen: boolean) => {
-    if (!isOpen) {
-      if (replayId) {
-        const query = Object.fromEntries(searchParams.entries());
-        delete query.replay;
+  if (!activeReplayId) return null;
+  const close = () => {
+    if (replayId) {
+      const query = Object.fromEntries(searchParams.entries());
+      delete query.replay;
 
-        router.push(buildPath(`/websites/${websiteId}/replays`, query));
-      } else {
-        router.push(updateParams({ replay: undefined }));
-      }
+      router.push(buildPath(`/websites/${websiteId}/replays`, query));
+    } else {
+      router.push(updateParams({ replay: undefined }));
     }
   };
 
   return (
-    <ControlledDialog>
-      <Modal
-        {...props}
-        className={modalClassName}
-        isOpen={!!activeReplayId}
-        onOpenChange={handleOpenChange}
-      >
-        <Column height="100%">
-          <Dialog className="h-full rounded-lg">
-            {({ close }) => (
-              <Column padding="6">
-                {activeReplayId && (
-                  <ReplayPlayback
-                    websiteId={websiteId}
-                    replayId={activeReplayId}
-                    replaySource={replaySource}
-                    onClose={close}
-                    onReplayStateChange={setReplayOrientation}
-                  />
-                )}
-              </Column>
-            )}
-          </Dialog>
-        </Column>
-      </Modal>
-    </ControlledDialog>
+    <Modal title={t(labels.replay)} className={modalClassName} isOpen onDismiss={close}>
+      <ReplayPlayback
+        websiteId={websiteId}
+        replayId={activeReplayId}
+        replaySource={replaySource}
+        onReplayStateChange={setReplayOrientation}
+      />
+    </Modal>
   );
 }

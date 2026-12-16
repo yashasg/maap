@@ -1,6 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { fromZonedTime } from 'date-fns-tz';
-import type { ReactNode } from 'react';
 import { expect, test, vi } from 'vitest';
 import { WebsiteValueComboBox } from './WebsiteValueComboBox';
 
@@ -8,37 +7,6 @@ const TIMEZONE = 'Asia/Tokyo';
 const websiteValuesQueryMock = vi.fn(({ type }: { type: string }) => ({
   data: type === 'path' ? [{ value: '/home' }] : type === 'event' ? [{ value: 'signup' }] : [],
   isLoading: false,
-}));
-
-vi.mock('@umami/react-zen', () => ({
-  cn: (...values: string[]) => values.filter(Boolean).join(' '),
-  Label: ({ children }: { children: ReactNode }) => <label>{children}</label>,
-  ListItem: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-  Loading: () => <div>Loading</div>,
-  useDebounce: (value: string) => value,
-}));
-
-vi.mock('@/components/common/ComboBox', () => ({
-  ComboBox: ({
-    'aria-label': ariaLabel,
-    inputValue,
-    onInputValueChange,
-    children,
-  }: {
-    'aria-label'?: string;
-    inputValue: string;
-    onInputValueChange: (value: string) => void;
-    children: ReactNode;
-  }) => (
-    <div>
-      <input
-        aria-label={ariaLabel}
-        value={inputValue}
-        onChange={event => onInputValueChange(event.currentTarget.value)}
-      />
-      {children}
-    </div>
-  ),
 }));
 
 vi.mock('@/components/hooks', () => ({
@@ -65,7 +33,9 @@ test('clears the selected website value when the input is cleared', () => {
     />,
   );
 
-  fireEvent.change(screen.getByLabelText('Start step'), { target: { value: '' } });
+  const input = screen.getByLabelText('Start step');
+  fireEvent.focus(input);
+  fireEvent.change(input, { target: { value: '' } });
 
   expect(onChange).toHaveBeenCalledWith('');
 });
@@ -84,6 +54,7 @@ test('combines values from both Journey step types with the typed value', () => 
     />,
   );
 
+  fireEvent.keyDown(screen.getByRole('combobox'), { key: 'ArrowDown' });
   expect(screen.getByText('/')).toBeInTheDocument();
   expect(screen.getByText('/home')).toBeInTheDocument();
   expect(screen.getByText('signup')).toBeInTheDocument();

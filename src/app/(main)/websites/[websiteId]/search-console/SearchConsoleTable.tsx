@@ -1,7 +1,8 @@
-import { DataColumn, DataTable, Row, Text } from '@umami/react-zen';
+import { Text } from '@grafana/ui';
 import { useTranslations } from 'next-intl';
 import { Empty } from '@/components/common/Empty';
 import { LoadingPanel } from '@/components/common/LoadingPanel';
+import { RecordsTable } from '@/components/common/RecordsTable';
 import { TypeIcon } from '@/components/common/TypeIcon';
 import {
   type SearchConsoleDimension,
@@ -41,25 +42,47 @@ export function SearchConsoleTable({
     <LoadingPanel data={data} isLoading={isLoading} error={error} minHeight="300px">
       {data?.rows?.length === 0 && <Empty />}
       {data?.rows?.length > 0 && (
-        <DataTable data={data.rows}>
-          {/* The header and each row are separate grids, so every column needs a size that does not
-              depend on its contents, or the columns drift out of line. */}
-          <DataColumn id="key" label={t(dimension)} width="minmax(120px, 1fr)">
-            {(row: SearchConsoleRow) => <DimensionLabel dimension={dimension} value={row.key} />}
-          </DataColumn>
-          <DataColumn id="clicks" label={t('clicks')} align="end" width="90px">
-            {(row: SearchConsoleRow) => formatLongNumber(row.clicks)}
-          </DataColumn>
-          <DataColumn id="impressions" label={t('impressions')} align="end" width="110px">
-            {(row: SearchConsoleRow) => formatLongNumber(row.impressions)}
-          </DataColumn>
-          <DataColumn id="ctr" label={t('ctr')} align="end" width="80px">
-            {(row: SearchConsoleRow) => `${(row.ctr * 100).toFixed(1)}%`}
-          </DataColumn>
-          <DataColumn id="position" label={t('position')} align="end" width="90px">
-            {(row: SearchConsoleRow) => row.position.toFixed(1)}
-          </DataColumn>
-        </DataTable>
+        <RecordsTable
+          data={data.rows}
+          columns={[
+            {
+              id: 'key',
+              label: t(dimension),
+              width: 'minmax(120px, 1fr)',
+              render: (row: SearchConsoleRow) => (
+                <DimensionLabel dimension={dimension} value={row.key} />
+              ),
+            },
+            {
+              id: 'clicks',
+              label: t('clicks'),
+              align: 'end',
+              width: '90px',
+              render: (row: SearchConsoleRow) => formatLongNumber(row.clicks),
+            },
+            {
+              id: 'impressions',
+              label: t('impressions'),
+              align: 'end',
+              width: '110px',
+              render: (row: SearchConsoleRow) => formatLongNumber(row.impressions),
+            },
+            {
+              id: 'ctr',
+              label: t('ctr'),
+              align: 'end',
+              width: '80px',
+              render: (row: SearchConsoleRow) => `${(row.ctr * 100).toFixed(1)}%`,
+            },
+            {
+              id: 'position',
+              label: t('position'),
+              align: 'end',
+              width: '90px',
+              render: (row: SearchConsoleRow) => row.position.toFixed(1),
+            },
+          ]}
+        />
       )}
     </LoadingPanel>
   );
@@ -86,13 +109,15 @@ function DimensionLabel({
 
       // The anchor is inline, so truncation needs a block that is bounded by the cell's width.
       return (
-        <Row overflow="hidden" minWidth="0" width="100%">
-          <Text truncate title={value} style={{ maxWidth: '100%' }}>
-            <a href={value} target="_blank" rel="noopener noreferrer">
-              {path}
-            </a>
-          </Text>
-        </Row>
+        <div style={{ display: 'flex', minWidth: '0', width: '100%', overflow: 'hidden' }}>
+          <span style={{ display: 'flex', minWidth: 0, maxWidth: '100%' }}>
+            <Text truncate title={value}>
+              <a href={value} target="_blank" rel="noopener noreferrer">
+                {path}
+              </a>
+            </Text>
+          </span>
+        </div>
       );
     }
     case 'country': {
@@ -116,11 +141,13 @@ function DimensionLabel({
     }
     default:
       return (
-        <Row overflow="hidden" minWidth="0" width="100%">
-          <Text truncate title={value} style={{ maxWidth: '100%' }}>
-            {value}
-          </Text>
-        </Row>
+        <div style={{ display: 'flex', minWidth: '0', width: '100%', overflow: 'hidden' }}>
+          <span style={{ display: 'flex', minWidth: 0, maxWidth: '100%' }}>
+            <Text truncate title={value}>
+              {value}
+            </Text>
+          </span>
+        </div>
       );
   }
 }

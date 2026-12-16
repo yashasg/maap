@@ -12,7 +12,7 @@
 .railDivider {
   width: 1px;
   height: 100%;
-  background: var(--zen-palette-300, #d1d5db);
+  background: var(--gf-border-weak);
   justify-self: center;
 }
 
@@ -35,7 +35,7 @@
   text-align: left;
   border: 0;
   background: transparent;
-  border-radius: 6px;
+  border-radius: var(--gf-radius-default);
   padding: 8px 10px 8px 6px;
   cursor: pointer;
   font: inherit;
@@ -49,12 +49,12 @@
 }
 
 .pageButton:hover {
-  background: var(--zen-surface-sunken);
+  background: var(--gf-action-hover);
 }
 
 .pageButtonSelected,
 .pageButtonSelected:hover {
-  background: var(--zen-surface-sunken);
+  background: var(--gf-action-selected);
   font-weight: 600;
 }
 
@@ -74,9 +74,9 @@
 .mobileSelectedPageButton {
   width: 100%;
   text-align: left;
-  border: 1px solid var(--zen-border);
-  background: var(--zen-surface-raised);
-  border-radius: 8px;
+  border: 1px solid var(--gf-border-weak);
+  background: var(--gf-background-primary);
+  border-radius: var(--gf-radius-default);
   padding: 10px 12px;
   cursor: pointer;
   font: inherit;
@@ -84,7 +84,7 @@
 }
 
 .mobileSelectedPageButton:hover {
-  background: var(--zen-surface-sunken);
+  background: var(--gf-action-hover);
 }
 
 .summaryHeader {
@@ -107,9 +107,9 @@
   display: inline-flex;
   align-items: center;
   padding: 4px 10px;
-  border-radius: 999px;
-  background: var(--zen-surface-raised);
-  border: 1px solid var(--zen-border);
+  border-radius: var(--gf-radius-default);
+  background: var(--gf-background-primary);
+  border: 1px solid var(--gf-border-weak);
   white-space: nowrap;
 }
 
@@ -145,15 +145,14 @@
   align-items: flex-start;
   justify-content: flex-end;
   padding: 2px 8px;
-  mix-blend-mode: multiply;
 }
 
 .scrollBandLabel {
   font-size: 11px;
   font-weight: 600;
-  color: rgba(0, 0, 0, 0.7);
-  background: rgba(255, 255, 255, 0.85);
-  border-radius: 4px;
+  color: var(--gf-text-primary);
+  background: var(--gf-background-elevated);
+  border-radius: var(--gf-radius-default);
   padding: 1px 6px;
   white-space: nowrap;
   /* Counter-scaled inline via transform: scale(1 / fit.scale). Anchor to the
@@ -175,9 +174,9 @@
 .canvas {
   position: relative;
   overflow: hidden;
-  border: 1px solid var(--zen-border);
-  border-radius: 8px;
-  background: var(--zen-surface-sunken);
+  border: 1px solid var(--gf-border-weak);
+  border-radius: var(--gf-radius-default);
+  background: var(--gf-background-secondary);
   flex: 0 0 auto;
   margin-inline: auto;
 }
@@ -231,7 +230,7 @@
   width: 100%;
   height: 100%;
   border: 0;
-  background: var(--zen-surface);
+  background: var(--gf-background-primary);
   overflow: hidden;
   pointer-events: none;
 }
@@ -259,7 +258,7 @@
   position: absolute;
   inset: 0;
   z-index: 2;
-  background: var(--zen-surface-sunken);
+  background: var(--gf-background-secondary);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -270,12 +269,11 @@
   border-radius: 50%;
   background: radial-gradient(
     circle,
-    rgba(255, 60, 0, 0.9) 0%,
-    rgba(255, 200, 0, 0.6) 45%,
-    rgba(255, 200, 0, 0) 80%
+    var(--gf-error-main) 0%,
+    var(--gf-warning-main) 45%,
+    transparent 80%
   );
   pointer-events: auto;
-  mix-blend-mode: multiply;
 }
 
 @media (max-width: 640px) {

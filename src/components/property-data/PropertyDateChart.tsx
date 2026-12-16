@@ -1,5 +1,5 @@
 'use client';
-import { Column, Grid, Text, useTheme } from '@umami/react-zen';
+import { Grid, Stack, useTheme2 } from '@grafana/ui';
 import {
   differenceInCalendarDays,
   format,
@@ -26,8 +26,7 @@ import type { PropertyDataSource } from '@/components/hooks/queries/usePropertyF
 import { ListTable } from '@/components/metrics/ListTable';
 import { MetricsBar, useMetricsBarJoined } from '@/components/metrics/MetricsBar';
 import { renderDateLabels } from '@/lib/charts';
-import { getThemeColors } from '@/lib/colors';
-import { CHART_COLORS } from '@/lib/constants';
+import { getSeriesColors, getThemeColors } from '@/lib/colors';
 import { formatDate, generateTimeSeries } from '@/lib/date';
 import type { EventDataDateSeriesPoint, PropertyFilter } from '@/lib/types';
 
@@ -50,31 +49,28 @@ function parseDateValue(value: string) {
 
 function InsightCard({ label, value, hint }: { label: string; value: string; hint?: ReactNode }) {
   const joined = useMetricsBarJoined();
+  const theme = useTheme2();
 
   return (
-    <Column
-      justifyContent="center"
-      paddingX="6"
-      paddingY="4"
-      borderRadius={joined ? undefined : true}
-      backgroundColor={joined ? undefined : 'surface'}
-      border={joined ? undefined : true}
-      gap="2"
-      height="100%"
-      style={{ minWidth: 0 }}
+    <div
+      style={{
+        alignContent: 'center',
+        backgroundColor: joined ? undefined : theme.colors.background.primary,
+        border: joined ? undefined : `1px solid ${theme.colors.border.weak}`,
+        borderRadius: joined ? undefined : theme.shape.radius.default,
+        display: 'grid',
+        gap: theme.spacing(1),
+        height: '100%',
+        minWidth: 0,
+        padding: `${theme.spacing(2)} ${theme.spacing(3)}`,
+      }}
     >
-      <Text weight="bold" style={{ overflowWrap: 'anywhere' }}>
-        {label}
-      </Text>
-      <Text weight="bold" style={{ overflowWrap: 'anywhere' }}>
-        {value}
-      </Text>
+      <strong style={{ overflowWrap: 'anywhere' }}>{label}</strong>
+      <strong style={{ overflowWrap: 'anywhere' }}>{value}</strong>
       {hint && (
-        <Text color="muted" style={{ overflowWrap: 'anywhere' }}>
-          {hint}
-        </Text>
+        <span style={{ color: theme.colors.text.secondary, overflowWrap: 'anywhere' }}>{hint}</span>
       )}
-    </Column>
+    </div>
   );
 }
 
@@ -112,7 +108,7 @@ export function PropertyDateChart({
   propertyFilters?: PropertyFilter[];
   eventName?: string;
 }) {
-  const { theme } = useTheme();
+  const theme = useTheme2();
   const { t, labels } = useMessages();
   const { locale, dateLocale } = useLocale();
   const { timezone } = useTimezone();
@@ -255,34 +251,23 @@ export function PropertyDateChart({
     () => weekdayTableData.map(({ label }) => label),
     [weekdayTableData],
   );
-  const weekdayColorMap = useMemo(
-    () =>
-      weekdayLabels.reduce(
-        (obj, label, index) => {
-          obj[label] = CHART_COLORS[index % CHART_COLORS.length];
-          return obj;
-        },
-        {} as Record<string, string>,
-      ),
-    [weekdayLabels],
-  );
-
   const weekdayPieChartData = useMemo(() => {
     if (!weekdayTableData.length) return null;
+    const series = getSeriesColors(theme);
     return {
       labels: weekdayLabels,
       datasets: [
         {
           data: weekdayTableData.map(({ count }) => count),
-          backgroundColor: weekdayLabels.map(label => weekdayColorMap[label]),
+          backgroundColor: weekdayLabels.map((_, index) => series[index % series.length]),
           borderWidth: 0,
         },
       ],
     };
-  }, [weekdayColorMap, weekdayLabels, weekdayTableData]);
+  }, [theme, weekdayLabels, weekdayTableData]);
 
   return (
-    <Column gap="4">
+    <Stack direction="column" gap={3}>
       <LoadingPanel
         isLoading={query.isLoading}
         isFetching={query.isFetching}
@@ -348,11 +333,13 @@ export function PropertyDateChart({
         error={query.error}
         minHeight="300px"
       >
-        <Grid columns={{ base: '1fr', md: '1fr 1fr' }} gap padding="2" alignItems="start">
-          <ListTable title={propertyName} metric={t(labels.count)} data={weekdayTableData} />
-          {weekdayPieChartData && <PieChart type="doughnut" chartData={weekdayPieChartData} />}
-        </Grid>
+        <div style={{ padding: 8 }}>
+          <Grid columns={{ xs: 1, md: 2 }} gap={1.5} alignItems="start">
+            <ListTable title={propertyName} metric={t(labels.count)} data={weekdayTableData} />
+            {weekdayPieChartData && <PieChart type="doughnut" chartData={weekdayPieChartData} />}
+          </Grid>
+        </div>
       </LoadingPanel>
-    </Column>
+    </Stack>
   );
 }

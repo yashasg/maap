@@ -1,6 +1,7 @@
 'use client';
+import { Button, Stack, Text } from '@grafana/ui';
 import { useQueryClient } from '@tanstack/react-query';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import {
   useDateParameters,
   useFilterParameters,
@@ -20,15 +21,15 @@ interface AppSummaryData {
   summary: { users: number; mostUsedSdk: string | null; errors: number | null };
 }
 
-function formatScopeRange(startIso: string, endIso: string, timezone: string) {
+function formatScopeRange(startIso: string, endIso: string, timezone: string, locale: string) {
   const start = new Date(startIso);
   const end = new Date(endIso);
   if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return '';
   const makeFormatter = (options: Intl.DateTimeFormatOptions) => {
     try {
-      return new Intl.DateTimeFormat(undefined, { ...options, timeZone: timezone });
+      return new Intl.DateTimeFormat(locale, { ...options, timeZone: timezone });
     } catch {
-      return new Intl.DateTimeFormat(undefined, { ...options, timeZone: 'UTC' });
+      return new Intl.DateTimeFormat(locale, { ...options, timeZone: 'UTC' });
     }
   };
   const sameYear =
@@ -44,9 +45,9 @@ function formatScopeRange(startIso: string, endIso: string, timezone: string) {
   return startLabel === endLabel ? startLabel : `${startLabel}–${endLabel}`;
 }
 
-function formatTimezoneLabel(timezone: string) {
+function formatTimezoneLabel(timezone: string, locale: string) {
   try {
-    const parts = new Intl.DateTimeFormat(undefined, {
+    const parts = new Intl.DateTimeFormat(locale, {
       timeZone: timezone,
       timeZoneName: 'longGeneric',
     }).formatToParts(new Date());
@@ -61,13 +62,16 @@ export function AppReportHeader({
   name,
   nativeApp = true,
   summaryOnly = false,
+  showSummary = true,
 }: {
   websiteId: string;
   name: string;
   nativeApp?: boolean;
   summaryOnly?: boolean;
+  showSummary?: boolean;
 }) {
   const t = useTranslations('appReportsNav');
+  const locale = useLocale();
   const { query, router, updateParams } = useNavigation();
   const { startDate, endDate, timezone } = useDateParameters();
   const testTag = query.tag === 'test' || query.tag === 'eq.test';
@@ -76,8 +80,8 @@ export function AppReportHeader({
   const pageTitle = name ? `${t('Overview')} — ${name} | Maap` : `${t('Overview')} | Maap`;
 
   const scopeParts = [
-    formatScopeRange(startDate, endDate, timezone),
-    formatTimezoneLabel(timezone),
+    formatScopeRange(startDate, endDate, timezone, locale),
+    formatTimezoneLabel(timezone, locale),
     testMode ? t('scope-test') : t('scope-release'),
   ].filter(Boolean);
 
@@ -88,9 +92,10 @@ export function AppReportHeader({
         <div role="status" data-scope="test" className={styles.testBanner}>
           <strong>{t('test-banner-title')}</strong>
           <span>{t('test-banner-detail')}</span>
-          <button
+          <Button
             type="button"
-            className={styles.testBannerButton}
+            variant="secondary"
+            size="sm"
             onClick={() =>
               router.push(
                 updateParams({
@@ -102,56 +107,33 @@ export function AppReportHeader({
             }
           >
             {t('exit-test-mode')}
-          </button>
+          </Button>
         </div>
       )}
       <div className={styles.masthead}>
-        <div
-          style={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            alignItems: 'baseline',
-            justifyContent: 'space-between',
-            gap: '0.5rem 1.25rem',
-          }}
-        >
-          <div
-            style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: '0.625rem' }}
-          >
-            <h1>{name}</h1>
-            {isOverview && (
-              <span
-                style={{
-                  fontSize: '0.9375rem',
-                  fontWeight: 600,
-                  color: 'var(--zen-fg-muted)',
-                }}
-              >
-                {t('Overview')}
-              </span>
-            )}
-          </div>
-          <p
+        <Stack wrap="wrap" alignItems="baseline" justifyContent="space-between" rowGap={0.5}>
+          <Stack wrap="wrap" alignItems="baseline" minWidth={0} rowGap={0}>
+            <Text element="h1" variant="h4" weight="medium">
+              {name}
+            </Text>
+            {isOverview && <Text color="secondary">{t('Overview')}</Text>}
+          </Stack>
+          <Text
+            element="p"
             data-test="masthead-scope"
-            style={{
-              margin: 0,
-              minWidth: 0,
-              overflowWrap: 'anywhere',
-              fontSize: '0.8125rem',
-              fontWeight: testMode ? 600 : 500,
-              color: testMode
-                ? 'var(--report-test-label, var(--zen-status-error))'
-                : 'var(--zen-fg-muted)',
-            }}
+            variant="bodySmall"
+            color={testMode ? 'warning' : 'secondary'}
+            weight={testMode ? 'medium' : 'regular'}
           >
             {scopeParts.join(' · ')}
-          </p>
-        </div>
-        {nativeApp ? (
-          <AppSummary websiteId={websiteId} summaryOnly={summaryOnly} />
-        ) : (
-          <WebsiteSummary websiteId={websiteId} />
-        )}
+          </Text>
+        </Stack>
+        {showSummary &&
+          (nativeApp ? (
+            <AppSummary websiteId={websiteId} summaryOnly={summaryOnly} />
+          ) : (
+            <WebsiteSummary websiteId={websiteId} />
+          ))}
       </div>
     </header>
   );
@@ -165,14 +147,9 @@ function WebsiteSummary({ websiteId }: { websiteId: string }) {
     return (
       <div role="status" className={styles.summaryError}>
         <span>{getErrorMessage(error)}</span>
-        <button
-          type="button"
-          className={styles.summaryRetry}
-          disabled={isFetching}
-          onClick={() => refetch()}
-        >
+        <Button variant="secondary" disabled={isFetching} onClick={() => refetch()}>
           {tNav('retry')}
-        </button>
+        </Button>
       </div>
     );
   }
@@ -233,14 +210,9 @@ function AppSummary({ websiteId, summaryOnly }: { websiteId: string; summaryOnly
     return (
       <div role="status" className={styles.summaryError}>
         <span>{t('summary-error-detail')}</span>
-        <button
-          type="button"
-          className={styles.summaryRetry}
-          disabled={isFetching}
-          onClick={() => refetch()}
-        >
+        <Button variant="secondary" disabled={isFetching} onClick={() => refetch()}>
           {t('retry')}
-        </button>
+        </Button>
       </div>
     );
   }
@@ -250,16 +222,9 @@ function AppSummary({ websiteId, summaryOnly }: { websiteId: string; summaryOnly
       <div>
         <dt title={t('users-definition')}>
           {t('users')}
-          <span
-            style={{
-              display: 'block',
-              fontSize: '0.75rem',
-              fontWeight: 400,
-              color: 'var(--zen-fg-muted)',
-            }}
-          >
+          <Text element="p" variant="bodySmall" color="secondary">
             {t('users-definition')}
-          </span>
+          </Text>
         </dt>
         <dd>{summary ? formatLongNumber(summary.users) : '—'}</dd>
       </div>

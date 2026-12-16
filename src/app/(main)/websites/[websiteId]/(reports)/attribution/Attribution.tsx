@@ -1,4 +1,4 @@
-import { Column, Grid } from '@umami/react-zen';
+import { Grid, Stack } from '@grafana/ui';
 import { LoadingPanel } from '@/components/common/LoadingPanel';
 import { Panel } from '@/components/common/Panel';
 import { SectionHeader } from '@/components/common/SectionHeader';
@@ -86,7 +86,7 @@ export function Attribution({
   return (
     <LoadingPanel data={data} isLoading={isLoading} error={error}>
       {data && (
-        <Column gap>
+        <Stack direction="column" gap={1.5}>
           <MetricsBar>
             {metrics?.map(({ label, value, formatValue }) => {
               return (
@@ -95,7 +95,7 @@ export function Attribution({
             })}
           </MetricsBar>
           <SectionHeader title={t(labels.sources)} />
-          <Grid columns={{ base: '1fr', md: '1fr 1fr' }} gap>
+          <Grid columns={{ xs: 1, md: 2 }} gap={1.5}>
             <Panel>
               <AttributionTable data={data?.referrer} title={t(labels.referrer)} />
             </Panel>
@@ -104,7 +104,7 @@ export function Attribution({
             </Panel>
           </Grid>
           <SectionHeader title="UTM" />
-          <Grid columns={{ base: '1fr', md: '1fr 1fr' }} gap>
+          <Grid columns={{ xs: 1, md: 2 }} gap={1.5}>
             <Panel>
               <AttributionTable data={data?.utm_source} title={t(labels.sources)} />
             </Panel>
@@ -121,7 +121,7 @@ export function Attribution({
               <AttributionTable data={data?.utm_term} title={t(labels.terms)} />
             </Panel>
           </Grid>
-        </Column>
+        </Stack>
       )}
     </LoadingPanel>
   );

@@ -1,30 +1,16 @@
 'use client';
 
-import {
-  Button,
-  Column,
-  DataColumn,
-  DataTable,
-  type DataTableProps,
-  Dialog,
-  DialogTrigger,
-  Grid,
-  Heading,
-  Icon,
-  Label,
-  Popover,
-  Row,
-  Text,
-} from '@umami/react-zen';
+import { Box, Button, Grid, Stack, Text, Toggletip } from '@grafana/ui';
 import { useState } from 'react';
 import { DataGrid } from '@/components/common/DataGrid';
 import { DateDistance } from '@/components/common/DateDistance';
 import { Empty } from '@/components/common/Empty';
 import { IconLabel } from '@/components/common/IconLabel';
 import { PageHeader } from '@/components/common/PageHeader';
+import { RecordsTable, type RecordsTableProps } from '@/components/common/RecordsTable';
 import { TypeIcon } from '@/components/common/TypeIcon';
 import { useFormat, useMessages, useNavigation, useWebsiteEventsQuery } from '@/components/hooks';
-import { AlertTriangle, Eye, FileText, RefreshCw } from '@/components/icons';
+import { AlertTriangle, Eye, RefreshCw } from '@/components/icons';
 import { FilterButtons } from '@/components/input/FilterButtons';
 import { EventData } from '@/components/metrics/EventData';
 import { Lightning } from '@/components/svg';
@@ -50,7 +36,7 @@ export default function RecentEventsScreen({ websiteId }: { websiteId: string })
   };
 
   return (
-    <Column gap="4" minWidth="0">
+    <Stack direction="column" gap={2} minWidth="0">
       <PageHeader
         title="Recent Events"
         description="The latest events sent by your app in the selected range."
@@ -58,24 +44,29 @@ export default function RecentEventsScreen({ websiteId }: { websiteId: string })
       />
 
       {query.error ? (
-        <Column
+        <Box
+          display="flex"
+          direction="column"
+          gap={2}
           alignItems="center"
           justifyContent="center"
-          gap="4"
           minHeight="300px"
-          border
+          borderColor="weak"
+          borderStyle="solid"
           borderRadius="md"
-          padding="6"
+          padding={3}
         >
-          <Icon size="lg">
-            <AlertTriangle />
-          </Icon>
-          <Heading size="base">Events could not be loaded</Heading>
-          <Text color="muted" align="center" style={{ maxWidth: '65ch' }}>
-            Check your connection and try loading this range again.
+          <AlertTriangle size={24} aria-hidden />
+          <Text element="h2" variant="h5">
+            Events could not be loaded
           </Text>
-          <Button onPress={() => query.refetch()}>Try again</Button>
-        </Column>
+          <span style={{ maxWidth: '65ch' }}>
+            <Text color="secondary" textAlignment="center">
+              Check your connection and try loading this range again.
+            </Text>
+          </span>
+          <Button onClick={() => query.refetch()}>Try again</Button>
+        </Box>
       ) : (
         <DataGrid
           query={query}
@@ -83,15 +74,18 @@ export default function RecentEventsScreen({ websiteId }: { websiteId: string })
           autoFocus={false}
           allowPaging
           renderActions={() => (
-            <Row alignItems="center" gap wrap="wrap">
+            <Stack gap={1.5} alignItems="center" wrap="wrap">
               <FilterButtons items={filters} value={view} onChange={handleViewChange} />
-              <Button variant="quiet" isDisabled={query.isFetching} onPress={() => query.refetch()}>
-                <Icon>
-                  <RefreshCw />
-                </Icon>
+              <Button
+                variant="secondary"
+                fill="text"
+                disabled={query.isFetching}
+                onClick={() => query.refetch()}
+              >
+                <RefreshCw size={16} aria-hidden />
                 <Text>{query.isFetching ? 'Refreshing' : 'Refresh'}</Text>
               </Button>
-            </Row>
+            </Stack>
           )}
           renderEmpty={() => (
             <Empty message="No events match this range and filter. Try a wider range or clear the search." />
@@ -100,86 +94,88 @@ export default function RecentEventsScreen({ websiteId }: { websiteId: string })
           {({ data }) => <RecentEventsTable data={data} />}
         </DataGrid>
       )}
-    </Column>
+    </Stack>
   );
 }
 
-function RecentEventsTable(props: DataTableProps) {
+function RecentEventsTable(props: Omit<RecordsTableProps<WebsiteEvent>, 'columns'>) {
   const { t, labels } = useMessages();
   const { formatValue } = useFormat();
 
   return (
-    <DataTable {...props}>
-      <DataColumn
-        id="event"
-        label={t(labels.event)}
-        width="minmax(220px, 2fr)"
-        style={{ minWidth: 0 }}
-      >
-        {(row: WebsiteEvent) => {
-          const name = row.eventName || row.urlPath || t(labels.unknown);
+    <RecordsTable
+      {...props}
+      getRowId={row => row.id}
+      columns={[
+        {
+          id: 'event',
+          label: t(labels.event),
+          width: 'minmax(220px, 2fr)',
+          render: (row: WebsiteEvent) => {
+            const name = row.eventName || row.urlPath || t(labels.unknown);
 
-          return (
-            <Row alignItems="center" gap="2" wrap="nowrap" style={{ minWidth: 0 }}>
-              <IconLabel
-                icon={row.eventName ? <Lightning /> : <Eye />}
-                label={row.eventName ? t(labels.triggeredEvent) : t(labels.viewedPage)}
-                labelProps={{ wrap: 'nowrap' }}
-              />
-              <Text weight="bold" title={name} truncate style={{ minWidth: 0 }}>
-                {name}
-              </Text>
-            </Row>
-          );
-        }}
-      </DataColumn>
-      <DataColumn
-        id="location"
-        label={t(labels.location)}
-        width="minmax(160px, 1fr)"
-        style={{ minWidth: 0 }}
-      >
-        {(row: WebsiteEvent) => (
-          <TypeIcon type="country" value={row.country}>
-            {row.city ? `${row.city}, ` : ''}
-            {formatValue(row.country, 'country')}
-          </TypeIcon>
-        )}
-      </DataColumn>
-      <DataColumn
-        id="environment"
-        label="Environment"
-        width="minmax(180px, 1fr)"
-        style={{ minWidth: 0 }}
-      >
-        {(row: WebsiteEvent) => (
-          <Column gap="1" minWidth="0">
-            <TypeIcon type="os" value={row.os}>
-              {formatValue(row.os, 'os')}
+            return (
+              <div style={{ display: 'flex', gap: 8, minWidth: 0, alignItems: 'center' }}>
+                <IconLabel
+                  icon={row.eventName ? <Lightning /> : <Eye />}
+                  label={row.eventName ? t(labels.triggeredEvent) : t(labels.viewedPage)}
+                  labelProps={{ wrap: 'nowrap' }}
+                />
+                <span style={{ display: 'flex', minWidth: 0 }}>
+                  <Text weight="bold" title={name} truncate>
+                    {name}
+                  </Text>
+                </span>
+              </div>
+            );
+          },
+        },
+        {
+          id: 'location',
+          label: t(labels.location),
+          width: 'minmax(160px, 1fr)',
+          render: (row: WebsiteEvent) => (
+            <TypeIcon type="country" value={row.country}>
+              {row.city ? `${row.city}, ` : ''}
+              {formatValue(row.country, 'country')}
             </TypeIcon>
-            <Text
-              color="muted"
-              size="sm"
-              title={`${formatValue(row.device, 'device')} · ${formatValue(row.browser, 'browser')}`}
-              truncate
-            >
-              {formatValue(row.device, 'device')} · {formatValue(row.browser, 'browser')}
-            </Text>
-          </Column>
-        )}
-      </DataColumn>
-      <DataColumn
-        id="created"
-        width="150px"
-        label={t(labels.created)}
-        style={{ minWidth: 0, fontVariantNumeric: 'tabular-nums' }}
-      >
-        {(row: WebsiteEvent) => <DateDistance date={new Date(row.createdAt)} />}
-      </DataColumn>
-      <DataColumn id="inspect" label="" align="end" width="110px" style={{ minWidth: 0 }}>
-        {(row: WebsiteEvent) => <InspectEventButton event={row} />}
-      </DataColumn>
-    </DataTable>
+          ),
+        },
+        {
+          id: 'environment',
+          label: 'Environment',
+          width: 'minmax(180px, 1fr)',
+          render: (row: WebsiteEvent) => (
+            <Stack direction="column" gap={0.5} minWidth="0">
+              <TypeIcon type="os" value={row.os}>
+                {formatValue(row.os, 'os')}
+              </TypeIcon>
+              <Text
+                color="secondary"
+                variant="bodySmall"
+                title={`${formatValue(row.device, 'device')} · ${formatValue(row.browser, 'browser')}`}
+                truncate
+              >
+                {formatValue(row.device, 'device')} · {formatValue(row.browser, 'browser')}
+              </Text>
+            </Stack>
+          ),
+        },
+        {
+          id: 'created',
+          width: '150px',
+          label: t(labels.created),
+          render: (row: WebsiteEvent) => <DateDistance date={new Date(row.createdAt)} />,
+        },
+        {
+          id: 'inspect',
+          label: '',
+          align: 'end',
+          width: '110px',
+          render: (row: WebsiteEvent) => <InspectEventButton event={row} />,
+        },
+      ]}
+    />
   );
 }
 
@@ -187,19 +183,18 @@ function InspectEventButton({ event }: { event: WebsiteEvent }) {
   const name = event.eventName || event.urlPath || 'event';
 
   return (
-    <DialogTrigger>
-      <Button variant="quiet">
-        <Icon>
-          <FileText />
-        </Icon>
-        <Text>Inspect</Text>
-      </Button>
-      <Popover side="left" sideOffset={8}>
-        <Dialog aria-label={`Event details: ${name}`}>
+    <Toggletip
+      placement="left"
+      content={
+        <div role="dialog" aria-label={`Event details: ${name}`}>
           <EventDetails event={event} title={name} />
-        </Dialog>
-      </Popover>
-    </DialogTrigger>
+        </div>
+      }
+    >
+      <Button variant="secondary" fill="text" icon="file-alt">
+        Inspect
+      </Button>
+    </Toggletip>
   );
 }
 
@@ -211,20 +206,27 @@ function EventDetails({ event, title }: { event: WebsiteEvent; title: string }) 
     : event.urlPath;
 
   return (
-    <Column gap="5" minWidth="0" style={{ width: 'min(90vw, 32rem)', maxWidth: '100%' }}>
-      <Column gap="2" minWidth="0">
-        <Heading size="lg" style={{ overflowWrap: 'anywhere' }}>
-          {title}
-        </Heading>
-        <Row alignItems="center" gap="2" wrap="wrap">
-          <Text color="muted" size="sm">
+    <div
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 20,
+        width: 'min(90vw, 32rem)',
+        maxWidth: '100%',
+        minWidth: '0',
+      }}
+    >
+      <Stack direction="column" gap={1} minWidth="0">
+        <h2 style={{ overflowWrap: 'anywhere' }}>{title}</h2>
+        <Stack gap={1} alignItems="center" wrap="wrap">
+          <Text color="secondary" variant="bodySmall">
             {event.eventName ? 'App event' : 'Page view'}
           </Text>
           <DateDistance date={new Date(event.createdAt)} />
-        </Row>
-      </Column>
+        </Stack>
+      </Stack>
 
-      <Grid columns={{ base: '1fr', sm: '1fr 1fr' }} gap="4">
+      <Grid columns={{ xs: 1, sm: 2 }} gap={2}>
         <Detail
           label="Location"
           value={[event.city, formatValue(event.country, 'country')].filter(Boolean).join(', ')}
@@ -236,21 +238,25 @@ function EventDetails({ event, title }: { event: WebsiteEvent; title: string }) 
         {event.referrerDomain && <Detail label="Referrer" value={event.referrerDomain} />}
       </Grid>
 
-      {event.hasData && (
-        <Column gap="2" border="top" paddingTop="4">
-          <Heading size="base">Properties</Heading>
+      {!!event.hasData && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 16 }}>
+          <Text element="h2" variant="h5">
+            Properties
+          </Text>
           <EventData websiteId={event.websiteId} eventId={event.id} />
-        </Column>
+        </div>
       )}
-    </Column>
+    </div>
   );
 }
 
 function Detail({ label, value }: { label: string; value?: string }) {
   return (
-    <Column gap="1" minWidth="0">
-      <Label>{label}</Label>
-      <Text style={{ overflowWrap: 'anywhere' }}>{value || 'Unknown'}</Text>
-    </Column>
+    <Stack direction="column" gap={0.5} minWidth="0">
+      <Text weight="medium">{label}</Text>
+      <span style={{ overflowWrap: 'anywhere' }}>
+        <Text>{value || 'Unknown'}</Text>
+      </span>
+    </Stack>
   );
 }

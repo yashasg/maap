@@ -1,7 +1,16 @@
-import { Box, Column, type ColumnProps, FloatingTooltip, useTheme } from '@umami/react-zen';
+import { useTheme2 } from '@grafana/ui';
 import { colord } from 'colord';
-import { type CSSProperties, memo, useCallback, useMemo, useRef, useState } from 'react';
+import {
+  type CSSProperties,
+  type HTMLAttributes,
+  memo,
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { ComposableMap, Geographies, Geography, ZoomableGroup } from 'react-simple-maps';
+import { ChartTooltip } from '@/components/charts/ChartTooltip';
 import {
   useCountryNames,
   useLocale,
@@ -14,7 +23,7 @@ import { percentFilter } from '@/lib/filters';
 import { formatLongNumber } from '@/lib/format';
 import styles from './WorldMap.module.css';
 
-export interface WorldMapProps extends ColumnProps {
+export interface WorldMapProps extends HTMLAttributes<HTMLDivElement> {
   websiteId?: string;
   data?: any[];
 }
@@ -62,7 +71,7 @@ const WorldMapCanvas = memo(function WorldMapCanvas({
 
 export function WorldMap({ websiteId, data, ...props }: WorldMapProps) {
   const [tooltip, setTooltipPopup] = useState<string | null>(null);
-  const { theme } = useTheme();
+  const theme = useTheme2();
   const { colors } = useMemo(() => getThemeColors(theme), [theme]);
   const { locale } = useLocale();
   const { t, labels } = useMessages();
@@ -83,7 +92,7 @@ export function WorldMap({ websiteId, data, ...props }: WorldMapProps) {
     const counts = new Map<string, number>();
     const fills = new Map<string, string>();
     const base = colord(colors.map.baseColor);
-    const adjust = theme === 'light' ? 'lighten' : 'darken';
+    const adjust = theme.isDark ? 'darken' : 'lighten';
 
     for (const country of metrics) {
       counts.set(country.x, country.y || 0);
@@ -91,7 +100,7 @@ export function WorldMap({ websiteId, data, ...props }: WorldMapProps) {
     }
 
     return { counts, fills };
-  }, [metrics, colors.map.baseColor, theme]);
+  }, [metrics, colors.map.baseColor, theme.isDark]);
 
   const hoverRef = useRef<(code: string) => void>(() => {});
   hoverRef.current = (code: string) => {
@@ -106,7 +115,7 @@ export function WorldMap({ websiteId, data, ...props }: WorldMapProps) {
   const handleLeave = useCallback(() => setTooltipPopup(null), []);
 
   return (
-    <Column
+    <div
       {...props}
       role="img"
       aria-label={`${t(labels.countries) || 'Countries'} map`}
@@ -114,6 +123,7 @@ export function WorldMap({ websiteId, data, ...props }: WorldMapProps) {
       data-for="world-map-tooltip"
       style={
         {
+          ...props.style,
           margin: 'auto 0',
           overflow: 'hidden',
           '--map-hover-color': colors.map.hoverColor,
@@ -127,20 +137,7 @@ export function WorldMap({ websiteId, data, ...props }: WorldMapProps) {
         onHover={handleHover}
         onLeave={handleLeave}
       />
-      {tooltip && (
-        <FloatingTooltip style={{ backgroundColor: 'transparent', padding: 0 }}>
-          <Box
-            style={{
-              backgroundColor: 'var(--zen-surface-inverted, rgba(0, 0, 0, 0.85))',
-              color: 'var(--zen-surface, #ffffff)',
-            }}
-            padding
-            borderRadius="md"
-          >
-            {tooltip}
-          </Box>
-        </FloatingTooltip>
-      )}
-    </Column>
+      {tooltip && <ChartTooltip value={tooltip} />}
+    </div>
   );
 }

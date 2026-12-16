@@ -1,70 +1,53 @@
-import {
-  Alert,
-  AlertTitle,
-  Button,
-  Column,
-  Form,
-  FormButtons,
-  FormField,
-  FormSubmitButton,
-  Icon,
-  Row,
-  TextField,
-} from '@umami/react-zen';
+import { Banner, Button, Field, Input, Modal, Stack } from '@grafana/ui';
 import { useState } from 'react';
 import { CopyButton } from '@/components/common/CopyButton';
 import { useMessages, useUpdateQuery } from '@/components/hooks';
-import { AlertTriangle } from '@/components/icons';
 
 export function ApiKeyAddForm({ onSave, onClose }: { onSave: () => void; onClose: () => void }) {
   const { t, labels, messages, getErrorMessage } = useMessages();
-  const { mutateAsync, error, isPending } = useUpdateQuery('/me/api-keys');
+  const { mutate, error, isPending } = useUpdateQuery('/me/api-keys');
   const [createdKey, setCreatedKey] = useState<string | null>(null);
-
-  const handleSubmit = async (data: any) => {
-    await mutateAsync(data, {
-      onSuccess: async result => {
-        setCreatedKey(result.key);
-        onSave?.();
-      },
-    });
-  };
-
   if (createdKey) {
     return (
-      <Column gap="4">
-        <Alert>
-          <Icon>
-            <AlertTriangle />
-          </Icon>
-          <AlertTitle>{t(messages.apiKeyCreated)}</AlertTitle>
-        </Alert>
-        <Row alignItems="center" gap="2">
-          <TextField value={createdKey} isReadOnly style={{ flex: 1, fontFamily: 'monospace' }} />
+      <Stack direction="column" gap={2}>
+        <Banner variant="warning" title={t(messages.apiKeyCreated)} />
+        <Stack alignItems="center">
+          <Input aria-label={t(labels.apiKey)} value={createdKey} readOnly />
           <CopyButton value={createdKey} label={t(labels.copy)} />
-        </Row>
-        <Row justifyContent="flex-end">
-          <Button variant="primary" onPress={onClose}>
-            {t(labels.close)}
-          </Button>
-        </Row>
-      </Column>
+        </Stack>
+        <Modal.ButtonRow>
+          <Button onClick={onClose}>{t(labels.close)}</Button>
+        </Modal.ButtonRow>
+      </Stack>
     );
   }
-
   return (
-    <Form onSubmit={handleSubmit} error={getErrorMessage(error)}>
-      <FormField name="name" label={t(labels.name)}>
-        <TextField autoComplete="off" autoFocus />
-      </FormField>
-      <FormButtons>
-        <Button isDisabled={isPending} onPress={onClose}>
+    <form
+      onSubmit={event => {
+        event.preventDefault();
+        mutate(
+          { name: new FormData(event.currentTarget).get('name') },
+          {
+            onSuccess: result => {
+              setCreatedKey(result.key);
+              onSave();
+            },
+          },
+        );
+      }}
+    >
+      {error && <p role="alert">{getErrorMessage(error)}</p>}
+      <Field label={t(labels.name)}>
+        <Input name="name" autoComplete="off" autoFocus />
+      </Field>
+      <Modal.ButtonRow>
+        <Button variant="secondary" disabled={isPending} onClick={onClose}>
           {t(labels.cancel)}
         </Button>
-        <FormSubmitButton variant="primary" isDisabled={isPending}>
+        <Button type="submit" disabled={isPending} aria-busy={isPending}>
           {t(labels.save)}
-        </FormSubmitButton>
-      </FormButtons>
-    </Form>
+        </Button>
+      </Modal.ButtonRow>
+    </form>
   );
 }

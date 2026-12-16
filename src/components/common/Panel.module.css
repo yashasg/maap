@@ -1,0 +1,16 @@
+.panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 24px 12px;
+  border: 1px solid var(--gf-border-weak);
+  border-radius: var(--gf-radius-default);
+  background-color: var(--gf-background-primary);
+}
+
+@media (min-width: 768px) {
+  .panel {
+    padding-inline: 24px;
+  }
+}

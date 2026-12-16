@@ -2,34 +2,34 @@
   display: inline-flex;
   align-items: center;
   width: fit-content;
-  min-height: 2.25rem;
+  min-height: 36px;
   padding: 0.375rem 0.75rem;
-  border: 1px solid var(--zen-border);
-  border-radius: 0.375rem;
-  color: var(--zen-fg);
-  font-size: 0.8125rem;
+  border: 1px solid var(--gf-border-weak);
+  border-radius: var(--gf-radius-default);
+  color: var(--gf-text-primary);
+  font-size: 0.857rem;
   font-weight: 600;
   text-decoration: none;
 }
 
 .docsLink:hover {
-  background: var(--zen-surface);
+  background: var(--gf-background-primary);
 }
 
 .docsLink:focus-visible {
-  outline: 2px solid var(--zen-focus-ring, var(--zen-primary));
+  outline: 2px solid var(--gf-accent-main);
   outline-offset: 2px;
 }
 
 .definition {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 1.5rem;
+  gap: 16px;
   align-items: start;
-  padding: 1.25rem;
-  border: 1px solid var(--zen-border);
-  border-radius: 0.5rem;
-  background: var(--zen-surface);
+  padding: 16px;
+  border: 1px solid var(--gf-border-weak);
+  border-radius: var(--gf-radius-default);
+  background: var(--gf-background-primary);
 }
 
 .definition > div {
@@ -52,46 +52,46 @@
   display: inline-flex;
   margin-top: 0.5rem;
   padding: 0.1875rem 0.5rem;
-  border: 1px solid var(--zen-border);
-  border-radius: 999px;
-  color: var(--zen-fg-muted);
-  font-size: 0.75rem;
+  border: 1px solid var(--gf-border-weak);
+  border-radius: var(--gf-radius-default);
+  color: var(--gf-text-secondary);
+  font-size: 0.857rem;
   font-weight: 600;
 }
 
 .summary {
   display: grid;
   grid-template-columns: repeat(2, minmax(var(--summary-min, 8rem), auto));
-  gap: 1rem;
+  gap: 12px;
   margin: 0;
 }
 
 .summary div {
   padding-left: 1rem;
-  border-left: 1px solid var(--zen-border);
+  border-left: 1px solid var(--gf-border-weak);
 }
 
 .summary dt {
-  color: var(--zen-fg-muted);
-  font-size: 0.75rem;
+  color: var(--gf-text-secondary);
+  font-size: 0.857rem;
 }
 
 .summary dd {
   margin: 0.25rem 0 0;
   font-size: 1.375rem;
   font-variant-numeric: tabular-nums;
-  font-weight: 650;
+  font-weight: 500;
   line-height: 1.15;
 }
 
 .configuration,
 .notice {
   display: grid;
-  gap: 0.75rem;
-  padding: 1.25rem;
-  border: 1px solid var(--zen-border);
-  border-radius: 0.5rem;
-  background: var(--zen-surface);
+  gap: 8px;
+  padding: 16px;
+  border: 1px solid var(--gf-border-weak);
+  border-radius: var(--gf-radius-default);
+  background: var(--gf-background-primary);
 }
 
 .configuration {
@@ -102,15 +102,15 @@
 .configuration code,
 .notice code {
   overflow-wrap: anywhere;
-  font-size: 0.8125rem;
+  font-size: 0.857rem;
 }
 
 .allowlist {
   display: block;
   padding: 0.75rem 1rem;
-  border: 1px solid var(--zen-border);
-  border-radius: 0.375rem;
-  background: var(--zen-surface-sunken);
+  border: 1px solid var(--gf-border-weak);
+  border-radius: var(--gf-radius-default);
+  background: var(--gf-background-secondary);
   user-select: all;
 }
 
@@ -122,36 +122,36 @@
 .loading {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1rem;
+  gap: 12px;
 }
 
 .card,
 .loadingCard {
   min-width: 0;
   min-height: 16rem;
-  border: 1px solid var(--zen-border);
-  border-radius: 0.5rem;
-  background: var(--zen-surface);
+  border: 1px solid var(--gf-border-weak);
+  border-radius: var(--gf-radius-default);
+  background: var(--gf-background-primary);
 }
 
 .card {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
-  padding: 1.25rem;
+  gap: 8px;
+  padding: 16px;
 }
 
 .cardHeader {
   display: flex;
-  gap: 1rem;
+  gap: 12px;
   align-items: flex-start;
   justify-content: space-between;
 }
 
 .cardValue {
   flex: none;
-  color: var(--zen-fg-muted);
-  font-size: 0.875rem;
+  color: var(--gf-text-secondary);
+  font-size: 0.857rem;
   font-variant-numeric: tabular-nums;
   font-weight: 600;
 }
@@ -163,7 +163,7 @@
   height: 10.5rem;
   margin-top: auto;
   padding-top: 1.25rem;
-  border-bottom: 1px solid var(--zen-border);
+  border-bottom: 1px solid var(--gf-border-weak);
 }
 
 .barColumn {
@@ -188,14 +188,14 @@
   min-height: 0.25rem;
   margin: 0 auto;
   border-radius: 0.25rem 0.25rem 0 0;
-  background: var(--zen-primary);
+  background: var(--gf-primary-main);
 }
 
 .barColumn span {
   overflow: hidden;
   padding-top: 0.375rem;
-  color: var(--zen-fg-muted);
-  font-size: 0.75rem;
+  color: var(--gf-text-secondary);
+  font-size: 0.857rem;
   font-variant-numeric: tabular-nums;
   text-align: center;
   text-overflow: ellipsis;
@@ -205,7 +205,7 @@
 .breakdown {
   display: grid;
   grid-template-columns: minmax(9rem, 0.8fr) minmax(10rem, 1fr);
-  gap: 1.5rem;
+  gap: 16px;
   align-items: center;
   flex: 1;
   padding-top: 0.5rem;
@@ -225,7 +225,7 @@
   width: 62%;
   aspect-ratio: 1;
   border-radius: 50%;
-  background: var(--zen-surface);
+  background: var(--gf-background-primary);
   content: "";
 }
 
@@ -234,12 +234,12 @@
   grid-area: 1 / 1;
   font-size: 1.25rem;
   font-variant-numeric: tabular-nums;
-  font-weight: 650;
+  font-weight: 500;
 }
 
 .legend {
   display: grid;
-  gap: 0.5rem;
+  gap: 8px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -248,10 +248,10 @@
 .legend li {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: 0.5rem;
+  gap: 8px;
   align-items: center;
-  color: var(--zen-fg-muted);
-  font-size: 0.8125rem;
+  color: var(--gf-text-secondary);
+  font-size: 0.857rem;
 }
 
 .legend li span:nth-child(2) {
@@ -261,7 +261,7 @@
 }
 
 .legend strong {
-  color: var(--zen-fg);
+  color: var(--gf-text-primary);
   font-variant-numeric: tabular-nums;
 }
 
@@ -276,16 +276,16 @@
   flex: 1;
   place-items: center;
   min-height: 10rem;
-  color: var(--zen-fg-muted);
+  color: var(--gf-text-secondary);
   text-align: center;
 }
 
 .loadingCard {
   background: linear-gradient(
     100deg,
-    var(--zen-surface) 30%,
-    var(--zen-surface-sunken) 50%,
-    var(--zen-surface) 70%
+    var(--gf-background-primary) 30%,
+    var(--gf-background-secondary) 50%,
+    var(--gf-background-primary) 70%
   );
   background-size: 200% 100%;
   animation: loading 1.4s ease-in-out infinite;

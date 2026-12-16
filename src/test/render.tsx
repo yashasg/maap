@@ -7,13 +7,26 @@ import {
   within,
 } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { RouterProvider, ZenProvider } from '@umami/react-zen';
 import { NextIntlClientProvider } from 'next-intl';
 import type { ReactElement, ReactNode } from 'react';
 import { FlagsContext } from '@/components/hooks/useFlag';
+import { ToastProvider } from '@/components/hooks/useToast';
 import { type FlagValues, getDefaultFlagValues } from '@/lib/flags';
 import enUS from '../../public/intl/messages/en-US.json';
 import { setTestUrl } from './navigation';
+
+// jsdom lacks the native modal top layer and its initial focus step.
+if (typeof HTMLDialogElement !== 'undefined' && !HTMLDialogElement.prototype.showModal) {
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true;
+    this.querySelector<HTMLElement>(
+      'input:not(:disabled), button:not(:disabled), select:not(:disabled)',
+    )?.focus();
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false;
+  };
+}
 
 type TestRenderOptions = Omit<RenderOptions, 'wrapper'> & {
   /** Feature flag values, merged over the declared defaults. */
@@ -51,13 +64,12 @@ function TestProviders({
 }) {
   return (
     <FlagsContext.Provider value={{ ...getDefaultFlagValues(), ...flags }}>
-      <ZenProvider>
-        <RouterProvider>
-          <NextIntlClientProvider locale={locale} messages={messages} onError={() => null}>
-            <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
-          </NextIntlClientProvider>
-        </RouterProvider>
-      </ZenProvider>
+      <ToastProvider>
+        <NextIntlClientProvider locale={locale} messages={messages} onError={() => null}>
+          <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+        </NextIntlClientProvider>
+        <div id="grafana-portal-container" />
+      </ToastProvider>
     </FlagsContext.Provider>
   );
 }

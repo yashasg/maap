@@ -1,4 +1,4 @@
-import { Column, Grid, Row } from '@umami/react-zen';
+import { Box, useTheme2 } from '@grafana/ui';
 import { WebsiteExpandedMenu } from '@/app/(main)/websites/[websiteId]/WebsiteExpandedMenu';
 import { OverlayScrollArea } from '@/components/common/OverlayScrollArea';
 import { useMessages, useNavigation } from '@/components/hooks';
@@ -15,43 +15,58 @@ export function WebsiteExpandedView({
   onClose?: () => void;
 }) {
   const { t, labels } = useMessages();
+  const theme = useTheme2();
   const {
     query: { view },
   } = useNavigation();
   const title = view === 'fullPath' ? t(labels.url) : t(labels[view]);
 
   return (
-    <Column height="100%" overflow="hidden" gap>
-      <Row id="expanded-mobile-menu-button" display={{ base: 'flex', md: 'none' }}>
+    <div
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 12,
+        height: '100%',
+        overflow: 'hidden',
+      }}
+    >
+      <Box id="expanded-mobile-menu-button" display={{ xs: 'flex', md: 'none' }}>
         <MobileMenuButton>
           {({ close }) => {
             return (
-              <Column padding="3">
+              <Box padding={1.5}>
                 <WebsiteExpandedMenu excludedIds={excludedIds} onItemClick={close} />
-              </Column>
+              </Box>
             );
           }}
         </MobileMenuButton>
-      </Row>
-      <Grid columns={{ base: '1fr', md: 'auto 1fr' }} gap="6" overflow="hidden">
-        <Column
+      </Box>
+      <div style={{ display: 'flex', gap: 24, overflow: 'hidden', flex: 1 }}>
+        <Box
           id="metrics-expanded-menu"
-          display={{ base: 'none', md: 'flex' }}
+          display={{ xs: 'none', md: 'block' }}
           width="240px"
-          gap="6"
-          border="right"
-          paddingRight="3"
-          minHeight="0"
-          overflow="hidden"
+          shrink={0}
+          minHeight={0}
         >
-          <OverlayScrollArea style={{ height: '100%' }}>
+          <OverlayScrollArea
+            style={{
+              height: '100%',
+              paddingInlineEnd: 12,
+              borderInlineEnd: `1px solid ${theme.colors.border.weak}`,
+            }}
+          >
             <WebsiteExpandedMenu excludedIds={excludedIds} />
           </OverlayScrollArea>
-        </Column>
-        <Column id="metrics-expanded-table" overflow="hidden">
+        </Box>
+        <div
+          id="metrics-expanded-table"
+          style={{ display: 'flex', flexDirection: 'column', flex: 1, overflow: 'hidden' }}
+        >
           <MetricsExpandedTable title={title} type={view} websiteId={websiteId} onClose={onClose} />
-        </Column>
-      </Grid>
-    </Column>
+        </div>
+      </div>
+    </div>
   );
 }

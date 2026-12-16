@@ -1,5 +1,5 @@
 'use client';
-import { Column, Grid } from '@umami/react-zen';
+import { Grid, Stack, useTheme2 } from '@grafana/ui';
 import { colord } from 'colord';
 import { useCallback, useMemo } from 'react';
 import { BarChart } from '@/components/charts/BarChart';
@@ -16,7 +16,7 @@ import {
 import type { PropertyDataSource } from '@/components/hooks/queries/usePropertyFieldsQuery';
 import { ListTable } from '@/components/metrics/ListTable';
 import { renderDateLabels } from '@/lib/charts';
-import { CHART_COLORS } from '@/lib/constants';
+import { getSeriesColors } from '@/lib/colors';
 import { generateTimeSeries } from '@/lib/date';
 import type { EventDataSeriesPoint, PropertyFilter } from '@/lib/types';
 
@@ -36,6 +36,8 @@ export function PropertyChart({
   seriesType?: 'property' | 'array';
 }) {
   const { t, labels } = useMessages();
+  const theme = useTheme2();
+  const series = useMemo(() => getSeriesColors(theme), [theme]);
   const { timezone } = useTimezone();
   const {
     dateRange: { startDate, endDate, unit },
@@ -72,17 +74,6 @@ export function PropertyChart({
   }, [data]);
 
   const valueLabels = useMemo(() => aggregated.map(({ value }) => value), [aggregated]);
-  const colorMap = useMemo(
-    () =>
-      valueLabels.reduce(
-        (obj, label, index) => {
-          obj[label] = CHART_COLORS[index % CHART_COLORS.length];
-          return obj;
-        },
-        {} as Record<string, string>,
-      ),
-    [valueLabels],
-  );
 
   const chartData = useMemo(() => {
     if (!data) return;
@@ -112,7 +103,7 @@ export function PropertyChart({
 
     return {
       datasets: keys.map((key, index) => {
-        const color = colord(colorMap[key] || CHART_COLORS[index % CHART_COLORS.length]);
+        const color = colord(series[index % series.length]);
         return {
           label: key,
           data: generateTimeSeries(
@@ -129,7 +120,7 @@ export function PropertyChart({
         };
       }),
     };
-  }, [data, startDate, endDate, unit, dateLocale, valueLabels, colorMap]);
+  }, [data, startDate, endDate, unit, dateLocale, valueLabels, series]);
 
   const renderXLabel = useCallback(renderDateLabels(unit, locale), [unit, locale]);
   const propertySum = useMemo(
@@ -151,15 +142,15 @@ export function PropertyChart({
       datasets: [
         {
           data: aggregated.map(({ total }) => total),
-          backgroundColor: valueLabels.map(label => colorMap[label]),
+          backgroundColor: valueLabels.map((_, index) => series[index % series.length]),
           borderWidth: 0,
         },
       ],
     };
-  }, [aggregated, valueLabels, colorMap]);
+  }, [aggregated, valueLabels, series]);
 
   return (
-    <Column gap="6">
+    <Stack direction="column" gap={3}>
       <LoadingPanel isLoading={isLoading} error={error} minHeight="400px">
         {chartData && (
           <BarChart
@@ -180,11 +171,13 @@ export function PropertyChart({
         error={error}
         minHeight="300px"
       >
-        <Grid columns={{ base: '1fr', md: '1fr 1fr' }} gap padding="2" alignItems="start">
-          <ListTable title={propertyName} metric={t(labels.count)} data={tableData} />
-          {pieChartData && <PieChart type="doughnut" chartData={pieChartData} />}
-        </Grid>
+        <div style={{ padding: 8 }}>
+          <Grid columns={{ xs: 1, md: 2 }} gap={1.5} alignItems="start">
+            <ListTable title={propertyName} metric={t(labels.count)} data={tableData} />
+            {pieChartData && <PieChart type="doughnut" chartData={pieChartData} />}
+          </Grid>
+        </div>
       </LoadingPanel>
-    </Column>
+    </Stack>
   );
 }

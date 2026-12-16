@@ -1,6 +1,6 @@
 'use client';
-import { Loading } from '@umami/react-zen';
 import { createContext, type ReactNode } from 'react';
+import { PageLoading } from '@/app/PageLoading';
 import { useLinkQuery } from '@/components/hooks/queries/useLinkQuery';
 import type { Link } from '@/generated/prisma/client';
 
@@ -10,7 +10,7 @@ export function LinkProvider({ linkId, children }: { linkId?: string; children: 
   const { data: link, isLoading, isFetching } = useLinkQuery(linkId);
 
   if (isFetching && isLoading) {
-    return <Loading placement="absolute" />;
+    return <PageLoading />;
   }
 
   if (!link) {

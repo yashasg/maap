@@ -1,5 +1,5 @@
 'use client';
-import { Button, Column, Row } from '@umami/react-zen';
+import { Button, Stack } from '@grafana/ui';
 import { useState } from 'react';
 import { useMessages, useMobile } from '@/components/hooks';
 import type { PropertyDataSource } from '@/components/hooks/queries/usePropertyFieldsQuery';
@@ -28,8 +28,8 @@ export function PropertyFilterEditForm({
   const [filters, setFilters] = useState<PropertyFilter[]>(value);
 
   return (
-    <Column width={isMobile ? 'auto' : '800px'} gap="6">
-      <Column minHeight="400px">
+    <Stack direction="column" width={isMobile ? 'auto' : '800px'} gap={3}>
+      <Stack direction="column" minHeight="400px">
         <PropertyFilters
           source={source}
           websiteId={websiteId}
@@ -38,22 +38,26 @@ export function PropertyFilterEditForm({
           value={filters}
           onChange={setFilters}
         />
-      </Column>
-      <Row alignItems="center" justifyContent="space-between" gap>
-        <Button onPress={() => setFilters([])}>{t(labels.reset)}</Button>
-        <Row gap>
-          <Button onPress={onClose}>{t(labels.cancel)}</Button>
+      </Stack>
+      <Stack alignItems="center" justifyContent="space-between">
+        <Button variant="secondary" onClick={() => setFilters([])}>
+          {t(labels.reset)}
+        </Button>
+        <Stack>
+          <Button variant="secondary" onClick={onClose}>
+            {t(labels.cancel)}
+          </Button>
           <Button
             variant="primary"
-            onPress={() => {
+            onClick={() => {
               onApply(filters);
               onClose();
             }}
           >
             {t(labels.apply)}
           </Button>
-        </Row>
-      </Row>
-    </Column>
+        </Stack>
+      </Stack>
+    </Stack>
   );
 }

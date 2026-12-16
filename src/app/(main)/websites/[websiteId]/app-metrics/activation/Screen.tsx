@@ -1,10 +1,10 @@
 'use client';
 
-import { Column, Heading, Text } from '@umami/react-zen';
+import { Stack, Text, useTheme2 } from '@grafana/ui';
 import { useMemo } from 'react';
 import { PageHeader } from '@/components/common/PageHeader';
 import { useAnalyticsQuery } from '@/components/hooks/queries/useAnalyticsQuery';
-import { CHART_COLORS } from '@/lib/constants';
+import { getSeriesColors } from '@/lib/colors';
 import styles from '../Lifecycle.module.css';
 import {
   CardGrid,
@@ -80,7 +80,7 @@ export default function ActivationScreen({ websiteId }: { websiteId: string }) {
   );
 
   return (
-    <Column gap="5" minWidth="0">
+    <Stack direction="column" gap={2.5} minWidth={0}>
       <PageHeader
         title="Activation"
         description="Monitor when identified app users meet the documented activation condition for the first time."
@@ -103,7 +103,7 @@ export default function ActivationScreen({ websiteId }: { websiteId: string }) {
       ) : query.data ? (
         <Report report={query.data} />
       ) : null}
-    </Column>
+    </Stack>
   );
 }
 
@@ -137,18 +137,18 @@ function Report({ report }: { report: ActivationReport }) {
     : 0;
 
   return (
-    <Column gap="6">
-      <Column gap="3" minWidth="0">
+    <Stack direction="column" gap={3}>
+      <Stack direction="column" gap={1.5} minWidth={0}>
         <section className={styles.definition} aria-labelledby="activation-definition">
           <div>
-            <Heading id="activation-definition" size="sm">
+            <Text element="h2" variant="h6" id="activation-definition">
               What Maap counts as an activated user
-            </Heading>
+            </Text>
             <span className={styles.status}>Documented condition</span>
-            <Text color="muted">
+            <Text color="secondary">
               {report.definition.rule} Repeated qualifying signals still count the SDK user once.
             </Text>
-            <Text color="muted" size="sm">
+            <Text color="secondary" variant="bodySmall">
               {report.definition.calculation}
             </Text>
           </div>
@@ -167,7 +167,7 @@ function Report({ report }: { report: ActivationReport }) {
         {(configuration.status === 'partial' || configuration.missingKeys.length > 0) && (
           <CoverageNotice report={report} />
         )}
-      </Column>
+      </Stack>
 
       <CardGrid>
         <SeriesCard title="Hourly Activated Users (in last 24h)" points={report.series.hourly} />
@@ -234,7 +234,7 @@ function Report({ report }: { report: ActivationReport }) {
           />
         </CardGrid>
       </ReportSection>
-    </Column>
+    </Stack>
   );
 }
 
@@ -246,11 +246,11 @@ function ConfigurationState({ report }: { report: ActivationReport }) {
       style={{ minWidth: 0 }}
     >
       <div style={{ minWidth: 0, maxWidth: '65ch' }}>
-        <Heading id="activation-configuration" size="base">
+        <Text element="h2" variant="h5" id="activation-configuration">
           Retain the SDK activation fields
-        </Heading>
+        </Text>
         <span className={styles.status}>Configuration required</span>
-        <Text color="muted">
+        <Text color="secondary">
           Maap received identified signals, but the two fields needed to apply the documented
           five-minute, first-five-sessions condition are not stored. Add the fields below to the
           existing <code>{report.configuration.environmentVariable}</code> allowlist. This setting
@@ -264,7 +264,7 @@ function ConfigurationState({ report }: { report: ActivationReport }) {
       >
         {report.configuration.requiredAllowlist.join(',')}
       </code>
-      <Text color="muted" size="sm">
+      <Text color="secondary" variant="bodySmall">
         Previously discarded values cannot be recovered. Reports begin when newly ingested signals
         carry these fields.
       </Text>
@@ -283,8 +283,10 @@ function ConfigurationState({ report }: { report: ActivationReport }) {
 function CoverageNotice({ report }: { report: ActivationReport }) {
   return (
     <aside className={styles.notice}>
-      <Heading size="sm">Some activation detail is unavailable</Heading>
-      <Text color="muted">
+      <Text element="h2" variant="h6">
+        Some activation detail is unavailable
+      </Text>
+      <Text color="secondary">
         Signals without activation inputs are excluded instead of being counted as not activated.
         Missing optional fields leave their user-local time or preferred-region charts empty.
       </Text>
@@ -308,19 +310,22 @@ function BreakdownCard({
   points: ActivationPoint[];
   missingMessage?: string;
 }) {
+  const seriesColors = getSeriesColors(useTheme2());
   const visible = useMemo(() => points.filter(point => point.count > 0).slice(0, 6), [points]);
   const total = visible.reduce((sum, point) => sum + point.count, 0);
   let cursor = 0;
   const stops = visible.map((point, index) => {
     const start = cursor;
     cursor += total ? (point.count / total) * 100 : 0;
-    return `${CHART_COLORS[index % CHART_COLORS.length]} ${start}% ${cursor}%`;
+    return `${seriesColors[index % seriesColors.length]} ${start}% ${cursor}%`;
   });
 
   return (
     <article className={styles.card}>
       <header className={styles.cardHeader}>
-        <Heading size="sm">{title}</Heading>
+        <Text element="h2" variant="h6">
+          {title}
+        </Text>
         <div className={styles.cardValue}>{number.format(total)}</div>
       </header>
       {visible.length ? (
@@ -340,7 +345,7 @@ function BreakdownCard({
               <li key={point.key}>
                 <span
                   className={styles.swatch}
-                  style={{ backgroundColor: CHART_COLORS[index % CHART_COLORS.length] }}
+                  style={{ backgroundColor: seriesColors[index % seriesColors.length] }}
                 />
                 <span title={point.label}>{point.label}</span>
                 <strong>{number.format(point.count)}</strong>

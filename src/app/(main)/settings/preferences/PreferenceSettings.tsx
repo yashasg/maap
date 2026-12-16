@@ -1,4 +1,3 @@
-import { Column, Label } from '@umami/react-zen';
 import { useLoginQuery, useMessages } from '@/components/hooks';
 import { DateRangeSetting } from './DateRangeSetting';
 import { LanguageSetting } from './LanguageSetting';
@@ -16,31 +15,33 @@ export function PreferenceSettings() {
   }
 
   return (
-    <Column gap="6">
-      <Column gap="1">
-        <Label>{t(labels.defaultDateRange)}</Label>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+      <fieldset>
+        <legend>{t(labels.defaultDateRange)}</legend>
         <DateRangeSetting />
-      </Column>
-      <Column gap="1">
-        <Label>{t(labels.timezone)}</Label>
+      </fieldset>
+      <fieldset>
+        <legend>{t(labels.timezone)}</legend>
         <TimezoneSetting />
-      </Column>
-      <Column gap="1">
-        <Label>{t(labels.timeFormat)}</Label>
+      </fieldset>
+      <fieldset>
+        <legend>{t(labels.timeFormat)}</legend>
         <TimeFormatSetting />
-      </Column>
-      <Column gap="1">
-        <Label>{t(labels.language)}</Label>
+      </fieldset>
+      <fieldset>
+        <legend>{t(labels.language)}</legend>
         <LanguageSetting />
-      </Column>
-      <Column gap="1">
-        <Label>{t(labels.theme)}</Label>
+      </fieldset>
+      <fieldset>
+        <legend>{t(labels.theme)}</legend>
         <ThemeSetting />
-      </Column>
-      <Column gap="1">
-        <Label>{t(labels.version)}</Label>
-        <VersionSetting />
-      </Column>
-    </Column>
+      </fieldset>
+      <dl>
+        <dt>{t(labels.version)}</dt>
+        <dd>
+          <VersionSetting />
+        </dd>
+      </dl>
+    </div>
   );
 }

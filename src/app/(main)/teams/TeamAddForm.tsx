@@ -1,11 +1,5 @@
-import {
-  Button,
-  Form,
-  FormButtons,
-  FormField,
-  FormSubmitButton,
-  TextField,
-} from '@umami/react-zen';
+import { Button, Field, Input, Modal } from '@grafana/ui';
+import { Controller, useForm } from 'react-hook-form';
 import { useMessages, useUpdateQuery } from '@/components/hooks';
 import { UserSelect } from '@/components/input/UserSelect';
 
@@ -19,35 +13,41 @@ export function TeamAddForm({
   isAdmin: boolean;
 }) {
   const { t, labels, getErrorMessage } = useMessages();
-  const { mutateAsync, error, isPending } = useUpdateQuery('/teams');
-
-  const handleSubmit = async (data: any) => {
-    await mutateAsync(data, {
-      onSuccess: async () => {
-        onSave?.();
-        onClose?.();
+  const { mutate, error, isPending } = useUpdateQuery('/teams');
+  const { register, control, handleSubmit } = useForm<{ name: string; ownerId?: string }>();
+  const submit = handleSubmit(data =>
+    mutate(data, {
+      onSuccess: () => {
+        onSave();
+        onClose();
       },
-    });
-  };
-
+    }),
+  );
   return (
-    <Form onSubmit={handleSubmit} error={getErrorMessage(error)}>
-      <FormField name="name" label={t(labels.name)}>
-        <TextField autoComplete="off" />
-      </FormField>
+    <form onSubmit={submit}>
+      {error && <p role="alert">{getErrorMessage(error)}</p>}
+      <Field label={t(labels.name)}>
+        <Input {...register('name')} autoComplete="off" />
+      </Field>
       {isAdmin && (
-        <FormField name="ownerId" label={t(labels.teamOwner)}>
-          <UserSelect buttonProps={{ style: { outline: 'none' } }} />
-        </FormField>
+        <Controller
+          control={control}
+          name="ownerId"
+          render={({ field }) => (
+            <Field label={t(labels.teamOwner)} htmlFor="team-owner">
+              <UserSelect {...field} id="team-owner" aria-label={t(labels.teamOwner)} />
+            </Field>
+          )}
+        />
       )}
-      <FormButtons>
-        <Button isDisabled={isPending} onPress={onClose}>
+      <Modal.ButtonRow>
+        <Button variant="secondary" disabled={isPending} onClick={onClose}>
           {t(labels.cancel)}
         </Button>
-        <FormSubmitButton variant="primary" isDisabled={isPending}>
+        <Button type="submit" disabled={isPending} aria-busy={isPending}>
           {t(labels.save)}
-        </FormSubmitButton>
-      </FormButtons>
-    </Form>
+        </Button>
+      </Modal.ButtonRow>
+    </form>
   );
 }

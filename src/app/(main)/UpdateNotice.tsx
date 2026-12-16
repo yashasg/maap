@@ -1,13 +1,13 @@
-import { Alert, AlertTitle, Button, Column, Row } from '@umami/react-zen';
 import { usePathname } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
-import { useMessages } from '@/components/hooks';
+import { clientComponent } from '@/app/clientComponent';
 import { REPO_URL, VERSION_CHECK } from '@/lib/constants';
 import { setItem } from '@/lib/storage';
 import { checkVersion, useVersion } from '@/store/version';
 
+const UpdateBanner = clientComponent(async () => (await import('./UpdateBanner')).default, null);
+
 export function UpdateNotice({ user, config }) {
-  const { t, labels, messages } = useMessages();
   const { latest, checked, hasUpdate, releaseUrl } = useVersion();
   const pathname = usePathname();
   const [dismissed, setDismissed] = useState(checked);
@@ -46,19 +46,5 @@ export function UpdateNotice({ user, config }) {
     return null;
   }
 
-  return (
-    <Column justifyContent="center" alignItems="center" position="fixed" top="10px" width="100%">
-      <Row width="600px">
-        <Alert style={{ width: '100%' }}>
-          <AlertTitle>{t(messages.newVersionAvailable, { version: `v${latest}` })}</AlertTitle>
-          <Row gap="3" paddingTop="2">
-            <Button variant="primary" onPress={handleViewClick}>
-              {t(labels.viewDetails)}
-            </Button>
-            <Button onPress={handleDismissClick}>{t(labels.dismiss)}</Button>
-          </Row>
-        </Alert>
-      </Row>
-    </Column>
-  );
+  return <UpdateBanner version={latest} onView={handleViewClick} onDismiss={handleDismissClick} />;
 }

@@ -1,7 +1,7 @@
-import { useToast } from '@umami/react-zen';
 import type { ApiError } from '@/lib/types';
 import { useApi } from '../useApi';
 import { useModified } from '../useModified';
+import { useToast } from '../useToast';
 
 export function useUpdateQuery(path: string, params?: Record<string, any>) {
   const { post, useMutation } = useApi();

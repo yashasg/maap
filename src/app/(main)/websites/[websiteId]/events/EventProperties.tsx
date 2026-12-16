@@ -1,5 +1,5 @@
 'use client';
-import { Column, Grid, Label, ListItem, Row, Select } from '@umami/react-zen';
+import { Combobox, Field, Stack, useTheme2 } from '@grafana/ui';
 import { useMemo, useState } from 'react';
 import { ComboBox } from '@/components/common/ComboBox';
 import { LoadingPanel } from '@/components/common/LoadingPanel';
@@ -14,16 +14,9 @@ import { DATA_TYPE } from '@/lib/constants';
 import type { PropertyFilter } from '@/lib/types';
 import { EventDataPivotTable } from '../event-data/EventDataPivotTable';
 
-const selectValueStyle = {
-  display: 'block',
-  overflow: 'hidden',
-  textOverflow: 'ellipsis',
-  whiteSpace: 'nowrap' as const,
-};
-
 export function EventProperties({ websiteId }: { websiteId: string }) {
+  const theme = useTheme2();
   const [eventName, setEventName] = useState('');
-  const [eventSearch, setEventSearch] = useState('');
   const [propertyName, setPropertyName] = useState('');
   const [propertyFilters, setPropertyFilters] = useState<PropertyFilter[]>([]);
   const { t, labels } = useMessages();
@@ -56,16 +49,6 @@ export function EventProperties({ websiteId }: { websiteId: string }) {
     );
   }, [properties, propertyName]);
 
-  const filteredEventNames = useMemo(() => {
-    if (!eventSearch) {
-      return eventNames;
-    }
-
-    const normalizedSearch = eventSearch.toLowerCase();
-
-    return eventNames.filter(name => name.toLowerCase().includes(normalizedSearch));
-  }, [eventNames, eventSearch]);
-
   const handleEventChange = (value: string) => {
     const nextProperties = new Set<string>(
       data
@@ -78,10 +61,6 @@ export function EventProperties({ websiteId }: { websiteId: string }) {
     setPropertyFilters([]);
   };
 
-  const handleEventOpenChange = () => {
-    setEventSearch('');
-  };
-
   return (
     <LoadingPanel
       data={data}
@@ -90,80 +69,64 @@ export function EventProperties({ websiteId }: { websiteId: string }) {
       error={error}
       minHeight="300px"
     >
-      <Column gap="6" minWidth="0">
+      <Stack direction="column" gap={3} minWidth="0">
         {data && (
-          <Grid
-            columns={{ base: '1fr', md: '1fr auto' }}
-            gap
-            alignItems="end"
-            marginBottom="3"
-            width="100%"
-            style={{ minWidth: 0 }}
+          <Stack
+            direction={{ xs: 'column', md: 'row' }}
+            gap={1.5}
+            alignItems={{ xs: 'stretch', md: 'end' }}
           >
-            <Grid
-              columns={{ base: '1fr', md: 'repeat(auto-fill, minmax(300px, 1fr))' }}
-              gap
-              width="100%"
-              style={{ flex: 1, minWidth: 0 }}
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,300px),1fr))',
+                gap: 12,
+                flex: 1,
+                minWidth: 0,
+              }}
             >
-              <Column gap="1" style={{ minWidth: 0 }}>
-                <Label>{t(labels.event)}</Label>
-                <Select
-                  value={eventName}
-                  onChange={value => handleEventChange(value as string)}
-                  allowSearch
-                  searchValue={eventSearch}
-                  onSearch={setEventSearch}
-                  onOpenChange={handleEventOpenChange}
-                  placeholder={t(labels.selectEvent)}
-                  maxHeight={400}
-                  buttonProps={{ style: { minWidth: 0, maxWidth: '100%', overflow: 'hidden' } }}
-                  renderValue={({ defaultChildren }) => (
-                    <span style={selectValueStyle}>{defaultChildren}</span>
-                  )}
-                >
-                  {filteredEventNames.map(name => (
-                    <ListItem key={name} id={name}>
-                      {name}
-                    </ListItem>
-                  ))}
-                </Select>
-              </Column>
-              <Column gap="1" style={{ minWidth: 0 }}>
-                <Label>{t(labels.property)}</Label>
+              <Stack direction="column" gap={0.5} minWidth="0">
+                <Field label={t(labels.event)} noMargin>
+                  <Combobox
+                    value={eventName || null}
+                    options={eventNames.map(value => ({ value, label: value }))}
+                    placeholder={t(labels.selectEvent)}
+                    onChange={({ value }) => handleEventChange(value)}
+                  />
+                </Field>
+              </Stack>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
                 <ComboBox
+                  label={t(labels.property)}
+                  items={properties.map(field => field.propertyName)}
                   inputValue={propertyName}
                   onInputValueChange={setPropertyName}
-                  isDisabled={!eventName}
-                >
-                  {properties.map((field: { propertyName: string }) => (
-                    <ListItem key={field.propertyName} id={field.propertyName}>
-                      {field.propertyName}
-                    </ListItem>
-                  ))}
-                </ComboBox>
-              </Column>
-            </Grid>
-            {eventName && (
-              <Row
-                width={{ base: '100%', md: 'auto' }}
-                marginTop={{ base: '2', md: '0' }}
-                style={{ minWidth: 0 }}
-              >
-                <PropertyFilterButton
-                  source="event"
-                  websiteId={websiteId}
-                  eventName={eventName}
-                  filters={propertyFilters}
-                  onApply={setPropertyFilters}
+                  disabled={!eventName}
                 />
-              </Row>
+              </div>
+            </div>
+            {eventName && (
+              <PropertyFilterButton
+                source="event"
+                websiteId={websiteId}
+                eventName={eventName}
+                filters={propertyFilters}
+                onApply={setPropertyFilters}
+              />
             )}
-          </Grid>
+          </Stack>
         )}
         {eventName && <PropertyFilterBar filters={propertyFilters} onChange={setPropertyFilters} />}
         {eventName && propertyName && (
-          <Column key={`${eventName}:${propertyName}`} border="bottom" paddingBottom="6">
+          <div
+            key={`${eventName}:${propertyName}`}
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              paddingBottom: 24,
+              borderBottom: `1px solid ${theme.colors.border.weak}`,
+            }}
+          >
             {(selectedProperty?.dataType === DATA_TYPE.string ||
               selectedProperty?.dataType === DATA_TYPE.boolean) && (
               <PropertyChart
@@ -202,7 +165,7 @@ export function EventProperties({ websiteId }: { websiteId: string }) {
                 seriesType="array"
               />
             )}
-          </Column>
+          </div>
         )}
         {eventName && (
           <Panel minWidth="0" width="100%">
@@ -213,7 +176,7 @@ export function EventProperties({ websiteId }: { websiteId: string }) {
             />
           </Panel>
         )}
-      </Column>
+      </Stack>
     </LoadingPanel>
   );
 }

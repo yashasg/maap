@@ -14,21 +14,13 @@
 .platform {
   max-width: min(14rem, 100%);
   min-width: 0;
-  min-height: 2.25rem;
+  min-height: 32px;
 }
 
 .platform bdi {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.platform[aria-pressed="true"],
-.platform[data-active="true"] {
-  border-color: var(--zen-primary);
-  background: var(--zen-interactive-bg-hover);
-  color: var(--zen-fg);
-  font-weight: 700;
 }
 
 .platformMenu {
@@ -40,6 +32,6 @@
 
 @media (pointer: coarse) {
   .platform {
-    min-height: 2.75rem;
+    min-height: 44px;
   }
 }

@@ -1,15 +1,14 @@
 import {
   Button,
-  Column,
-  Icon,
-  ListItem,
-  Loading,
-  Row,
-  Select,
+  Combobox,
+  Input,
+  Modal,
+  RadioButtonGroup,
+  Stack,
   Text,
-  TextField,
-  useDebounce,
-} from '@umami/react-zen';
+  TextArea,
+  useTheme2,
+} from '@grafana/ui';
 import { useEffect, useMemo, useState } from 'react';
 import { ComboBox } from '@/components/common/ComboBox';
 import { Empty } from '@/components/common/Empty';
@@ -20,6 +19,7 @@ import {
   useMessages,
   useMobile,
 } from '@/components/hooks';
+import { useDebounce } from '@/components/hooks/useDebounce';
 import { useModified } from '@/components/hooks/useModified';
 import { Plus, X } from '@/components/icons';
 import { LinkSelect } from '@/components/input/LinkSelect';
@@ -37,6 +37,7 @@ import type { BoardComponentConfig, EventFilterSpec } from '@/lib/types';
 import {
   type ComponentDefinition,
   type ConfigField,
+  getComponentDefinition,
   getComponentDefinitions,
 } from '../boardComponentRegistry';
 import widgetStyles from '../widgets/BoardTelemetryWidgets.module.css';
@@ -73,28 +74,35 @@ export function BoardComponentSelect({
 }) {
   const { t, labels, messages } = useMessages();
   const { isMobile } = useMobile();
+  const theme = useTheme2();
+  const nameStyle = { color: theme.colors.text.primary, fontSize: theme.typography.body.fontSize };
   const { get, useQuery } = useApi();
   const initialEntity = getComponentEntity(initialConfig);
-  const [selectedDef, setSelectedDef] = useState<ComponentDefinition | null>(null);
-  const [configValues, setConfigValues] = useState<Record<string, any>>({});
+  const [selectedDef, setSelectedDef] = useState(() =>
+    initialConfig ? getComponentDefinition(initialConfig.type) : null,
+  );
   const [selectedEntityType, setSelectedEntityType] = useState<BoardEntityType>(
     initialEntity.entityType || boardEntityType || BOARD_ENTITY_TYPES.website,
   );
   const [selectedEntityId, setSelectedEntityId] = useState(initialEntity.entityId || boardEntityId);
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
+  const [title, setTitle] = useState(initialConfig?.title ?? selectedDef?.name ?? '');
+  const [description, setDescription] = useState(initialConfig?.description ?? '');
+  const [configValues, setConfigValues] = useState<Record<string, any>>(() =>
+    selectedDef ? getDefaultConfigValues(selectedDef, initialConfig, selectedEntityType) : {},
+  );
+  const [previewConfigValues, setPreviewConfigValues] = useState(configValues);
 
-  const allDefinitions = useMemo(() => getComponentDefinitions(), []);
+  const allDefinitions = getComponentDefinitions();
   const activeEntityType = isOpenBoardType(boardType) ? selectedEntityType : boardEntityType;
   const isSelectedDefSupported = selectedDef
     ? isBoardComponentSupported(selectedDef.type, activeEntityType)
     : false;
 
-  const getDefaultConfigValues = (
+  function getDefaultConfigValues(
     def: ComponentDefinition,
     config?: BoardComponentConfig,
     entityType?: BoardEntityType,
-  ) => {
+  ) {
     const defaults: Record<string, any> = {};
 
     for (const field of def.configFields ?? []) {
@@ -126,38 +134,13 @@ export function BoardComponentSelect({
     }
 
     return defaults;
-  };
-
-  useEffect(() => {
-    if (!initialConfig) {
-      return;
-    }
-
-    const definition = allDefinitions.find(def => def.type === initialConfig.type);
-
-    if (!definition) {
-      return;
-    }
-
-    setSelectedDef(definition);
-    const entityType = initialEntity.entityType || boardEntityType || BOARD_ENTITY_TYPES.website;
-    setConfigValues(getDefaultConfigValues(definition, initialConfig, entityType));
-    setSelectedEntityType(entityType);
-    setSelectedEntityId(initialEntity.entityId || boardEntityId);
-    setTitle(initialConfig.title ?? definition.name);
-    setDescription(initialConfig.description || '');
-  }, [
-    initialConfig,
-    allDefinitions,
-    boardEntityId,
-    boardEntityType,
-    initialEntity.entityId,
-    initialEntity.entityType,
-  ]);
+  }
 
   const handleSelectComponent = (def: ComponentDefinition) => {
+    const defaults = getDefaultConfigValues(def, undefined, activeEntityType);
     setSelectedDef(def);
-    setConfigValues(getDefaultConfigValues(def, undefined, activeEntityType));
+    setConfigValues(defaults);
+    setPreviewConfigValues(defaults);
     setTitle(def.name);
     setDescription('');
   };
@@ -230,8 +213,8 @@ export function BoardComponentSelect({
       })
     : false;
 
-  const handleEntityTypeChange = (value: string) => {
-    setSelectedEntityType(value as BoardEntityType);
+  const handleEntityTypeChange = (value: BoardEntityType) => {
+    setSelectedEntityType(value);
     setSelectedEntityId(undefined);
     setSelectedDef(null);
     setConfigValues({});
@@ -297,32 +280,15 @@ export function BoardComponentSelect({
     onSelect(config);
   };
 
-  const [previewConfigValues, setPreviewConfigValues] = useState(configValues);
-  const [previewDefType, setPreviewDefType] = useState(selectedDef?.type);
-
   useEffect(() => {
-    if (previewDefType !== selectedDef?.type) {
-      setPreviewDefType(selectedDef?.type);
-      setPreviewConfigValues(configValues);
-      return;
-    }
-
+    if (!selectedDef || previewConfigValues === configValues) return;
     const timer = setTimeout(() => setPreviewConfigValues(configValues), 300);
     return () => clearTimeout(timer);
-  }, [selectedDef?.type, configValues, previewDefType]);
+  }, [selectedDef, configValues, previewConfigValues]);
 
   const previewConfig: BoardComponentConfig | null = useMemo(
-    () =>
-      selectedDef
-        ? {
-            type: selectedDef.type,
-            props: {
-              ...selectedDef.defaultProps,
-              ...(previewDefType === selectedDef.type ? previewConfigValues : {}),
-            },
-          }
-        : null,
-    [selectedDef, previewDefType, previewConfigValues],
+    () => (selectedDef ? { type: selectedDef.type, props: previewConfigValues } : null),
+    [selectedDef, previewConfigValues],
   );
 
   const canSave =
@@ -367,18 +333,21 @@ export function BoardComponentSelect({
   }, [availableDefinitions]);
 
   return (
-    <Column gap="4">
-      <Row
-        gap="6"
+    <Stack direction="column" gap={2}>
+      <div
         style={{
+          display: 'flex',
+          gap: 24,
           height: isMobile ? 'auto' : 600,
           flexDirection: isMobile ? 'column' : 'row',
           alignItems: 'stretch',
         }}
       >
-        <Column
-          gap="3"
+        <div
           style={{
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 12,
             width: isMobile ? '100%' : 300,
             flexShrink: 0,
             overflowY: isMobile ? 'visible' : 'auto',
@@ -388,21 +357,23 @@ export function BoardComponentSelect({
 
           {needsWebsite && isOpenType && (
             <>
-              <Column gap="2">
-                <Text size="sm" color="muted">
+              <Stack direction="column">
+                <Text variant="bodySmall" color="secondary">
                   {t(labels.type)}
                 </Text>
-                <Select
+                <Combobox<BoardEntityType>
+                  aria-label={t(labels.type)}
                   value={selectedEntityType}
-                  onChange={value => handleEntityTypeChange(value as string)}
-                >
-                  <ListItem id={BOARD_ENTITY_TYPES.website}>{t(labels.website)}</ListItem>
-                  <ListItem id={BOARD_ENTITY_TYPES.pixel}>{t(labels.pixel)}</ListItem>
-                  <ListItem id={BOARD_ENTITY_TYPES.link}>{t(labels.link)}</ListItem>
-                </Select>
-              </Column>
-              <Column gap="2">
-                <Text size="sm" color="muted">
+                  onChange={option => option && handleEntityTypeChange(option.value)}
+                  options={[
+                    { value: BOARD_ENTITY_TYPES.website, label: t(labels.website) },
+                    { value: BOARD_ENTITY_TYPES.pixel, label: t(labels.pixel) },
+                    { value: BOARD_ENTITY_TYPES.link, label: t(labels.link) },
+                  ]}
+                />
+              </Stack>
+              <Stack direction="column">
+                <Text variant="bodySmall" color="secondary">
                   {selectedEntityType === BOARD_ENTITY_TYPES.pixel
                     ? t(labels.pixel)
                     : selectedEntityType === BOARD_ENTITY_TYPES.link
@@ -431,106 +402,110 @@ export function BoardComponentSelect({
                     onChange={value => setSelectedEntityId(value as string)}
                   />
                 )}
-              </Column>
+              </Stack>
             </>
           )}
 
-          <Column gap="2">
-            <Text size="sm" color="muted">
+          <Stack direction="column">
+            <Text variant="bodySmall" color="secondary">
               {t(labels.title)}
             </Text>
-            <TextField value={title} onChange={setTitle} autoComplete="off" />
-          </Column>
+            <Input
+              aria-label={t(labels.title)}
+              value={title}
+              onChange={event => setTitle(event.currentTarget.value)}
+              autoComplete="off"
+            />
+          </Stack>
 
-          <Column gap="2">
-            <Text size="sm" color="muted">
+          <Stack direction="column">
+            <Text variant="bodySmall" color="secondary">
               {t(labels.description)}
             </Text>
-            <TextField value={description} onChange={setDescription} autoComplete="off" />
-          </Column>
+            <Input
+              aria-label={t(labels.description)}
+              value={description}
+              onChange={event => setDescription(event.currentTarget.value)}
+              autoComplete="off"
+            />
+          </Stack>
 
           {selectedDef?.configFields && selectedDef.configFields.length > 0 && (
-            <Column gap="3">
+            <Stack direction="column" gap={1.5}>
               {selectedDef.configFields
                 .filter(field => field.when?.(configValues) !== false)
                 .map((field: ConfigField) => (
-                  <Column key={field.name} gap="2">
-                    <Text size="sm" color="muted">
+                  <Stack key={field.name} direction="column">
+                    <Text variant="bodySmall" color="secondary">
                       {field.label}
                       {field.required ? ' *' : ''}
                     </Text>
 
-                    {field.type === 'select' && (
-                      <Select
-                        aria-label={field.label}
-                        value={String(configValues[field.name] ?? field.defaultValue ?? '')}
-                        onChange={value => handleConfigChange(field.name, value as string)}
-                        maxHeight={300}
-                        popoverProps={{ style: { width: 220 } }}
-                      >
-                        {(field.optionsByEntityType?.[activeEntityType] ?? field.options)?.map(
-                          option => (
-                            <ListItem key={option.value} id={option.value}>
-                              {option.label}
-                            </ListItem>
-                          ),
-                        )}
-                      </Select>
-                    )}
+                    {field.type === 'select' &&
+                      (field.options?.length === 2 && !field.optionsByEntityType ? (
+                        <RadioButtonGroup
+                          aria-label={field.label}
+                          options={field.options}
+                          value={String(configValues[field.name] ?? field.defaultValue ?? '')}
+                          onChange={value => handleConfigChange(field.name, value)}
+                        />
+                      ) : (
+                        <Combobox
+                          aria-label={field.label}
+                          value={String(configValues[field.name] ?? field.defaultValue ?? '')}
+                          onChange={option =>
+                            option && handleConfigChange(field.name, option.value)
+                          }
+                          options={
+                            field.optionsByEntityType?.[activeEntityType] ?? field.options ?? []
+                          }
+                        />
+                      ))}
 
-                    {field.type === 'text' && (
-                      <TextField
+                    {(field.type === 'text' || field.type === 'number') && (
+                      <Input
                         aria-label={field.label}
+                        type={field.type}
                         value={String(configValues[field.name] ?? field.defaultValue ?? '')}
-                        onChange={(value: string) => handleConfigChange(field.name, value)}
-                        placeholder={field.placeholder}
-                      />
-                    )}
-
-                    {field.type === 'number' && (
-                      <TextField
-                        aria-label={field.label}
-                        type="number"
-                        value={String(configValues[field.name] ?? field.defaultValue ?? '')}
-                        onChange={(value: string) => handleConfigChange(field.name, value)}
+                        onChange={event =>
+                          handleConfigChange(field.name, event.currentTarget.value)
+                        }
                         placeholder={field.placeholder}
                       />
                     )}
 
                     {field.type === 'textarea' && (
-                      <TextField
+                      <TextArea
                         aria-label={field.label}
-                        asTextArea
                         value={String(configValues[field.name] ?? field.defaultValue ?? '')}
-                        onChange={(value: string) => handleConfigChange(field.name, value)}
+                        onChange={event =>
+                          handleConfigChange(field.name, event.currentTarget.value)
+                        }
                         style={{ minHeight: 200 }}
                       />
                     )}
 
                     {field.type === 'report' && (
                       <>
-                        <Select
+                        <Combobox
                           aria-label={field.label}
-                          value={String(configValues[field.name] ?? field.defaultValue ?? '')}
-                          onChange={value => handleConfigChange(field.name, value as string)}
-                          maxHeight={300}
-                          popoverProps={{ style: { width: 220 } }}
-                        >
-                          {(reportOptionsByType[field.reportType ?? ''] ?? []).map(option => (
-                            <ListItem key={option.id} id={option.id}>
-                              {option.name}
-                            </ListItem>
-                          ))}
-                        </Select>
+                          value={configValues[field.name] ?? field.defaultValue ?? null}
+                          onChange={option =>
+                            option && handleConfigChange(field.name, option.value)
+                          }
+                          options={(reportOptionsByType[field.reportType ?? ''] ?? []).map(
+                            option => ({ value: option.id, label: option.name }),
+                          )}
+                        />
                         {isLoadingReportOptions && (
-                          <Text size="xs" color="muted">
+                          <Text variant="bodySmall" color="secondary">
                             Loading options...
                           </Text>
                         )}
                         {!isLoadingReportOptions &&
                           resolvedEntityId &&
                           (reportOptionsByType[field.reportType ?? '']?.length ?? 0) === 0 && (
-                            <Text size="xs" color="muted">
+                            <Text variant="bodySmall" color="secondary">
                               No saved items found.
                             </Text>
                           )}
@@ -539,6 +514,7 @@ export function BoardComponentSelect({
 
                     {(field.type === 'eventName' || field.type === 'eventNames') && (
                       <EventNameConfigInput
+                        label={field.label}
                         websiteId={resolvedEntityId ?? ''}
                         value={
                           Array.isArray(configValues[field.name])
@@ -577,16 +553,18 @@ export function BoardComponentSelect({
                         onChange={value => handleConfigChange(field.name, value)}
                       />
                     )}
-                  </Column>
+                  </Stack>
                 ))}
-            </Column>
+            </Stack>
           )}
-        </Column>
+        </div>
 
-        <Column
-          gap="3"
-          height={isMobile ? undefined : '100%'}
+        <div
           style={{
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 12,
+            height: isMobile ? undefined : '100%',
             width: isMobile ? '100%' : 280,
             flexShrink: 0,
             minWidth: 0,
@@ -594,87 +572,59 @@ export function BoardComponentSelect({
           }}
         >
           <Text weight="bold">Components</Text>
-          <Column
-            border={isMobile ? 'top' : 'left'}
-            paddingTop={isMobile ? '4' : undefined}
-            paddingLeft={isMobile ? undefined : '4'}
-            height="100%"
-            style={{ minHeight: 0 }}
-          >
+          <div style={{ minHeight: 0, overflowY: 'auto', flexGrow: 1 }}>
             {hasSelectedEntity ? (
-              <Column gap="1" height="100%" style={{ overflowY: 'auto', minHeight: 0 }}>
+              <div
+                className={widgetStyles.pickerGroups}
+                style={{
+                  color: theme.colors.text.secondary,
+                  fontSize: theme.typography.bodySmall.fontSize,
+                }}
+              >
                 {groupedDefinitions.map(({ group, definitions }) => (
-                  <Column key={group} gap="1" paddingBottom="2">
-                    <Text size="sm" color="muted" weight="bold">
-                      {group}
-                    </Text>
+                  <div key={group} role="group" aria-label={group}>
+                    <strong>{group}</strong>
                     {definitions.map(def => {
                       const Icon = def.icon;
 
                       return (
-                        <Row
+                        <button
                           key={def.type}
+                          type="button"
                           className={widgetStyles.pickerItem}
-                          role="button"
                           aria-pressed={selectedDef?.type === def.type}
-                          tabIndex={0}
-                          gap="3"
-                          alignItems="flex-start"
-                          paddingX="3"
-                          paddingY="2"
-                          borderRadius
-                          backgroundColor={
-                            selectedDef?.type === def.type ? 'surface-sunken' : undefined
-                          }
-                          hover={{ backgroundColor: 'surface-sunken' }}
                           onClick={() => handleSelectComponent(def)}
-                          onKeyDown={event => {
-                            if (event.key === 'Enter' || event.key === ' ') {
-                              event.preventDefault();
-                              handleSelectComponent(def);
-                            }
-                          }}
                         >
-                          <Icon size={16} />
-                          <Column gap="1">
-                            <Text
-                              size="sm"
-                              weight={selectedDef?.type === def.type ? 'bold' : undefined}
-                            >
-                              {def.name}
-                            </Text>
-                            <Text size="xs" color="muted">
-                              {def.description}
-                            </Text>
-                          </Column>
-                        </Row>
+                          <Icon size={16} aria-hidden />
+                          <span>
+                            <span style={nameStyle}>{def.name}</span> {def.description}
+                          </span>
+                        </button>
                       );
                     })}
-                  </Column>
+                  </div>
                 ))}
-              </Column>
+              </div>
             ) : (
-              <Column alignItems="center" justifyContent="center" height="100%">
-                <Text color="muted">{t(messages.selectBoardEntityFirst)}</Text>
-              </Column>
+              <div style={{ display: 'grid', placeItems: 'center', height: '100%' }}>
+                <Text color="secondary">{t(messages.selectBoardEntityFirst)}</Text>
+              </div>
             )}
-          </Column>
-        </Column>
+          </div>
+        </div>
 
-        <Column
-          gap="3"
-          flexGrow={1}
-          height={isMobile ? undefined : '100%'}
-          style={{ minWidth: 0, minHeight: isMobile ? 360 : 0 }}
+        <div
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 12,
+            flexGrow: 1,
+            minWidth: 0,
+            minHeight: isMobile ? 360 : 0,
+          }}
         >
           <Text weight="bold">Preview</Text>
-          <Column
-            border={isMobile ? 'top' : 'left'}
-            paddingTop={isMobile ? '4' : undefined}
-            paddingLeft={isMobile ? undefined : '4'}
-            height="100%"
-            style={{ minWidth: 0 }}
-          >
+          <div style={{ minWidth: 0, height: '100%', overflow: 'auto' }}>
             {hasSelectedEntity && previewConfig && (!needsWebsite || resolvedEntityId) ? (
               <BoardComponentRenderer
                 config={previewConfig}
@@ -683,29 +633,29 @@ export function BoardComponentSelect({
                 isPreview
               />
             ) : (
-              <Column alignItems="center" justifyContent="center" height="100%">
-                <Text color="muted">
+              <div style={{ display: 'grid', placeItems: 'center', height: '100%' }}>
+                <Text color="secondary">
                   {!hasSelectedEntity
                     ? t(messages.selectBoardEntityFirst)
                     : resolvedEntityId
                       ? t(messages.selectComponentPreview)
                       : t(messages.selectBoardEntityFirst)}
                 </Text>
-              </Column>
+              </div>
             )}
-          </Column>
-        </Column>
-      </Row>
+          </div>
+        </div>
+      </div>
 
-      <Row justifyContent="flex-end" gap="2" paddingTop="4">
-        <Button variant="quiet" onPress={onClose}>
+      <Modal.ButtonRow>
+        <Button variant="secondary" onClick={onClose}>
           {t(labels.cancel)}
         </Button>
-        <Button variant="primary" onPress={handleAdd} isDisabled={!canSave}>
+        <Button onClick={handleAdd} disabled={!canSave}>
           {t(labels.save)}
         </Button>
-      </Row>
-    </Column>
+      </Modal.ButtonRow>
+    </Stack>
   );
 }
 
@@ -742,30 +692,26 @@ function LookupComboBox({
       onInputValueChange={onInputChange}
       renderEmptyState={() =>
         isLoading ? (
-          <Loading placement="center" icon="dots" />
+          <progress aria-label="Loading" />
         ) : error ? (
           <Empty message={errorMessage} />
         ) : (
           <Empty message={emptyMessage} />
         )
       }
-    >
-      {items.map(item => (
-        <ListItem key={item} id={item}>
-          {item}
-        </ListItem>
-      ))}
-    </ComboBox>
+    />
   );
 }
 
 function EventNameConfigInput({
+  label,
   websiteId,
   value,
   multiple,
   placeholder,
   onChange,
 }: {
+  label: string;
   websiteId: string;
   value: string;
   multiple?: boolean;
@@ -809,7 +755,7 @@ function EventNameConfigInput({
 
   return (
     <LookupComboBox
-      ariaLabel={multiple ? 'Event names' : 'Event name'}
+      ariaLabel={label}
       items={items}
       value={value}
       placeholder={placeholder}
@@ -892,7 +838,7 @@ function EventFiltersConfig({
   };
 
   return (
-    <Column gap="2">
+    <Stack direction="column">
       {filters.map((filter, index) => (
         <EventFilterConfigRow
           key={index}
@@ -905,15 +851,12 @@ function EventFiltersConfig({
       ))}
       <Button
         size="sm"
-        variant="quiet"
-        onPress={() => onChange([...filters, { property: '', operator: 'eq', value: '' }])}
+        fill="text"
+        onClick={() => onChange([...filters, { property: '', operator: 'eq', value: '' }])}
       >
-        <Icon size="sm">
-          <Plus />
-        </Icon>
-        Add filter
+        <Plus size={16} aria-hidden /> Add filter
       </Button>
-    </Column>
+    </Stack>
   );
 }
 
@@ -940,25 +883,22 @@ function EventFilterConfigRow({
           placeholder="Property"
           onChange={(property, dataType) => onChange({ ...filter, property, dataType })}
         />
-        <Button size="sm" variant="quiet" aria-label="Remove filter" onPress={onRemove}>
-          <Icon size="sm">
-            <X />
-          </Icon>
+        <Button size="sm" fill="text" aria-label="Remove filter" onClick={onRemove}>
+          <X size={16} aria-hidden />
         </Button>
       </div>
       <div className={widgetStyles.filterRowBottom}>
-        <Select
+        <Combobox<EventFilterSpec['operator']>
           aria-label="Filter operator"
           value={filter.operator}
-          onChange={operator =>
-            onChange({ ...filter, operator: operator as EventFilterSpec['operator'] })
-          }
-        >
-          <ListItem id="eq">is</ListItem>
-          <ListItem id="neq">is not</ListItem>
-          <ListItem id="c">contains</ListItem>
-          <ListItem id="dnc">does not contain</ListItem>
-        </Select>
+          onChange={option => option && onChange({ ...filter, operator: option.value })}
+          options={[
+            { value: 'eq', label: 'is' },
+            { value: 'neq', label: 'is not' },
+            { value: 'c', label: 'contains' },
+            { value: 'dnc', label: 'does not contain' },
+          ]}
+        />
         <EventFilterValueInput
           websiteId={websiteId}
           eventName={eventName}

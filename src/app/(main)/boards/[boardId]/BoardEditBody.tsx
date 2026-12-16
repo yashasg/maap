@@ -1,10 +1,10 @@
-import { Box, Button, Icon, Row, Tooltip, TooltipTrigger } from '@umami/react-zen';
+import { Button } from '@grafana/ui';
 import { produce } from 'immer';
 import { Fragment, useEffect, useRef } from 'react';
 import { Group, type GroupImperativeHandle, Panel, Separator } from 'react-resizable-panels';
 import { v4 as uuid } from 'uuid';
 import { useBoard } from '@/components/hooks';
-import { GripHorizontal, Plus } from '@/components/icons';
+import { GripHorizontal } from '@/components/icons';
 import { getBoardEntity, getBoardType, requiresBoardEntity } from '@/lib/boards';
 import { BoardEditRow } from './BoardEditRow';
 import { BUTTON_ROW_HEIGHT, MAX_ROW_HEIGHT, MIN_ROW_HEIGHT } from './boardConstants';
@@ -110,7 +110,7 @@ export function BoardEditBody({ requiresBoardWebsite = true }: { requiresBoardWe
   const minHeight = (rows.length || 1) * MAX_ROW_HEIGHT + BUTTON_ROW_HEIGHT;
 
   return (
-    <Box>
+    <div>
       <Group style={{ minHeight: `${minHeight}px` }} groupRef={rowGroupRef} orientation="vertical">
         {rows.map((row, index) => (
           <Fragment key={`${row.id}:${row.size ?? 'auto'}`}>
@@ -140,41 +140,29 @@ export function BoardEditBody({ requiresBoardWebsite = true }: { requiresBoardWe
                   alignItems: 'center',
                   justifyContent: 'center',
                   border: 'none',
-                  outline: 'none',
                   boxShadow: 'none',
                   background: 'transparent',
                 }}
               >
-                <Row
-                  width="100%"
-                  height="100%"
-                  alignItems="center"
-                  justifyContent="center"
-                  style={{ cursor: 'row-resize' }}
-                >
-                  <Icon size="sm">
-                    <GripHorizontal />
-                  </Icon>
-                </Row>
+                <GripHorizontal size={16} aria-hidden />
               </Separator>
             )}
           </Fragment>
         ))}
         {canEdit && (
           <Panel minSize={BUTTON_ROW_HEIGHT}>
-            <Row paddingY="3">
-              <TooltipTrigger delay={0}>
-                <Button variant="outline" onPress={handle}>
-                  <Icon>
-                    <Plus />
-                  </Icon>
-                </Button>
-                <Tooltip placement="right">Add row</Tooltip>
-              </TooltipTrigger>
-            </Row>
+            <div style={{ paddingBlock: 12 }}>
+              <Button
+                fill="outline"
+                icon="plus"
+                aria-label="Add row"
+                tooltip="Add row"
+                onClick={handle}
+              />
+            </div>
           </Panel>
         )}
       </Group>
-    </Box>
+    </div>
   );
 }

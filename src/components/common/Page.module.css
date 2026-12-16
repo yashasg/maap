@@ -1,0 +1,83 @@
+.body {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-height: 100vh;
+  padding: 0 12px 24px;
+  margin: 0 auto;
+}
+
+.grid,
+.header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+.header {
+  align-items: start;
+  gap: 16px;
+  padding-block: 8px 20px;
+  margin-bottom: 16px;
+  overflow-wrap: anywhere;
+}
+
+.actions,
+.titleRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.titleRow {
+  gap: 12px;
+}
+
+.title {
+  font-size: 18px;
+  line-height: 22px;
+}
+
+.icon > svg {
+  width: 20px;
+  height: 20px;
+}
+
+@media (min-width: 768px) {
+  .body {
+    padding-inline: 24px;
+  }
+
+  .header:has(> .actions) {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .actions {
+    justify-content: flex-end;
+  }
+
+  .title {
+    font-size: 24px;
+    line-height: 28px;
+  }
+
+  .grid[data-layout="two"] {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 560px), 1fr));
+  }
+
+  .grid[data-layout="three"] {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr));
+  }
+
+  .grid[data-layout="one-two"],
+  .grid[data-layout="two-one"] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1024px) {
+  .title {
+    font-size: 2rem;
+    line-height: 32px;
+  }
+}

@@ -1,4 +1,3 @@
-import { Icon, Row, Text } from '@umami/react-zen';
 import { differenceInDays, isSameDay, isValid } from 'date-fns';
 import { useLocale } from '@/components/hooks';
 import { Calendar } from '@/components/icons';
@@ -14,11 +13,9 @@ export function DateDisplay({ startDate, endDate }) {
   const isSingleDate = differenceInDays(endDate, startDate) === 0;
 
   return (
-    <Row gap="3" alignItems="center" wrap="nowrap">
-      <Icon>
-        <Calendar />
-      </Icon>
-      <Text wrap="nowrap">
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 12, whiteSpace: 'nowrap' }}>
+      <Calendar size={16} />
+      <span>
         {isSingleDate ? (
           formatDate(startDate, 'PP', locale)
         ) : (
@@ -27,7 +24,7 @@ export function DateDisplay({ startDate, endDate }) {
             {!isSameDay(startDate, endDate) && ` — ${formatDate(endDate, 'PP', locale)}`}
           </>
         )}
-      </Text>
-    </Row>
+      </span>
+    </span>
   );
 }

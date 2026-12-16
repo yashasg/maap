@@ -1,6 +1,6 @@
-import { Column, Grid, Icon, Row, Text } from '@umami/react-zen';
+import { Box, Stack, useTheme2 } from '@grafana/ui';
 import { differenceInCalendarDays } from 'date-fns';
-import { type ReactNode, useMemo } from 'react';
+import { useMemo } from 'react';
 import { LoadingPanel } from '@/components/common/LoadingPanel';
 import { Panel } from '@/components/common/Panel';
 import { useLocale, useMessages, useRetentionQuery } from '@/components/hooks';
@@ -19,6 +19,7 @@ export interface RetentionProps {
 
 export function Retention({ websiteId, days = DAYS, startDate, endDate }: RetentionProps) {
   const { t, labels } = useMessages();
+  const theme = useTheme2();
   const { locale } = useLocale();
   const { data, error, isLoading } = useRetentionQuery({
     websiteId,
@@ -78,95 +79,63 @@ export function Retention({ websiteId, days = DAYS, startDate, endDate }: Retent
     <LoadingPanel data={data} isLoading={isLoading} error={error}>
       {data && (
         <Panel allowFullscreen minHeight="320px" maxHeight="900px">
-          <Column paddingY="6" paddingX={{ base: '3', md: '6' }} gap="1" overflow="auto">
-            <Column gap="1" role="table" aria-label={t(labels.cohort)}>
-              <Grid
-                role="row"
-                columns={`120px repeat(${days.length}, 100px)`}
-                alignItems="center"
-                gap="1"
-                height="50px"
-                width="max-content"
-                minWidth="100%"
-                autoFlow="column"
+          <div style={{ overflow: 'auto' }}>
+            <Box paddingY={3} paddingX={{ xs: 1.5, md: 3 }} width="max-content">
+              <table
+                aria-label={t(labels.cohort)}
+                style={{ borderCollapse: 'separate', borderSpacing: 4, textAlign: 'center' }}
               >
-                <Column role="columnheader">
-                  <Text weight="bold" align="center">
-                    {t(labels.cohort)}
-                  </Text>
-                </Column>
-                {days.map(n => (
-                  <Column key={n} role="columnheader">
-                    <Text weight="bold" align="center" wrap="nowrap">
-                      {t(labels.day)} {n}
-                    </Text>
-                  </Column>
-                ))}
-              </Grid>
-              {rows.map(({ date, parsedDate, maxDay, visitors, percentages }) => (
-                <Grid
-                  key={date}
-                  role="row"
-                  columns={`120px repeat(${days.length}, 100px)`}
-                  gap="1"
-                  autoFlow="column"
-                  width="max-content"
-                  minWidth="100%"
-                >
-                  <Column role="rowheader" justifyContent="center" gap="1">
-                    <Text weight="bold">{formatDate(parsedDate, 'PP', locale)}</Text>
-                    <Row alignItems="center" gap>
-                      <Icon>
-                        <Users />
-                      </Icon>
-                      <Text>{formatLongNumber(visitors)}</Text>
-                    </Row>
-                  </Column>
-                  {days.map(day => {
-                    if (day > maxDay) return null;
-                    const percentage = percentages.get(day);
-                    return (
-                      <Cell
-                        key={day}
-                        // Square root keeps later days visible next to Day 1.
-                        intensity={
-                          percentage && maxPercentage ? Math.sqrt(percentage / maxPercentage) : 0
-                        }
-                      >
-                        {percentage ? `${percentage.toFixed(2)}%` : ''}
-                      </Cell>
-                    );
-                  })}
-                </Grid>
-              ))}
-            </Column>
-          </Column>
+                <thead>
+                  <tr style={{ height: 50 }}>
+                    <th scope="col" style={{ width: 120 }}>
+                      {t(labels.cohort)}
+                    </th>
+                    {days.map(n => (
+                      <th key={n} scope="col" style={{ width: 100, whiteSpace: 'nowrap' }}>
+                        {t(labels.day)} {n}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map(({ date, parsedDate, maxDay, visitors, percentages }) => (
+                    <tr key={date}>
+                      <th scope="row" style={{ textAlign: 'start' }}>
+                        {formatDate(parsedDate, 'PP', locale)}
+                        <Stack gap={1.5} alignItems="center">
+                          <Users size={16} aria-hidden />
+                          {formatLongNumber(visitors)}
+                        </Stack>
+                      </th>
+                      {days.map(day => {
+                        if (day > maxDay) return null;
+                        const percentage = percentages.get(day);
+                        // Square root keeps later days visible; cap the tint for readable labels.
+                        const tint =
+                          percentage && maxPercentage
+                            ? Math.round(Math.sqrt(percentage / maxPercentage) * 60)
+                            : 0;
+                        return (
+                          <td
+                            key={day}
+                            style={{
+                              height: 100,
+                              borderRadius: theme.shape.radius.default,
+                              backgroundColor: `color-mix(in srgb, ${theme.colors.primary.main} ${tint}%, ${theme.colors.background.secondary})`,
+                            }}
+                          >
+                            {percentage ? `${percentage.toFixed(2)}%` : ''}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </Box>
+          </div>
         </Panel>
       )}
     </LoadingPanel>
   );
 }
-
-const Cell = ({ intensity = 0, children }: { intensity?: number; children: ReactNode }) => {
-  // Capped at 60% so the normal text color stays readable.
-  const style = intensity
-    ? {
-        backgroundColor: `color-mix(in srgb, var(--zen-primary) ${Math.round(intensity * 60)}%, var(--zen-surface-raised))`,
-      }
-    : undefined;
-
-  return (
-    <Column
-      role="cell"
-      justifyContent="center"
-      alignItems="center"
-      width="100px"
-      height="100px"
-      backgroundColor="surface-raised"
-      borderRadius
-      style={style}
-    >
-      {children}
-    </Column>
-  );
-};

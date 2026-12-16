@@ -1,3 +1,4 @@
+import { createTheme, ThemeContext } from '@grafana/data';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { EventsChart } from '@/components/metrics/EventsChart';
 import { render, screen } from '@/test/render';
@@ -15,6 +16,9 @@ import {
 import { NumericPropertyStats } from './NumericPropertyStats';
 
 const mocks = vi.hoisted(() => ({
+  loadBar: vi.fn(),
+  loadPie: vi.fn(),
+  retry: vi.fn(),
   breakdown: [] as Array<{ value: string | null; total: number }>,
   breakdownError: null as Error | null,
   eventCounts: {
@@ -108,7 +112,12 @@ vi.mock('@/components/hooks/queries/usePropertyNumericStatsQuery', () => ({
 vi.mock('@/components/hooks/queries/useAnalyticsQuery', () => ({
   useAnalyticsQuery: (_path: string, params: { dimension?: string }) => {
     if (mocks.appMode === 'error') {
-      return { data: undefined, error: new Error('failed'), isLoading: false };
+      return {
+        data: undefined,
+        error: new Error('failed'),
+        isLoading: false,
+        refetch: mocks.retry,
+      };
     }
 
     return {
@@ -142,13 +151,19 @@ vi.mock('@/components/metrics/ListTable', () => ({
   ),
 }));
 
-vi.mock('@/components/charts/DistributionBarChart', () => ({
-  DistributionBarChart: () => <div data-test="bar-chart" />,
-}));
+vi.mock('@/components/charts/DistributionBarChart', () => {
+  mocks.loadBar();
+  return { DistributionBarChart: () => <div data-test="bar-chart" /> };
+});
 
-vi.mock('@/components/charts/PieChart', () => ({
-  PieChart: () => <div data-test="pie-chart" />,
-}));
+vi.mock('@/components/charts/PieChart', () => {
+  mocks.loadPie();
+  return {
+    PieChart: ({ chartData }) => (
+      <div data-test="pie-chart" data-colors={chartData.datasets[0].backgroundColor.join(',')} />
+    ),
+  };
+});
 
 vi.mock('@/components/charts/BarChart', () => ({
   BarChart: () => <div data-test="events-chart" />,
@@ -207,7 +222,7 @@ test('buckets breakdown rows and serializes readable event filters', () => {
   expect(formatFilterSummary(filters)).toBe('duration = 42 · mode != preview · enabled = true');
 });
 
-test('renders event property breakdown table, bar, donut, empty config, and Other bucket', () => {
+test('renders breakdown data immediately and loads only the selected chart mode', async () => {
   const { rerender } = render(
     <EventPropertyBreakdown
       websiteId="website-1"
@@ -219,6 +234,8 @@ test('renders event property breakdown table, bar, donut, empty config, and Othe
 
   expect(screen.getByTestId('list-table')).toHaveTextContent('Other (2 more) 20 20.0%');
   expect(screen.getByText('100 events')).toBeInTheDocument();
+  expect(mocks.loadBar).not.toHaveBeenCalled();
+  expect(mocks.loadPie).not.toHaveBeenCalled();
 
   rerender(
     <EventPropertyBreakdown
@@ -229,8 +246,9 @@ test('renders event property breakdown table, bar, donut, empty config, and Othe
       limit={2}
     />,
   );
-  expect(screen.getByTestId('bar-chart')).toBeInTheDocument();
   expect(screen.getByTestId('list-table')).toBeInTheDocument();
+  expect(await screen.findByTestId('bar-chart')).toBeInTheDocument();
+  expect(mocks.loadPie).not.toHaveBeenCalled();
 
   rerender(
     <EventPropertyBreakdown
@@ -241,11 +259,37 @@ test('renders event property breakdown table, bar, donut, empty config, and Othe
       limit={2}
     />,
   );
-  expect(screen.getByTestId('pie-chart')).toBeInTheDocument();
   expect(screen.getByText('Other (2 more)')).toBeInTheDocument();
+  expect(await screen.findByTestId('pie-chart')).toBeInTheDocument();
 
   rerender(<EventPropertyBreakdown websiteId="website-1" />);
   expect(screen.getByText('Configure breakdown')).toBeInTheDocument();
+});
+
+test('the donut and its legend follow the active Grafana palette together', async () => {
+  const widget = (
+    <EventPropertyBreakdown
+      websiteId="website-1"
+      eventName="checkout"
+      propertyName="outcome"
+      display="donut"
+      limit={2}
+    />
+  );
+  const { rerender } = render(widget);
+  for (const mode of ['light', 'dark'] as const) {
+    const theme = createTheme({ colors: { mode } });
+    rerender(<ThemeContext.Provider value={theme}>{widget}</ThemeContext.Provider>);
+    const { palette, getColorByName } = theme.visualization;
+    const colors = palette.slice(0, 3).map(getColorByName);
+    expect(await screen.findByTestId('pie-chart')).toHaveAttribute('data-colors', colors.join(','));
+    const legend = screen.getByRole('list', { name: 'outcome breakdown' });
+    const swatches = legend.querySelectorAll('[aria-hidden="true"]');
+    expect(swatches).toHaveLength(colors.length);
+    for (const [index, color] of colors.entries()) {
+      expect(swatches[index]).toHaveStyle({ backgroundColor: color });
+    }
+  }
 });
 
 test('renders event count, ratios above 100%, and unavailable zero-denominator ratios', () => {
@@ -316,8 +360,8 @@ test('renders numeric stats with measured zeros and separates missing samples', 
   expect(screen.queryByText('Average')).not.toBeInTheDocument();
 });
 
-test('renders app version and build reports plus empty and error states', () => {
-  const { rerender } = render(
+test('renders app version and build reports and retries a failed report', async () => {
+  const { rerender, user } = render(
     <AppReportPanel websiteId="website-1" report="versions" dimension="appVersion" />,
   );
   expect(screen.getByText('App Versions')).toBeInTheDocument();
@@ -335,9 +379,11 @@ test('renders app version and build reports plus empty and error states', () => 
   mocks.appMode = 'error';
   rerender(<AppReportPanel websiteId="website-1" report="versions" />);
   expect(screen.getByText('Could not load versions report')).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Try again' }));
+  expect(mocks.retry).toHaveBeenCalledTimes(1);
 });
 
-test('passes event names, property filters, and grouping to the events series query', () => {
+test('passes event names, property filters, and grouping to the events series query', async () => {
   render(
     <EventsChart
       websiteId="website-1"
@@ -360,7 +406,7 @@ test('passes event names, property filters, and grouping to the events series qu
   expect(
     screen.getByText('signup, purchase · plan = pro · grouped by platform'),
   ).toBeInTheDocument();
-  expect(screen.getByTestId('events-chart')).toBeInTheDocument();
+  expect(await screen.findByTestId('events-chart')).toBeInTheDocument();
 });
 
 test('hardens against malformed filters, extreme limits, non-finite stats, and error status codes', () => {

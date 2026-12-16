@@ -1,70 +1,86 @@
-import {
-  Button,
-  Form,
-  FormButtons,
-  FormField,
-  FormSubmitButton,
-  ListItem,
-  PasswordField,
-  Select,
-  TextField,
-} from '@umami/react-zen';
+import { Button, Field, Input, Modal } from '@grafana/ui';
+import { Controller, useForm } from 'react-hook-form';
+import { RoleField } from '@/app/(main)/RoleField';
+import { PasswordInput } from '@/app/PasswordInput';
 import { useMessages, useUpdateQuery } from '@/components/hooks';
-import { ROLES } from '@/lib/constants';
 
-export function UserAddForm({ onSave, onClose }) {
-  const { mutateAsync, error, isPending } = useUpdateQuery(`/users`);
+type UserValues = { username: string; password: string; role: string };
+
+export function UserAddForm({
+  onSave,
+  onClose,
+}: {
+  onSave: (data: UserValues) => void;
+  onClose: () => void;
+}) {
+  const { mutate, error, isPending } = useUpdateQuery('/users');
   const { t, labels, messages, getErrorMessage } = useMessages();
-
-  const handleSubmit = async (data: any) => {
-    await mutateAsync(data, {
-      onSuccess: async () => {
-        onSave(data);
-        onClose();
-      },
-    });
-  };
+  const {
+    register,
+    handleSubmit,
+    control,
+    formState: { errors },
+  } = useForm<UserValues>();
+  const required = t(labels.required);
 
   return (
-    <Form onSubmit={handleSubmit} error={getErrorMessage(error)}>
-      <FormField
+    <form
+      onSubmit={handleSubmit(data =>
+        mutate(data, {
+          onSuccess: () => {
+            onSave(data);
+            onClose();
+          },
+        }),
+      )}
+    >
+      {error && <p role="alert">{getErrorMessage(error)}</p>}
+      <Field
         label={t(labels.username)}
-        name="username"
-        rules={{ required: t(labels.required) }}
+        invalid={!!errors.username}
+        error={errors.username?.message}
       >
-        <TextField autoComplete="new-username" data-test="input-username" />
-      </FormField>
-      <FormField
+        <Input
+          {...register('username', { required })}
+          autoComplete="off"
+          data-test="input-username"
+        />
+      </Field>
+      <Field
         label={t(labels.password)}
-        name="password"
-        rules={{
-          required: t(labels.required),
-          minLength: { value: 8, message: t(messages.minPasswordLength, { n: '8' }) },
-        }}
+        invalid={!!errors.password}
+        error={errors.password?.message}
       >
-        <PasswordField autoComplete="new-password" data-test="input-password" />
-      </FormField>
-      <FormField label={t(labels.role)} name="role" rules={{ required: t(labels.required) }}>
-        <Select>
-          <ListItem id={ROLES.viewOnly} data-test="dropdown-item-viewOnly">
-            {t(labels.viewOnly)}
-          </ListItem>
-          <ListItem id={ROLES.user} data-test="dropdown-item-user">
-            {t(labels.user)}
-          </ListItem>
-          <ListItem id={ROLES.admin} data-test="dropdown-item-admin">
-            {t(labels.admin)}
-          </ListItem>
-        </Select>
-      </FormField>
-      <FormButtons>
-        <Button isDisabled={isPending} onPress={onClose}>
+        <PasswordInput
+          {...register('password', {
+            required,
+            minLength: { value: 8, message: t(messages.minPasswordLength, { n: '8' }) },
+          })}
+          autoComplete="new-password"
+          data-test="input-password"
+        />
+      </Field>
+      <Controller
+        name="role"
+        control={control}
+        rules={{ required }}
+        render={({ field, fieldState }) => (
+          <RoleField
+            value={field.value}
+            inputRef={field.ref}
+            onChange={field.onChange}
+            error={fieldState.error?.message}
+          />
+        )}
+      />
+      <Modal.ButtonRow>
+        <Button variant="secondary" disabled={isPending} onClick={onClose}>
           {t(labels.cancel)}
         </Button>
-        <FormSubmitButton variant="primary" data-test="button-submit" isDisabled={false}>
+        <Button type="submit" data-test="button-submit" disabled={isPending} aria-busy={isPending}>
           {t(labels.save)}
-        </FormSubmitButton>
-      </FormButtons>
-    </Form>
+        </Button>
+      </Modal.ButtonRow>
+    </form>
   );
 }

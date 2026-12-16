@@ -1,7 +1,8 @@
 'use client';
-import { Alert, AlertTitle, Column, type ColumnProps, Loading } from '@umami/react-zen';
-import type { ReactNode } from 'react';
-import { useMessages } from '@/components/hooks';
+import type { HTMLAttributes, ReactNode } from 'react';
+import { ErrorMessage } from './ErrorMessage';
+import { LoadingPanel } from './LoadingPanel';
+import styles from './Page.module.css';
 
 const DEFAULT_WIDTH = '1320px';
 
@@ -10,38 +11,40 @@ export function PageBody({
   error,
   isLoading,
   children,
+  gap,
+  className,
+  style,
   ...props
 }: {
   maxWidth?: string;
   error?: unknown;
   isLoading?: boolean;
   children?: ReactNode;
-} & ColumnProps) {
-  const { t, messages } = useMessages();
-
+  gap?: boolean | string;
+} & HTMLAttributes<HTMLDivElement>) {
   if (error) {
-    return (
-      <Alert variant="danger">
-        <AlertTitle>{t(messages.error)}</AlertTitle>
-      </Alert>
-    );
+    return <ErrorMessage />;
   }
 
   if (isLoading) {
-    return <Loading placement="absolute" />;
+    return (
+      <LoadingPanel
+        isLoading
+        loadingIcon="spinner"
+        style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}
+      >
+        {null}
+      </LoadingPanel>
+    );
   }
 
   return (
-    <Column
+    <div
       {...props}
-      width="100%"
-      minHeight="100vh"
-      paddingBottom="6"
-      maxWidth={maxWidth}
-      paddingX={{ base: '3', md: '6' }}
-      style={{ margin: '0 auto' }}
+      className={[styles.body, className].filter(Boolean).join(' ')}
+      style={{ maxWidth, gap: gap === true ? 12 : gap ? +gap * 4 : undefined, ...style }}
     >
       {children}
-    </Column>
+    </div>
   );
 }

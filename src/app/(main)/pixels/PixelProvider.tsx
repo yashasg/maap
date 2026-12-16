@@ -1,6 +1,6 @@
 'use client';
-import { Loading } from '@umami/react-zen';
 import { createContext, type ReactNode } from 'react';
+import { PageLoading } from '@/app/PageLoading';
 import { usePixelQuery } from '@/components/hooks/queries/usePixelQuery';
 import type { Pixel } from '@/generated/prisma/client';
 
@@ -10,7 +10,7 @@ export function PixelProvider({ pixelId, children }: { pixelId?: string; childre
   const { data: pixel, isLoading, isFetching } = usePixelQuery(pixelId);
 
   if (isFetching && isLoading) {
-    return <Loading placement="absolute" />;
+    return <PageLoading />;
   }
 
   if (!pixel) {

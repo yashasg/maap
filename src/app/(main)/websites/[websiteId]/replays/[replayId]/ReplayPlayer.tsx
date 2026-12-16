@@ -1,5 +1,5 @@
 'use client';
-import { Column } from '@umami/react-zen';
+import { Stack } from '@grafana/ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Empty } from '@/components/common/Empty';
 import { useMobile } from '@/components/hooks';
@@ -158,7 +158,7 @@ export function ReplayPlayer({ events }: { events: any[] }) {
   }, [canReplay, replayEvents, playerWidth, playerHeight]);
 
   return (
-    <Column alignItems="center" width="100%">
+    <Stack direction="column" gap={0} alignItems="center" width="100%">
       <div
         ref={playerWrapperRef}
         style={{ width: '100%', display: 'flex', justifyContent: 'center' }}
@@ -169,9 +169,9 @@ export function ReplayPlayer({ events }: { events: any[] }) {
             maxWidth: '100%',
             height: showUnavailable ? playerHeight : playerOuterHeight,
             overflow: 'hidden',
-            borderRadius: '8px',
-            border: '1px solid var(--zen-border)',
-            background: 'var(--zen-surface-sunken)',
+            borderRadius: 'var(--gf-radius-default)',
+            border: '1px solid var(--gf-border-weak)',
+            background: 'var(--gf-background-canvas)',
           }}
         >
           <div
@@ -185,6 +185,6 @@ export function ReplayPlayer({ events }: { events: any[] }) {
           {showUnavailable && <Empty message="Replay unavailable." />}
         </div>
       </div>
-    </Column>
+    </Stack>
   );
 }

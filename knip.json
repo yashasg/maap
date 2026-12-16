@@ -11,7 +11,7 @@
         ".eloqnt/config.ts"
       ],
       "project": ["src/**/*.{ts,tsx,js,jsx}"],
-      "ignoreDependencies": ["@umami/react-zen"]
+      "ignoreDependencies": ["@fontsource-variable/inter", "@fontsource-variable/roboto-mono"]
     }
   }
 }

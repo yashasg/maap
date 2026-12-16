@@ -1,17 +1,8 @@
-import {
-  Button,
-  Column,
-  DatePicker,
-  Form,
-  FormButtons,
-  FormField,
-  FormSubmitButton,
-  Text,
-  TextField,
-} from '@umami/react-zen';
-import { startOfDay } from 'date-fns';
-import { useMemo, useState } from 'react';
-import { useLocale, useMessages, useTimezone, useUpdateQuery } from '@/components/hooks';
+import { Button, Field, Input, Stack, Text, TextArea } from '@grafana/ui';
+import { format, parseISO, startOfDay } from 'date-fns';
+import { useForm } from 'react-hook-form';
+
+import { useMessages, useTimezone, useUpdateQuery } from '@/components/hooks';
 
 export interface Annotation {
   id: string;
@@ -33,23 +24,29 @@ export function AnnotationEditForm({
   onClose?: () => void;
 }) {
   const { t, labels, messages, getErrorMessage } = useMessages();
-  const { locale } = useLocale();
+
   const { toUtc, fromUtc } = useTimezone();
 
-  const initialDate = useMemo(
-    () => (annotation ? fromUtc(new Date(annotation.date)) : new Date()),
-    [annotation],
-  );
-  const [date, setDate] = useState<Date>(startOfDay(initialDate));
-
-  const { mutateAsync, error, isPending, touch, toast } = useUpdateQuery(
+  const {
+    register,
+    handleSubmit,
+    watch,
+    formState: { errors },
+  } = useForm({
+    defaultValues: {
+      date: format(annotation ? fromUtc(new Date(annotation.date)) : new Date(), 'yyyy-MM-dd'),
+      note: annotation?.note ?? '',
+    },
+  });
+  const noteLength = watch('note').length;
+  const { mutate, error, isPending, touch, toast } = useUpdateQuery(
     `/websites/${websiteId}/annotations${annotation ? `/${annotation.id}` : ''}`,
   );
 
-  const handleSubmit = async ({ note }: { note: string }) => {
-    await mutateAsync(
+  const submit = handleSubmit(({ date, note }) => {
+    mutate(
       {
-        date: toUtc(startOfDay(date)).toISOString(),
+        date: toUtc(startOfDay(parseISO(date))).toISOString(),
         allDay: true,
         note,
       },
@@ -62,64 +59,53 @@ export function AnnotationEditForm({
         },
       },
     );
-  };
-
+  });
   return (
-    <Form
-      error={getErrorMessage(error)}
-      onSubmit={handleSubmit}
-      defaultValues={{ note: annotation?.note || '' }}
-    >
-      {({ watch }) => {
-        const noteLength = (watch('note') || '').length;
-        const isOverLimit = noteLength > 500;
-
-        return (
-          <Column gap>
-            <DatePicker
-              triggerProps={{ style: { width: '100%', maxWidth: 280 } }}
-              label={t(labels.date)}
-              value={date}
-              locale={locale}
-              onChange={value => {
-                if (value) {
-                  setDate(value);
-                }
-              }}
+    <form onSubmit={submit}>
+      <Stack direction="column" gap={1.5}>
+        {error && <div role="alert">{getErrorMessage(error)}</div>}
+        <Field
+          noMargin
+          label={t(labels.date)}
+          style={{ maxWidth: 280 }}
+          invalid={!!errors.date}
+          error={errors.date?.message}
+        >
+          <Input type="date" {...register('date', { required: t(labels.required) })} />
+        </Field>
+        <Stack direction="column" gap={0.5}>
+          <Field
+            label={t(labels.note)}
+            noMargin
+            invalid={!!errors.note}
+            error={errors.note?.message}
+          >
+            <TextArea
+              autoFocus
+              style={{ minHeight: 128 }}
+              {...register('note', {
+                required: t(labels.required),
+                maxLength: { value: 500, message: t(messages.maxLength, { n: '500' }) },
+              })}
             />
-
-            <Column gap="1">
-              <FormField
-                name="note"
-                label={t(labels.note)}
-                rules={{
-                  required: t(labels.required),
-                  maxLength: { value: 500, message: t(messages.maxLength, { n: '500' }) },
-                }}
-              >
-                <TextField asTextArea autoFocus style={{ minHeight: 128 }} />
-              </FormField>
-              <Text
-                size="sm"
-                color="muted"
-                align="right"
-                style={isOverLimit ? { color: 'var(--zen-status-error)' } : undefined}
-              >
-                {noteLength} / 500
-              </Text>
-            </Column>
-
-            <FormButtons>
-              <Button isDisabled={isPending} onPress={onClose}>
-                {t(labels.cancel)}
-              </Button>
-              <FormSubmitButton variant="primary" isDisabled={isPending}>
-                {t(labels.save)}
-              </FormSubmitButton>
-            </FormButtons>
-          </Column>
-        );
-      }}
-    </Form>
+          </Field>
+          <Text
+            variant="bodySmall"
+            color={noteLength > 500 ? 'error' : 'secondary'}
+            textAlignment="right"
+          >
+            {noteLength} / 500
+          </Text>
+        </Stack>
+        <Stack justifyContent="flex-end" gap={1.5}>
+          <Button variant="secondary" disabled={isPending} onClick={onClose}>
+            {t(labels.cancel)}
+          </Button>
+          <Button type="submit" data-test="button-submit" disabled={isPending}>
+            {t(labels.save)}
+          </Button>
+        </Stack>
+      </Stack>
+    </form>
   );
 }

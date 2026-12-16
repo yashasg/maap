@@ -1,11 +1,10 @@
-import { Icon, Row, Text } from '@umami/react-zen';
 import type { ReactNode } from 'react';
 import { CopyButton } from '@/components/common/CopyButton';
 import { useConfig, useMessages, useMobile } from '@/components/hooks';
 import { ExternalLink } from '@/components/icons';
 
 const desktopGridTemplateColumns = 'minmax(180px, 1fr) minmax(0, 2fr) auto';
-const rowBorder = '1px solid var(--zen-border)';
+const rowBorder = '1px solid var(--gf-border-weak)';
 
 export interface ShareRow {
   id: string;
@@ -47,8 +46,8 @@ export function SharedSharesTable({
             borderBottom: rowBorder,
           }}
         >
-          <Text weight="bold">{t(labels.name)}</Text>
-          <Text weight="bold">{t(labels.shareUrl)}</Text>
+          <strong>{t(labels.name)}</strong>
+          <strong>{t(labels.shareUrl)}</strong>
           <div />
         </div>
       )}
@@ -65,13 +64,13 @@ export function SharedSharesTable({
                   borderBottom: rowBorder,
                 }}
               >
-                <Text weight="bold">{row.name}</Text>
+                <strong>{row.name}</strong>
                 <div style={{ marginTop: '8px' }}>
                   <ShareUrlCell url={url} value={row.slug} />
                 </div>
-                <Row justifyContent="flex-end" style={{ marginTop: '12px' }}>
+                <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 12 }}>
                   {renderActions(row)}
-                </Row>
+                </div>
               </div>
             );
           }
@@ -89,9 +88,11 @@ export function SharedSharesTable({
                 borderBottom: rowBorder,
               }}
             >
-              <Text>{row.name}</Text>
+              <span>{row.name}</span>
               <ShareUrlCell url={url} value={url} />
-              <Row justifyContent="flex-end">{renderActions(row)}</Row>
+              <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                {renderActions(row)}
+              </div>
             </div>
           );
         })}
@@ -102,23 +103,26 @@ export function SharedSharesTable({
 
 function ShareUrlCell({ url, value }: { url: string; value: string }) {
   return (
-    <Row alignItems="center" gap="1" minWidth="0" width="100%" overflow="hidden">
-      <Row alignItems="center" gap minWidth="0" style={{ flex: 1 }}>
-        <Text title={url} style={{ minWidth: 0, flex: 1, overflowWrap: 'anywhere' }}>
-          <a
-            href={url}
-            target="_blank"
-            rel="noreferrer"
-            className="underline decoration-edge underline-offset-4 hover:text-foreground-primary hover:decoration-primary"
-          >
-            {value}
-          </a>
-        </Text>
-        <Icon size="sm" strokeColor="muted" style={{ flexShrink: 0 }}>
-          <ExternalLink />
-        </Icon>
-      </Row>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 4, minWidth: 0, width: '100%' }}>
+      <a
+        title={url}
+        style={{
+          minWidth: 0,
+          flex: 1,
+          overflowWrap: 'anywhere',
+          marginInlineEnd: 8,
+          color: 'var(--gf-text-link)',
+          textDecoration: 'underline',
+          textUnderlineOffset: 4,
+        }}
+        href={url}
+        target="_blank"
+        rel="noreferrer"
+      >
+        {value}
+      </a>
+      <ExternalLink size={16} style={{ flexShrink: 0, color: 'var(--gf-text-secondary)' }} />
       <CopyButton value={url} label="Copy URL" />
-    </Row>
+    </div>
   );
 }

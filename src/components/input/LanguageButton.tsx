@@ -1,44 +1,43 @@
-import { Button, Dialog, DialogTrigger, Grid, Icon, Popover, Text } from '@umami/react-zen';
+import { Button, Dropdown, Menu } from '@grafana/ui';
 import { Globe } from 'lucide-react';
-import { useLocale } from '@/components/hooks';
+import { useLocale, useMessages } from '@/components/hooks';
 import { languages } from '@/lib/lang';
 
 export function LanguageButton() {
   const { locale, saveLocale } = useLocale();
+  const { t, labels } = useMessages();
   const items = Object.keys(languages).map(key => ({ ...languages[key], value: key }));
 
-  function handleSelect(value: string, close: () => void) {
-    saveLocale(value);
-    close();
-  }
+  const menu = (
+    <Menu ariaLabel={t(labels.language)} size="sm">
+      <div
+        style={{
+          display: 'grid',
+          width: 'min(30rem, 90vw)',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(10rem, 1fr))',
+          maxHeight: 'min(70vh, 600px)',
+          overflowY: 'auto',
+        }}
+      >
+        {items.map(({ value, label }) => (
+          <Menu.Item
+            key={value}
+            label={label}
+            active={value === locale}
+            ariaChecked={value === locale}
+            role="menuitemradio"
+            onClick={() => saveLocale(value)}
+          />
+        ))}
+      </div>
+    </Menu>
+  );
 
   return (
-    <DialogTrigger key="language">
-      <Button variant="quiet">
-        <Icon color="primary">
-          <Globe />
-        </Icon>
+    <Dropdown overlay={menu} placement="bottom-end">
+      <Button aria-label={t(labels.language)} fill="text" variant="secondary">
+        <Globe size={16} />
       </Button>
-      <Popover side="bottom" align="end">
-        <Dialog>
-          {({ close }) => (
-            <Grid columns="repeat(3, minmax(200px, 1fr))" overflow="hidden">
-              {items.map(({ value, label }) => {
-                return (
-                  <Button key={value} variant="quiet" onPress={() => handleSelect(value, close)}>
-                    <Text
-                      weight={value === locale ? 'bold' : 'medium'}
-                      color={value === locale ? undefined : 'muted'}
-                    >
-                      {label}
-                    </Text>
-                  </Button>
-                );
-              })}
-            </Grid>
-          )}
-        </Dialog>
-      </Popover>
-    </DialogTrigger>
+    </Dropdown>
   );
 }

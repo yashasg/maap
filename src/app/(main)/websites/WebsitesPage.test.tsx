@@ -8,6 +8,7 @@ const createFolder = vi.fn();
 const listApps = vi.fn();
 const teamQuery = vi.fn();
 const metricsQuery = vi.fn();
+const saveTimezone = vi.fn();
 
 const websites = [
   {
@@ -30,7 +31,7 @@ vi.mock('@/components/hooks', async () => ({
   useLoginQuery: () => ({ user: { id: 'user-1', username: 'Acme', role: 'admin' } }),
   useLocale: () => ({ dir: 'ltr' }),
   useTeamQuery: () => teamQuery(),
-  useTimezone: () => ({ timezone: 'UTC', saveTimezone: vi.fn() }),
+  useTimezone: () => ({ timezone: 'UTC', saveTimezone }),
   useMobile: () => ({ isMobile: false }),
   useUserWebsitesQuery: (_scope, params) => listApps(params),
 }));
@@ -87,12 +88,21 @@ function getWebsiteCard(name: string) {
   return card;
 }
 
+test('searches timezones and commits the matching IANA identifier by keyboard', async () => {
+  const { user } = render(<WebsitesPage />, { route: '/websites' });
+  const timezone = screen.getByRole('combobox', { name: 'Timezone' });
+  await user.click(timezone);
+  await user.keyboard('Tokyo{Enter}');
+  expect(saveTimezone).toHaveBeenCalledExactlyOnceWith('Asia/Tokyo');
+});
+
 test('renders grouped app cards with live metrics and preserved report controls', () => {
   render(<WebsitesPage />, { route: '/websites?date=30day&testMode=true' });
 
   expect(screen.getByRole('heading', { name: 'Acme' })).toBeVisible();
   expect(screen.getByText('2 apps and websites')).toBeVisible();
   expect(screen.getByText('TEST DATA')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Test Mode is On', pressed: true })).toBeVisible();
   expect(screen.queryByText('What brought you to Maap?')).not.toBeInTheDocument();
 
   const alpha = getWebsiteCard('Alpha');

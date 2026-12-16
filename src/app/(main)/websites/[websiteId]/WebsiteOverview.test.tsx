@@ -6,6 +6,7 @@ import { WebsitePage } from './WebsitePage';
 import { WebsitePanels } from './WebsitePanels';
 
 const mocks = vi.hoisted(() => ({
+  push: vi.fn(),
   website: { id: 'site-1', name: 'Acme Docs', domain: 'docs.acme.test' },
   pathname: '/websites/site-1',
   query: {} as Record<string, string>,
@@ -37,7 +38,7 @@ vi.mock('@/components/hooks', async importOriginal => ({
   useNavigation: () => ({
     pathname: mocks.pathname,
     query: mocks.query,
-    router: { push: vi.fn() },
+    router: { push: mocks.push },
     renderUrl: (url: string) => url,
     updateParams: (params: Record<string, unknown>) => params,
   }),
@@ -111,6 +112,15 @@ vi.mock('@/components/metrics/WorldMap', () => ({
 vi.mock('@/components/metrics/WeeklyTraffic', () => ({
   WeeklyTraffic: () => <div data-testid="weekly-traffic" />,
 }));
+
+test('switching off shared Test Mode drops the legacy test tag without changing other filters', async () => {
+  mocks.query = { tag: 'eq.test' };
+  const { user, getByRole } = render(<WebsiteHeader allowLink={false} />);
+  const toggle = getByRole('switch', { name: 'Test Mode' });
+  expect(toggle).toBeChecked();
+  await user.click(toggle);
+  expect(mocks.push).toHaveBeenCalledExactlyOnceWith({ testMode: undefined, tag: undefined });
+});
 
 beforeEach(() => {
   mocks.website = { id: 'site-1', name: 'Acme Docs', domain: 'docs.acme.test' };

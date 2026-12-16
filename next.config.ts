@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import { cpSync } from 'node:fs';
+import { cpSync, readFileSync } from 'node:fs';
 import { PHASE_DEVELOPMENT_SERVER, PHASE_PRODUCTION_BUILD } from 'next/constants';
 import createNextIntlPlugin from 'next-intl/plugin';
 import pkg from './package.json' with { type: 'json' };
@@ -268,13 +268,18 @@ const config = withNextIntl({
 });
 
 export default function (phase: string) {
-  if (phase === PHASE_DEVELOPMENT_SERVER || phase === PHASE_PRODUCTION_BUILD) {
-    const icons = 'public/grafana/img/icons';
-    cpSync('node_modules/@grafana/ui/dist/public/img/icons', icons, { recursive: true });
-    // Grafana 13.4 ships the animated Spinner component but omits its SVG.
-    cpSync(`${icons}/unicons/sync.svg`, `${icons}/unicons/spinner.svg`);
-  }
-  return phase === PHASE_DEVELOPMENT_SERVER
-    ? { ...config, pageExtensions: ['dev.tsx', 'tsx', 'ts', 'jsx', 'js'] }
-    : config;
+  const dev = phase === PHASE_DEVELOPMENT_SERVER;
+  if (!dev && phase !== PHASE_PRODUCTION_BUILD) return config;
+
+  const icons = 'public/grafana/img/icons';
+  cpSync('node_modules/@grafana/ui/dist/public/img/icons', icons, { recursive: true });
+  // Grafana 13.4 ships the animated Spinner component but omits its SVG.
+  cpSync(`${icons}/unicons/sync.svg`, `${icons}/unicons/spinner.svg`);
+  const grafanaCloseIcon = readFileSync(`${icons}/unicons/times.svg`, 'utf8');
+  const grafanaSubmenuIcon = readFileSync(`${icons}/unicons/angle-right.svg`, 'utf8');
+  return {
+    ...config,
+    env: { ...config.env, grafanaCloseIcon, grafanaSubmenuIcon },
+    ...(dev && { pageExtensions: ['dev.tsx', 'tsx', 'ts', 'jsx', 'js'] }),
+  };
 }

@@ -1,9 +1,11 @@
+import { useTheme2 } from '@grafana/ui';
 import { colord } from 'colord';
+import type { Locale } from 'date-fns';
 import { useCallback, useMemo } from 'react';
 import { BarChart } from '@/components/charts/BarChart';
 import { useBarDrillDown, useLocale, useMessages } from '@/components/hooks';
 import { renderDateLabels } from '@/lib/charts';
-import { CHART_COLORS } from '@/lib/constants';
+import { getSeriesColors } from '@/lib/colors';
 import { DATE_FORMATS, DATE_FUNCTIONS, formatDate, generateTimeSeries } from '@/lib/date';
 
 export interface RevenueChartProps {
@@ -30,6 +32,8 @@ export function RevenueChart({
   const { locale, dateLocale } = useLocale();
   const isCumulative = mode === 'cumulative';
 
+  const theme = useTheme2();
+  const seriesColors = useMemo(() => getSeriesColors(theme), [theme]);
   const chartData: any = useMemo(() => {
     if (!data?.length) return { datasets: [] };
 
@@ -72,7 +76,7 @@ export function RevenueChart({
         };
       });
 
-      const color = colord(CHART_COLORS[0]);
+      const color = colord(seriesColors[0]);
 
       return {
         datasets: [
@@ -115,7 +119,7 @@ export function RevenueChart({
 
     return {
       datasets: Object.keys(map).map((key, index) => {
-        const color = colord(CHART_COLORS[index % CHART_COLORS.length]);
+        const color = colord(seriesColors[index % seriesColors.length]);
         return {
           label: key,
           data: generateTimeSeries(map[key], minDate, maxDate, unit, dateLocale),
@@ -125,7 +129,7 @@ export function RevenueChart({
         };
       }),
     };
-  }, [data, minDate, maxDate, unit, dateLocale, isCumulative, t, labels.revenue]);
+  }, [seriesColors, data, minDate, maxDate, unit, dateLocale, isCumulative, t, labels.revenue]);
 
   const renderXLabel = useCallback(renderDateLabels(unit, locale), [unit, locale]);
 
@@ -144,7 +148,7 @@ export function RevenueChart({
   );
 }
 
-function getBucketDates(minDate: Date, maxDate: Date, unit: string, locale: string) {
+function getBucketDates(minDate: Date, maxDate: Date, unit: string, locale: Locale) {
   const add = DATE_FUNCTIONS[unit].add;
   const start = DATE_FUNCTIONS[unit].start;
   const fmt = DATE_FORMATS[unit];

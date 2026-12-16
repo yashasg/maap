@@ -1,11 +1,16 @@
-import { Button, Column, Row, useToast } from '@umami/react-zen';
+import { Button, Stack } from '@grafana/ui';
 import { useState } from 'react';
+import { clientComponent } from '@/app/clientComponent';
 import { IconLabel } from '@/components/common/IconLabel';
 import { useConfig, useMessages, useModified } from '@/components/hooks';
+import { useToast } from '@/components/hooks/useToast';
 import { Plus } from '@/components/icons';
 import { DialogButton } from '@/components/input/DialogButton';
-import { WebsiteTrackingCode } from './[websiteId]/settings/WebsiteTrackingCode';
 import { WebsiteAddForm } from './WebsiteAddForm';
+
+const WebsiteTrackingCode = clientComponent(
+  async () => (await import('./[websiteId]/settings/WebsiteTrackingCode')).WebsiteTrackingCode,
+);
 
 export function WebsiteAddButton({
   teamId,
@@ -45,7 +50,12 @@ export function WebsiteAddButton({
 
   return (
     <>
-      <Button onPress={() => handleOpenChange(true)} variant="primary">
+      <Button
+        onClick={() => handleOpenChange(true)}
+        variant="primary"
+        aria-haspopup="dialog"
+        aria-expanded={isOpen}
+      >
         <IconLabel icon={<Plus />} label={label || t(labels.addWebsite)} />
       </Button>
       <DialogButton
@@ -78,11 +88,11 @@ function TrackingCodeStep({ websiteId, onClose }: { websiteId: string; onClose: 
   const { t, labels } = useMessages();
 
   return (
-    <Column gap="4">
+    <Stack direction="column" gap={2}>
       <WebsiteTrackingCode websiteId={websiteId} showHeader={false} />
-      <Row justifyContent="flex-end" paddingTop="2">
-        <Button onPress={onClose}>{t(labels.close)}</Button>
-      </Row>
-    </Column>
+      <Stack justifyContent="flex-end">
+        <Button onClick={onClose}>{t(labels.close)}</Button>
+      </Stack>
+    </Stack>
   );
 }

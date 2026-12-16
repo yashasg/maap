@@ -1,5 +1,5 @@
 'use client';
-import { Button, Column, Grid, Heading } from '@umami/react-zen';
+import { Button, Text } from '@grafana/ui';
 import { type MouseEvent, useState } from 'react';
 import Link from '@/components/common/Link';
 import { PageBody } from '@/components/common/PageBody';
@@ -139,15 +139,23 @@ export function TestConsolePage({ websiteId }: { websiteId: string }) {
   return (
     <PageBody>
       <PageHeader title="Test console">
-        <Column>{data.name}</Column>
+        <span>{data.name}</span>
       </PageHeader>
-      <Column gap="6" paddingY="6">
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 24, paddingBlock: 24 }}>
         <p>Local preview only. Events are not sent or saved, and recording is disabled.</p>
         <Panel>
           <div onClickCapture={handleClick}>
-            <Grid columns="1fr 1fr 1fr" gap>
-              <Column gap>
-                <Heading>Page links</Heading>
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 14rem), 1fr))',
+                gap: 12,
+              }}
+            >
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                <Text element="h2" variant="h6">
+                  Page links
+                </Text>
                 <div>
                   <Link
                     href={`/console/${websiteId}?page=1`}
@@ -179,10 +187,12 @@ export function TestConsolePage({ websiteId }: { websiteId: string }) {
                     external link (tab)
                   </a>
                 </div>
-              </Column>
-              <Column gap>
-                <Heading>Click events</Heading>
-                <Button id="send-event-button" data-umami-event="button-click" variant="primary">
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                <Text element="h2" variant="h6">
+                  Click events
+                </Text>
+                <Button id="send-event-button" data-umami-event="button-click">
                   Send event
                 </Button>
                 <Button
@@ -190,7 +200,6 @@ export function TestConsolePage({ websiteId }: { websiteId: string }) {
                   data-umami-event="button-click"
                   data-umami-event-name="bob"
                   data-umami-event-id="123"
-                  variant="primary"
                 >
                   Send event with data
                 </Button>
@@ -199,7 +208,6 @@ export function TestConsolePage({ websiteId }: { websiteId: string }) {
                   data-umami-event="checkout-cart"
                   data-umami-event-revenue={(Math.random() * 10000).toFixed(2).toString()}
                   data-umami-event-currency="USD"
-                  variant="primary"
                 >
                   Generate revenue data
                 </Button>
@@ -208,7 +216,6 @@ export function TestConsolePage({ websiteId }: { websiteId: string }) {
                   data-umami-event="button-click"
                   data-umami-event-name={'bob'}
                   data-umami-event-id="123"
-                  variant="primary"
                 >
                   <div>Button with div</div>
                 </Button>
@@ -218,31 +225,38 @@ export function TestConsolePage({ websiteId }: { websiteId: string }) {
                     <div data-umami-event="div-click-three">Nested DIV</div>
                   </div>
                 </div>
-              </Column>
-              <Column gap>
-                <Heading>Javascript events</Heading>
-                <Button id="manual-button" variant="primary" onClick={handleRunScript}>
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                <Text element="h2" variant="h6">
+                  Javascript events
+                </Text>
+                <Button id="manual-button" onClick={handleRunScript}>
                   Run script
                 </Button>
-                <Button id="manual-button" variant="primary" onClick={handleRunIdentify}>
+                <Button id="manual-button" onClick={handleRunIdentify}>
                   Run identify
                 </Button>
-                <Button id="manual-button" variant="primary" onClick={handleRunRevenue}>
+                <Button id="manual-button" onClick={handleRunRevenue}>
                   Revenue script
                 </Button>
-              </Column>
-            </Grid>
+              </div>
+            </div>
           </div>
         </Panel>
-        <Heading>Local events ({events.length})</Heading>
+        <Text element="h2" variant="h6">
+          Local events ({events.length})
+        </Text>
         <Panel>
-          <pre aria-label="Local events" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+          <pre
+            aria-label="Local events"
+            style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}
+          >
             {events.length
               ? JSON.stringify(events, null, 2)
               : 'Run a script or click an example to preview its payload.'}
           </pre>
         </Panel>
-      </Column>
+      </div>
     </PageBody>
   );
 }

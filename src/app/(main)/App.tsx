@@ -1,11 +1,11 @@
 'use client';
-import { Column, Grid, Loading, Row, Text } from '@umami/react-zen';
 import Script from 'next/script';
 import { useCallback, useEffect, useState } from 'react';
 import { MobileNav } from '@/app/(main)/MobileNav';
 import { SideNav } from '@/app/(main)/SideNav';
 import { TopNav } from '@/app/(main)/TopNav';
 import { isPropertyPath } from '@/app/(main)/websites/[websiteId]/app-metrics/report-layout';
+import { PageLoading } from '@/app/PageLoading';
 import {
   useConfig,
   useLoginQuery,
@@ -23,6 +23,7 @@ import { PasswordChangeRequiredModal } from '@/components/modals/PasswordChangeR
 import { TwoFactorSetupModal } from '@/components/modals/TwoFactorSetupModal';
 import { LAST_TEAM_CONFIG } from '@/lib/constants';
 import { removeItem, setItem } from '@/lib/storage';
+import styles from './App.module.css';
 import { UpdateNotice } from './UpdateNotice';
 
 export function App({ children }) {
@@ -103,7 +104,7 @@ function AppShell({ children }) {
   }, [isBillingPastDue, isOwner, teamId]);
 
   if (isLoading || (config.cloudMode && isSubscriptionLoading) || (teamId && isTeamLoading)) {
-    return <Loading placement="absolute" />;
+    return <PageLoading />;
   }
 
   if (error) {
@@ -121,66 +122,49 @@ function AppShell({ children }) {
     return null;
   }
 
+  const navigation = (
+    <>
+      <div className={styles.mobileNav}>
+        <MobileNav />
+      </div>
+      <div className={styles.sideNav}>
+        <SideNav />
+      </div>
+    </>
+  );
+
   if (isBlockedTeam) {
     return (
-      <Grid
-        columns={{ base: '1fr', lg: 'auto 1fr' }}
-        rows={{ base: 'auto 1fr', lg: '1fr' }}
-        height="screen"
-      >
-        <Row display={{ base: 'flex', lg: 'none' }} alignItems="center" gap padding="3">
-          <MobileNav />
-        </Row>
-        <Column display={{ base: 'none', lg: 'flex' }} minHeight="0" style={{ overflow: 'hidden' }}>
-          <SideNav />
-        </Column>
-        <Column alignItems="center" justifyContent="center" padding="6" textAlign="center" gap="2">
-          <Text size="lg" weight="bold">
-            This team is temporarily unavailable.
-          </Text>
-          <Text color="muted">
+      <div className={styles.shell}>
+        {navigation}
+        <div className={styles.blocked}>
+          <strong>This team is temporarily unavailable.</strong>
+          <p>
             This team&apos;s subscription payment is overdue. Please contact the team owner to
             restore access.
-          </Text>
-        </Column>
-      </Grid>
+          </p>
+        </div>
+      </div>
     );
   }
 
   if (deferColdProperty) {
-    return <Loading placement="absolute" />;
+    return <PageLoading />;
   }
 
   return (
-    <Grid
-      columns={standalone ? 'minmax(0, 1fr)' : { base: '1fr', lg: 'auto 1fr' }}
-      rows={standalone ? '1fr' : { base: 'auto 1fr', lg: '1fr' }}
-      height="screen"
-    >
-      {!standalone && (
-        <>
-          <Row display={{ base: 'flex', lg: 'none' }} alignItems="center" gap padding="3">
-            <MobileNav />
-          </Row>
-          <Column
-            display={{ base: 'none', lg: 'flex' }}
-            minHeight="0"
-            style={{ overflow: 'hidden' }}
-          >
-            <SideNav />
-          </Column>
-        </>
-      )}
-      <Column overflowX="hidden" minHeight="0" position="relative">
+    <div className={standalone ? styles.standalone : styles.shell}>
+      {!standalone && navigation}
+      <div className={styles.content}>
         <TopNav propertyReports={propertyReports} workspaceHome={workspaceHome} />
-        <Column
-          alignItems="center"
+        <div
+          className={styles.page}
           aria-hidden={accessBlocked || undefined}
           style={accessBlocked ? { pointerEvents: 'none' } : undefined}
         >
           {children}
-        </Column>
-      </Column>
+        </div>
+      </div>
       {needsTwoFactorSetup && <TwoFactorSetupModal required={true} />}
       {passwordChangeRequired && !needsTwoFactorSetup && <PasswordChangeRequiredModal />}
       <UpdateNotice user={user} config={config} />
@@ -205,6 +189,6 @@ function AppShell({ children }) {
           src={`${process.env.basePath || ''}/recorder.js`}
         />
       )}
-    </Grid>
+    </div>
   );
 }

@@ -1,4 +1,4 @@
-import { Grid } from '@umami/react-zen';
+import { Box } from '@grafana/ui';
 import { useMemo } from 'react';
 import { LoadingPanel } from '@/components/common/LoadingPanel';
 import { type RevenueMetricType, useMessages, useRevenueMetricsQuery } from '@/components/hooks';
@@ -53,7 +53,7 @@ export function RevenueMetricsTable({
       error={error}
       minHeight="400px"
     >
-      <Grid padding="2">
+      <Box padding={1}>
         {data && (
           <ListTable
             title={title}
@@ -63,7 +63,7 @@ export function RevenueMetricsTable({
             renderLabel={(row: any) => <MetricLabel type={type} data={row} />}
           />
         )}
-      </Grid>
+      </Box>
     </LoadingPanel>
   );
 }

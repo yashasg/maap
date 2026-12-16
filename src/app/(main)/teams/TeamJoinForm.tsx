@@ -1,40 +1,42 @@
-import {
-  Button,
-  Form,
-  FormButtons,
-  FormField,
-  FormSubmitButton,
-  TextField,
-} from '@umami/react-zen';
+import { Button, Field, Input, Modal } from '@grafana/ui';
+import { useForm } from 'react-hook-form';
 import { useMessages, useUpdateQuery } from '@/components/hooks';
 
 export function TeamJoinForm({ onSave, onClose }: { onSave: () => void; onClose: () => void }) {
   const { t, labels, getErrorMessage } = useMessages();
-  const { mutateAsync, error, touch } = useUpdateQuery('/teams/join');
-
-  const handleSubmit = async (data: any) => {
-    await mutateAsync(data, {
-      onSuccess: async () => {
+  const { mutate, error, isPending, touch } = useUpdateQuery('/teams/join');
+  const {
+    register,
+    handleSubmit,
+    formState: { errors },
+  } = useForm<{ accessCode: string }>();
+  const submit = handleSubmit(data =>
+    mutate(data, {
+      onSuccess: () => {
         touch('teams:members');
-        onSave?.();
-        onClose?.();
+        onSave();
+        onClose();
       },
-    });
-  };
-
+    }),
+  );
   return (
-    <Form onSubmit={handleSubmit} error={getErrorMessage(error)}>
-      <FormField
+    <form onSubmit={submit}>
+      {error && <p role="alert">{getErrorMessage(error)}</p>}
+      <Field
         label={t(labels.accessCode)}
-        name="accessCode"
-        rules={{ required: t(labels.required) }}
+        invalid={!!errors.accessCode}
+        error={errors.accessCode?.message}
       >
-        <TextField autoComplete="off" />
-      </FormField>
-      <FormButtons>
-        <Button onPress={onClose}>{t(labels.cancel)}</Button>
-        <FormSubmitButton variant="primary">{t(labels.join)}</FormSubmitButton>
-      </FormButtons>
-    </Form>
+        <Input {...register('accessCode', { required: t(labels.required) })} autoComplete="off" />
+      </Field>
+      <Modal.ButtonRow>
+        <Button variant="secondary" disabled={isPending} onClick={onClose}>
+          {t(labels.cancel)}
+        </Button>
+        <Button type="submit" disabled={isPending} aria-busy={isPending}>
+          {t(labels.join)}
+        </Button>
+      </Modal.ButtonRow>
+    </form>
   );
 }

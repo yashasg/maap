@@ -1,6 +1,5 @@
 'use client';
-
-import { Button, Column, Label, Row, Text, TextField } from '@umami/react-zen';
+import { Button, Field, Input, Stack, Text } from '@grafana/ui';
 import { useState } from 'react';
 import { useMessages, useNavigation } from '@/components/hooks';
 import { ListFilter } from '@/components/icons';
@@ -20,13 +19,7 @@ function getMinDurationValue(value: unknown) {
   return Number(value) > 0 ? value : DEFAULT_MIN_DURATION;
 }
 
-function ReplayFilterForm({
-  minDuration,
-  onClose,
-}: {
-  minDuration: string;
-  onClose?: () => void;
-}) {
+function ReplayFilterForm({ minDuration, onClose }: { minDuration: string; onClose?: () => void }) {
   const { t, labels, messages } = useMessages();
   const { router, updateParams } = useNavigation();
   const [value, setValue] = useState(minDuration);
@@ -55,29 +48,34 @@ function ReplayFilterForm({
   };
 
   return (
-    <Column width="320px" gap="4">
-      <Column gap="2">
-        <Label>{t(labels.minDurationSeconds)}</Label>
-        <Text color="muted">{t(messages.replayMinDurationDescription)}</Text>
-        <TextField
-          value={value}
-          onChange={handleChange}
-          autoFocus
-          autoComplete="off"
-          inputMode="numeric"
-          placeholder="10"
-        />
-      </Column>
-      <Row alignItems="center" justifyContent="space-between" gap>
-        <Button onPress={handleReset}>{t(labels.reset)}</Button>
-        <Row alignItems="center" justifyContent="flex-end" gap>
-          <Button onPress={onClose}>{t(labels.cancel)}</Button>
-          <Button variant="primary" onPress={handleApply}>
+    <Stack direction="column" gap={2} width="min(320px, 100%)">
+      <Stack direction="column">
+        <Text color="secondary">{t(messages.replayMinDurationDescription)}</Text>
+        <Field label={t(labels.minDurationSeconds)} noMargin>
+          <Input
+            value={value}
+            onChange={e => handleChange(e.currentTarget.value)}
+            autoFocus
+            autoComplete="off"
+            inputMode="numeric"
+            placeholder="10"
+          />
+        </Field>
+      </Stack>
+      <Stack gap={1.5} alignItems="center" justifyContent="space-between">
+        <Button variant="secondary" onClick={handleReset}>
+          {t(labels.reset)}
+        </Button>
+        <Stack gap={1.5} alignItems="center" justifyContent="flex-end">
+          <Button variant="secondary" onClick={onClose}>
+            {t(labels.cancel)}
+          </Button>
+          <Button variant="primary" onClick={handleApply}>
             {t(labels.apply)}
           </Button>
-        </Row>
-      </Row>
-    </Column>
+        </Stack>
+      </Stack>
+    </Stack>
   );
 }
 

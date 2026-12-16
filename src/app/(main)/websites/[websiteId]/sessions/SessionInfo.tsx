@@ -1,4 +1,4 @@
-import { Column, Grid, Icon, Row, Text } from '@umami/react-zen';
+import { Stack, Text } from '@grafana/ui';
 import type { ReactNode } from 'react';
 import { DateDistance } from '@/components/common/DateDistance';
 import { Favicon } from '@/components/common/Favicon';
@@ -30,7 +30,13 @@ export function SessionInfo({ data }) {
   const stitchedSessionCount = data?.stitchedSessionCount;
 
   return (
-    <Grid columns="repeat(auto-fit, minmax(200px, 1fr)" gap>
+    <div
+      style={{
+        display: 'grid',
+        gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))',
+        gap: 12,
+      }}
+    >
       <Info label={t(labels.distinctId)} icon={<KeyRound />}>
         {distinctId ? <span style={{ overflowWrap: 'anywhere' }}>{distinctId}</span> : '—'}
       </Info>
@@ -99,11 +105,11 @@ export function SessionInfo({ data }) {
       </Info>
 
       {distinctId && stitchedSessionCount > 1 && (
-        <Info label="Linked sessions" icon={<Network />}>
+        <Info label="Linked sessions" icon={<Network width={16} height={16} />}>
           {stitchedSessionCount}
         </Info>
       )}
-    </Grid>
+    </div>
   );
 }
 
@@ -117,12 +123,16 @@ const Info = ({
   children: ReactNode;
 }) => {
   return (
-    <Column gap="2" minWidth="0">
+    <Stack direction="column" minWidth={0}>
       <Text weight="bold">{label}</Text>
-      <Row alignItems="center" gap>
-        {icon && <Icon>{icon}</Icon>}
+      <Stack gap={1.5} alignItems="center">
+        {icon && (
+          <span aria-hidden style={{ display: 'inline-flex', flexShrink: 0 }}>
+            {icon}
+          </span>
+        )}
         {children || '—'}
-      </Row>
-    </Column>
+      </Stack>
+    </Stack>
   );
 };

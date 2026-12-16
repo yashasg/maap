@@ -1,10 +1,26 @@
 import { enUS, fr } from 'date-fns/locale';
-import { describe, expect, test } from 'vitest';
-import { getDateLocale, getTextDirection } from './lang';
+import { describe, expect, test, vi } from 'vitest';
+import { getDateLocale, getTextDirection, loadDateLocale } from './lang';
 
 describe('getDateLocale', () => {
-  test('returns the configured date-fns locale', () => {
-    expect(getDateLocale('fr-FR')).toBe(fr);
+  test('returns the configured date-fns locale synchronously on the server', () => {
+    vi.stubGlobal('window', undefined);
+    try {
+      expect(getDateLocale('fr-FR')).toBe(fr);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  test('keeps both English conventions synchronous and shares browser locales across aliases', async () => {
+    expect(getDateLocale('en-GB').options.weekStartsOn).toBe(1);
+    expect(getDateLocale('en-US')).toBe(enUS);
+    await loadDateLocale('de-CH');
+    expect(getDateLocale('de-DE').code).toBe('de');
+    expect(getDateLocale('de-CH')).toBe(getDateLocale('de-DE'));
+    await loadDateLocale('ur-PK');
+    expect(getDateLocale('ur-PK').code).toBe('uk');
+    expect(getTextDirection('ur-PK')).toBe('rtl');
   });
 
   test('falls back to en-US for unknown locales', () => {

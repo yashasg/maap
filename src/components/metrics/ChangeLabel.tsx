@@ -1,27 +1,13 @@
-import { Icon, Row, type RowProps, Text } from '@umami/react-zen';
-import type { ReactNode } from 'react';
+import type { HTMLAttributes, ReactNode } from 'react';
 import { ArrowRight } from '@/components/icons';
-
-const STYLES = {
-  positive: {
-    color: `var(--zen-status-success)`,
-    background: `var(--zen-status-success-bg)`,
-  },
-  negative: {
-    color: `var(--zen-status-error)`,
-    background: `var(--zen-status-error-bg)`,
-  },
-  neutral: {
-    color: `var(--zen-fg-muted)`,
-    background: `var(--zen-surface-raised)`,
-  },
-};
 
 export function ChangeLabel({
   value,
-  size,
+  size = 'sm',
   reverseColors,
   children,
+  showPercentage,
+  style,
   ...props
 }: {
   value: number;
@@ -30,31 +16,40 @@ export function ChangeLabel({
   reverseColors?: boolean;
   showPercentage?: boolean;
   children?: ReactNode;
-} & RowProps) {
+} & HTMLAttributes<HTMLDivElement>) {
   const positive = value >= 0;
-  const negative = value < 0;
   const neutral = value === 0 || Number.isNaN(value);
-  const good = reverseColors ? negative : positive;
-
-  const style =
-    STYLES[good && 'positive'] || STYLES[!good && 'negative'] || STYLES[neutral && 'neutral'];
+  const good = reverseColors ? !positive : positive;
 
   return (
-    <Row
+    <div
       {...props}
-      style={style}
-      alignItems="center"
-      alignSelf="flex-start"
-      paddingX="2"
-      paddingY="1"
-      gap="2"
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        alignSelf: 'flex-start',
+        fontSize: '1rem',
+        lineHeight: '20px',
+        borderRadius: 'var(--gf-radius-sm)',
+        padding: '4px 8px',
+        gap: 8,
+        color: 'var(--gf-text-primary)',
+        background: neutral
+          ? 'var(--gf-background-secondary)'
+          : good
+            ? 'var(--gf-success-transparent)'
+            : 'var(--gf-error-transparent)',
+        ...style,
+      }}
     >
       {!neutral && (
-        <Icon rotate={positive ? -90 : 90} size={size}>
-          <ArrowRight />
-        </Icon>
+        <ArrowRight
+          color={good ? 'var(--gf-success-text)' : 'var(--gf-error-text)'}
+          size={{ xs: 12, sm: 16, md: 20, lg: 24 }[size]}
+          style={{ transform: `rotate(${positive ? -90 : 90}deg)` }}
+        />
       )}
-      <Text>{children || value}</Text>
-    </Row>
+      {children || value}
+    </div>
   );
 }

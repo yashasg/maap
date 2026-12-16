@@ -1,7 +1,7 @@
 'use client';
 import { useRouter } from 'next/navigation';
 import { useEffect } from 'react';
-import { useApi } from '@/components/hooks';
+import { useApi } from '@/components/hooks/useApi';
 import { removeClientAuthToken } from '@/lib/client';
 import { setUser } from '@/store/app';
 

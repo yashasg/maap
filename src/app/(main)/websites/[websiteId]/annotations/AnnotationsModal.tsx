@@ -1,18 +1,11 @@
-import {
-  Button,
-  Column,
-  DataColumn,
-  DataTable,
-  Heading,
-  Loading,
-  Row,
-  Text,
-} from '@umami/react-zen';
+import { Button, Stack, Text } from '@grafana/ui';
 import { useState } from 'react';
+import { PageLoading } from '@/app/PageLoading';
 import { formatAnnotationDate } from '@/components/charts/ChartAnnotationMarkers';
 import { Empty } from '@/components/common/Empty';
 import { IconLabel } from '@/components/common/IconLabel';
 import { Pager } from '@/components/common/Pager';
+import { RecordsTable } from '@/components/common/RecordsTable';
 import {
   useLocale,
   useMessages,
@@ -80,35 +73,39 @@ export function AnnotationsModal({
 
   if (view.mode !== 'list') {
     return (
-      <Column gap>
-        <Heading size="xl">{t(labels.notes)}</Heading>
+      <Stack direction="column" gap={1.5}>
+        <Text element="h2" variant="h3">
+          {t(labels.notes)}
+        </Text>
         <AnnotationEditForm
           websiteId={websiteId}
           annotation={view.mode === 'edit' ? view.annotation : undefined}
           onSave={showList}
           onClose={showList}
         />
-      </Column>
+      </Stack>
     );
   }
 
   if (isLoading && !data) {
-    return <Loading placement="absolute" />;
+    return <PageLoading />;
   }
 
   const rows: Annotation[] = data?.data || [];
 
   return (
-    <Column gap flexGrow={1}>
-      <Row alignItems="center" justifyContent="space-between">
-        <Heading size="xl">{t(labels.notes)}</Heading>
+    <Stack direction="column" gap={1.5} grow={1}>
+      <Stack gap={0} alignItems="center" justifyContent="space-between">
+        <Text element="h2" variant="h3">
+          {t(labels.notes)}
+        </Text>
         {!share && (
-          <Button variant="primary" onPress={() => setView({ mode: 'add' })}>
+          <Button variant="primary" onClick={() => setView({ mode: 'add' })}>
             <Plus />
             {t(labels.addNote)}
           </Button>
         )}
-      </Row>
+      </Stack>
       <FilterButtons
         value={filter}
         onChange={handleFilterChange}
@@ -120,45 +117,66 @@ export function AnnotationsModal({
       {rows.length === 0 ? (
         <Empty />
       ) : (
-        <DataTable data={rows} displayMode={isMobile ? 'cards' : 'table'}>
-          <DataColumn id="date" label={t(labels.date)} width="200px">
-            {(row: Annotation) => (
-              <Button onPress={() => handleSelect(row)}>
-                {formatAnnotationDate(
-                  { id: row.id, date: toLocalDate(row), label: row.note, allDay: row.allDay },
-                  locale,
-                )}
-              </Button>
-            )}
-          </DataColumn>
-          <DataColumn id="note" label={t(labels.note)}>
-            {(row: Annotation) => <Text style={{ whiteSpace: 'pre-wrap' }}>{row.note}</Text>}
-          </DataColumn>
-          {!share && (
-            <DataColumn id="action" align="end" width="100px">
-              {(row: Annotation) => (
-                <Row>
-                  <Button
-                    variant="quiet"
-                    onPress={() => setView({ mode: 'edit', annotation: row })}
-                  >
-                    <IconLabel icon={<Edit />} />
-                  </Button>
-                  <AnnotationDeleteButton annotationId={row.id} websiteId={websiteId} />
-                </Row>
-              )}
-            </DataColumn>
-          )}
-        </DataTable>
+        <RecordsTable
+          data={rows}
+          displayMode={isMobile ? 'cards' : 'table'}
+          getRowId={row => row.id}
+          columns={[
+            {
+              id: 'date',
+              label: t(labels.date),
+              width: '200px',
+              render: (row: Annotation) => (
+                <Button onClick={() => handleSelect(row)}>
+                  {formatAnnotationDate(
+                    { id: row.id, date: toLocalDate(row), label: row.note, allDay: row.allDay },
+                    locale,
+                  )}
+                </Button>
+              ),
+            },
+            {
+              id: 'note',
+              label: t(labels.note),
+              render: (row: Annotation) => (
+                <span style={{ whiteSpace: 'pre-wrap' }}>
+                  <Text>{row.note}</Text>
+                </span>
+              ),
+            },
+            ...(!share
+              ? [
+                  {
+                    id: 'action',
+                    align: 'end' as const,
+                    width: '100px',
+                    render: (row: Annotation) => (
+                      <Stack gap={0}>
+                        <Button
+                          variant="secondary"
+                          fill="text"
+                          aria-label={t(labels.edit)}
+                          onClick={() => setView({ mode: 'edit', annotation: row })}
+                        >
+                          <IconLabel icon={<Edit />} />
+                        </Button>
+                        <AnnotationDeleteButton annotationId={row.id} websiteId={websiteId} />
+                      </Stack>
+                    ),
+                  },
+                ]
+              : []),
+          ]}
+        />
       )}
       {data?.count > PAGE_SIZE && (
         <Pager page={page} pageSize={PAGE_SIZE} count={data.count} onPageChange={setPage} />
       )}
       {onClose && (
-        <Row justifyContent="flex-end" style={{ marginTop: 'auto' }}>
-          <Button onPress={onClose}>{t(labels.close)}</Button>
-        </Row>
+        <div style={{ display: 'flex', marginTop: 'auto', justifyContent: 'flex-end' }}>
+          <Button onClick={onClose}>{t(labels.close)}</Button>
+        </div>
       )}
-    </Column>
+    </Stack>
   );
 }

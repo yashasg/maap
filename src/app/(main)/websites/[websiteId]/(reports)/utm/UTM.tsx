@@ -1,10 +1,11 @@
-import { Column, Grid, Heading, Text } from '@umami/react-zen';
+import { Grid, Stack, Text, useTheme2 } from '@grafana/ui';
 import { PieChart } from '@/components/charts/PieChart';
 import { LoadingPanel } from '@/components/common/LoadingPanel';
 import { Panel } from '@/components/common/Panel';
 import { useMessages, useUTMMetricsQuery } from '@/components/hooks';
 import { ListTable } from '@/components/metrics/ListTable';
-import { CHART_COLORS, UTM_PARAMS } from '@/lib/constants';
+import { getSeriesColors } from '@/lib/colors';
+import { UTM_PARAMS } from '@/lib/constants';
 
 export interface UTMProps {
   websiteId: string;
@@ -14,11 +15,11 @@ export interface UTMProps {
 
 export function UTM(props: UTMProps) {
   return (
-    <Column gap>
+    <Stack direction="column" gap={1.5}>
       {UTM_PARAMS.map(param => (
         <UTMDimension key={param} {...props} param={param} />
       ))}
-    </Column>
+    </Stack>
   );
 }
 
@@ -29,12 +30,13 @@ function UTMDimension({ websiteId, startDate, endDate, param }: UTMProps & { par
     error,
     isLoading,
   } = useUTMMetricsQuery({ websiteId, startDate, endDate, type: param });
+  const seriesColors = getSeriesColors(useTheme2());
   const chartData = {
     labels: items.map(({ utm }) => utm),
     datasets: [
       {
         data: items.map(({ views }) => views),
-        backgroundColor: CHART_COLORS,
+        backgroundColor: seriesColors,
         borderWidth: 0,
       },
     ],
@@ -46,11 +48,11 @@ function UTMDimension({ websiteId, startDate, endDate, param }: UTMProps & { par
   return (
     <LoadingPanel data={items} isLoading={isLoading} error={error} minHeight="300px">
       <Panel>
-        <Grid columns={{ base: '1fr', md: '1fr 1fr' }} gap="6">
-          <Column>
-            <Heading>
-              <Text transform="capitalize">{param.replace(/^utm_/, '')}</Text>
-            </Heading>
+        <Grid columns={{ xs: 1, md: 2 }} gap={3}>
+          <Stack direction="column" gap={0}>
+            <Text element="h2">
+              <span style={{ textTransform: 'capitalize' }}>{param.replace(/^utm_/, '')}</span>
+            </Text>
             <ListTable
               metric={t(labels.views)}
               data={items.map(({ utm, views }) => ({
@@ -59,10 +61,10 @@ function UTMDimension({ websiteId, startDate, endDate, param }: UTMProps & { par
                 percent: (views / total) * 100,
               }))}
             />
-          </Column>
-          <Column>
+          </Stack>
+          <Stack direction="column" gap={0}>
             <PieChart type="doughnut" chartData={chartData} />
-          </Column>
+          </Stack>
         </Grid>
       </Panel>
     </LoadingPanel>

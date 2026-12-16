@@ -1,17 +1,5 @@
 'use client';
-import {
-  Column,
-  Grid,
-  Heading,
-  ListItem,
-  Row,
-  Select,
-  Tab,
-  TabList,
-  TabPanel,
-  Tabs,
-  Text,
-} from '@umami/react-zen';
+import { Box, Combobox, Field, Stack, Text, useTheme2 } from '@grafana/ui';
 import { colord } from 'colord';
 import { useCallback, useMemo, useState } from 'react';
 import { BarChart } from '@/components/charts/BarChart';
@@ -19,6 +7,7 @@ import { Badge } from '@/components/common/Badge';
 import { GridRow } from '@/components/common/GridRow';
 import { LoadingPanel } from '@/components/common/LoadingPanel';
 import { Panel } from '@/components/common/Panel';
+import { ReportTabs } from '@/components/common/ReportTabs';
 import {
   useBarDrillDown,
   useLocale,
@@ -32,7 +21,8 @@ import { MetricCard } from '@/components/metrics/MetricCard';
 import { MetricLabel } from '@/components/metrics/MetricLabel';
 import { MetricsBar } from '@/components/metrics/MetricsBar';
 import { renderDateLabels } from '@/lib/charts';
-import { CHART_COLORS, WEB_VITALS_THRESHOLDS } from '@/lib/constants';
+import { getSeriesColors } from '@/lib/colors';
+import { WEB_VITALS_THRESHOLDS } from '@/lib/constants';
 import { generateTimeSeries } from '@/lib/date';
 import { formatLongNumber } from '@/lib/format';
 import styles from './Performance.module.css';
@@ -107,12 +97,14 @@ export function Performance({ websiteId, startDate, endDate, unit }: Performance
   const data = chart.data;
   const chartMetric = useShownMetric(selectedMetric, chart.isPlaceholderData);
 
+  const theme = useTheme2();
+  const seriesColors = useMemo(() => getSeriesColors(theme), [theme]);
   const chartData: any = useMemo(() => {
     if (!data?.chart) return { datasets: [] };
 
-    const p50Color = colord(CHART_COLORS[0]);
-    const p75Color = colord(CHART_COLORS[1]);
-    const p95Color = colord(CHART_COLORS[2]);
+    const p50Color = colord(seriesColors[0]);
+    const p75Color = colord(seriesColors[1]);
+    const p95Color = colord(seriesColors[2]);
 
     return {
       datasets: [
@@ -169,26 +161,22 @@ export function Performance({ websiteId, startDate, endDate, unit }: Performance
         },
       ],
     };
-  }, [data, startDate, endDate, unit]);
+  }, [seriesColors, data, startDate, endDate, unit]);
 
   const renderXLabel = useCallback(renderDateLabels(unit, locale), [unit, locale]);
 
   return (
-    <Column gap>
-      <Grid columns="280px" gap>
-        <Select
-          label="Percentile"
-          value={selectedPercentile}
-          onChange={value => setSelectedPercentile(value as 'p50' | 'p75' | 'p95')}
-        >
-          {PERCENTILES.map(({ id, label }) => (
-            <ListItem key={id} id={id}>
-              {label}
-            </ListItem>
-          ))}
-        </Select>
-      </Grid>
-      <Column gap>
+    <Stack direction="column" gap={1.5}>
+      <Box width="100%" maxWidth="280px">
+        <Field label="Percentile" noMargin>
+          <Combobox
+            value={selectedPercentile}
+            onChange={({ value }) => setSelectedPercentile(value)}
+            options={PERCENTILES.map(({ id, label }) => ({ value: id, label }))}
+          />
+        </Field>
+      </Box>
+      <Stack direction="column" gap={1.5}>
         <LoadingPanel data={stats.data} isLoading={stats.isLoading} error={stats.error}>
           <MetricsBar>
             {METRICS.map(metric => {
@@ -215,15 +203,17 @@ export function Performance({ websiteId, startDate, endDate, unit }: Performance
         </LoadingPanel>
         <LoadingPanel data={chart.data} isLoading={chart.isLoading} error={chart.error}>
           <Panel>
-            <Column gap="4" padding="4">
-              <Row justifyContent="space-between" alignItems="center">
+            <Box display="flex" direction="column" gap={2} padding={2}>
+              <Stack gap={0} justifyContent="space-between" alignItems="center">
                 <Text weight="bold">{METRIC_LABELS[chartMetric]}</Text>
-                <Row gap="4">
-                  <Text size="sm" className={styles.sampleCount}>
-                    {t(labels.sampleSize)}: {formatLongNumber(stats.data?.count || 0)}
-                  </Text>
-                </Row>
-              </Row>
+                <Stack gap={2}>
+                  <span className={styles.sampleCount}>
+                    <Text variant="bodySmall">
+                      {t(labels.sampleSize)}: {formatLongNumber(stats.data?.count || 0)}
+                    </Text>
+                  </span>
+                </Stack>
+              </Stack>
               <BarChart
                 chartData={chartData}
                 minDate={startDate}
@@ -239,59 +229,73 @@ export function Performance({ websiteId, startDate, endDate, unit }: Performance
                 height="400px"
                 onBarClick={handleBarClick}
               />
-            </Column>
+            </Box>
           </Panel>
         </LoadingPanel>
         <GridRow layout="two">
           <Panel>
-            <Tabs>
-              <Heading size="2xl">{t(labels.pages)}</Heading>
-              <TabList>
-                <Tab id="path">{t(labels.path)}</Tab>
-                <Tab id="title">{t(labels.pageTitle)}</Tab>
-              </TabList>
-              <TabPanel id="path">
-                <PerformanceMetricsTable
-                  params={{ ...queryParams, metric: selectedMetric, type: 'path' }}
-                  percentile={selectedPercentile}
-                  renderLabel={({ label }: { label: string }) => <Text>{label}</Text>}
-                />
-              </TabPanel>
-              <TabPanel id="title">
-                <PerformanceMetricsTable
-                  params={{ ...queryParams, metric: selectedMetric, type: 'title' }}
-                  percentile={selectedPercentile}
-                  renderLabel={(row: any) => <MetricLabel type="title" data={row} />}
-                />
-              </TabPanel>
-            </Tabs>
+            <Text element="h2">{t(labels.pages)}</Text>
+            <ReportTabs
+              aria-label={t(labels.pages)}
+              items={[
+                {
+                  id: 'path',
+                  label: t(labels.path),
+                  content: (
+                    <PerformanceMetricsTable
+                      params={{ ...queryParams, metric: selectedMetric, type: 'path' }}
+                      percentile={selectedPercentile}
+                      renderLabel={({ label }: { label: string }) => <Text>{label}</Text>}
+                    />
+                  ),
+                },
+                {
+                  id: 'title',
+                  label: t(labels.pageTitle),
+                  content: (
+                    <PerformanceMetricsTable
+                      params={{ ...queryParams, metric: selectedMetric, type: 'title' }}
+                      percentile={selectedPercentile}
+                      renderLabel={(row: any) => <MetricLabel type="title" data={row} />}
+                    />
+                  ),
+                },
+              ]}
+            />
           </Panel>
           <Panel>
-            <Tabs>
-              <Heading size="2xl">{t(labels.environment)}</Heading>
-              <TabList>
-                <Tab id="device">{t(labels.device)}</Tab>
-                <Tab id="browser">{t(labels.browser)}</Tab>
-              </TabList>
-              <TabPanel id="device">
-                <PerformanceMetricsTable
-                  params={{ ...queryParams, metric: selectedMetric, type: 'device' }}
-                  percentile={selectedPercentile}
-                  renderLabel={(row: any) => <MetricLabel type="device" data={row} />}
-                />
-              </TabPanel>
-              <TabPanel id="browser">
-                <PerformanceMetricsTable
-                  params={{ ...queryParams, metric: selectedMetric, type: 'browser' }}
-                  percentile={selectedPercentile}
-                  renderLabel={(row: any) => <MetricLabel type="browser" data={row} />}
-                />
-              </TabPanel>
-            </Tabs>
+            <Text element="h2">{t(labels.environment)}</Text>
+            <ReportTabs
+              aria-label={t(labels.environment)}
+              items={[
+                {
+                  id: 'device',
+                  label: t(labels.device),
+                  content: (
+                    <PerformanceMetricsTable
+                      params={{ ...queryParams, metric: selectedMetric, type: 'device' }}
+                      percentile={selectedPercentile}
+                      renderLabel={(row: any) => <MetricLabel type="device" data={row} />}
+                    />
+                  ),
+                },
+                {
+                  id: 'browser',
+                  label: t(labels.browser),
+                  content: (
+                    <PerformanceMetricsTable
+                      params={{ ...queryParams, metric: selectedMetric, type: 'browser' }}
+                      percentile={selectedPercentile}
+                      renderLabel={(row: any) => <MetricLabel type="browser" data={row} />}
+                    />
+                  ),
+                },
+              ]}
+            />
           </Panel>
         </GridRow>
-      </Column>
-    </Column>
+      </Stack>
+    </Stack>
   );
 }
 

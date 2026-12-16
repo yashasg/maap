@@ -1,4 +1,3 @@
-import { Row } from '@umami/react-zen';
 import type { ReactNode } from 'react';
 import { CircleHelp } from '@/components/icons';
 
@@ -18,7 +17,7 @@ export function TypeIcon({
   const blank = `${process.env.basePath || ''}/images/${type}/unknown.png`;
 
   return (
-    <Row gap="3" alignItems="center">
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 12, flexShrink: 0 }}>
       {showUnknown ? (
         <CircleHelp size={16} />
       ) : (
@@ -37,6 +36,6 @@ export function TypeIcon({
         />
       )}
       {children}
-    </Row>
+    </span>
   );
 }

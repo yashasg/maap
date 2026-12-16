@@ -1,18 +1,20 @@
 'use client';
 
-import { Button, Column, Grid, Icon, Row, Text } from '@umami/react-zen';
+import { Box, Button, Stack, Text, useTheme2 } from '@grafana/ui';
 import { useCallback, useMemo } from 'react';
 import { BarChart } from '@/components/charts/BarChart';
 import { LinkButton } from '@/components/common/LinkButton';
 import { LoadingPanel } from '@/components/common/LoadingPanel';
 import { PageHeader } from '@/components/common/PageHeader';
 import { useDateParameters, useLocale, usePropertySeriesQuery } from '@/components/hooks';
-import { ExternalLink, RefreshCw } from '@/components/icons';
+import { ExternalLink } from '@/components/icons';
 import { ListTable } from '@/components/metrics/ListTable';
 import { renderDateLabels } from '@/lib/charts';
-import { CHART_COLORS, DATA_TYPE, OPERATORS } from '@/lib/constants';
+import { getSeriesColors } from '@/lib/colors';
+import { DATA_TYPE, OPERATORS } from '@/lib/constants';
 import { generateTimeSeries } from '@/lib/date';
 import type { EventDataSeriesPoint, PropertyFilter } from '@/lib/types';
+import layout from '../ReportLayout.module.css';
 
 const ERROR_EVENT = 'TelemetryDeck.Error.occurred';
 const ERROR_ID_PROPERTY = 'TelemetryDeck.Error.id';
@@ -85,41 +87,44 @@ export default function ErrorsScreen({ websiteId }: { websiteId: string }) {
   };
 
   return (
-    <Column gap="4" minWidth="0">
+    <Stack direction="column" gap={2} minWidth={0}>
       <PageHeader
         title="Errors"
         description="Find the native app errors reported most often and see when they occurred."
         showBorder={false}
       >
-        <Row gap="2" wrap="wrap">
-          <Button variant="quiet" isDisabled={isRefreshing} onPress={refresh}>
-            <Icon>
-              <RefreshCw />
-            </Icon>
-            <Text>{isRefreshing ? 'Refreshing' : 'Refresh'}</Text>
+        <Stack wrap="wrap">
+          <Button
+            icon="sync"
+            variant="secondary"
+            fill="text"
+            disabled={isRefreshing}
+            onClick={refresh}
+          >
+            {isRefreshing ? 'Refreshing' : 'Refresh'}
           </Button>
           <LinkButton href={ERROR_DOCUMENTATION} target="_blank" asAnchor variant="outline">
-            <Icon>
-              <ExternalLink />
-            </Icon>
-            <Text>Open documentation</Text>
+            <ExternalLink size={16} aria-hidden />
+            Open documentation
           </LinkButton>
-        </Row>
+        </Stack>
       </PageHeader>
 
-      <Text color="muted" style={{ maxWidth: '65ch' }}>
-        Overall includes every <strong>{ERROR_EVENT}</strong> signal with a stored error ID,
-        including uncategorized errors. Category reports use the SDK values{' '}
-        <strong>thrown-exception</strong>, <strong>user-input</strong>, and{' '}
-        <strong>app-state</strong>. Browser JavaScript issue reports are not included.
-      </Text>
+      <div style={{ maxWidth: '65ch' }}>
+        <Text color="secondary">
+          Overall includes every <strong>{ERROR_EVENT}</strong> signal with a stored error ID,
+          including uncategorized errors. Category reports use the SDK values{' '}
+          <strong>thrown-exception</strong>, <strong>user-input</strong>, and{' '}
+          <strong>app-state</strong>. Browser JavaScript issue reports are not included.
+        </Text>
+      </div>
 
-      <Column gap="6">
+      <Stack direction="column" gap={3}>
         {reports.map(({ definition, query }) => (
           <ErrorReportPair key={definition.key} label={definition.label} query={query} />
         ))}
-      </Column>
-    </Column>
+      </Stack>
+    </Stack>
   );
 }
 
@@ -146,25 +151,27 @@ function ErrorReportPair({
   const endDate = useMemo(() => new Date(endAt), [endAt]);
   const report = useMemo(() => buildErrorReport(query.data), [query.data]);
   const renderXLabel = useCallback(renderDateLabels(unit, locale), [locale, unit]);
+  const theme = useTheme2();
+  const seriesColors = useMemo(() => getSeriesColors(theme), [theme]);
   const chartData = useMemo(
     () => ({
       datasets: [
         {
           label: 'occurrences',
           data: generateTimeSeries(report.history, startDate, endDate, unit, dateLocale),
-          backgroundColor: CHART_COLORS[0],
-          borderColor: CHART_COLORS[0],
+          backgroundColor: seriesColors[0],
+          borderColor: seriesColors[0],
           borderWidth: 1,
         },
       ],
     }),
-    [dateLocale, endDate, report.history, startDate, unit],
+    [seriesColors, dateLocale, endDate, report.history, startDate, unit],
   );
   const emptyMessage = `No ${label.toLowerCase()} with a stored error ID were reported in this range.`;
 
   return (
     <section aria-label={`${label} reports`}>
-      <Grid columns={{ base: '1fr', lg: 'minmax(0, 1fr) minmax(0, 1.15fr)' }} gap="3">
+      <div className={layout.errors}>
         <ReportPanel
           title={`Most Frequent ${label}`}
           total={report.total}
@@ -196,7 +203,7 @@ function ErrorReportPair({
             height="280px"
           />
         </ReportPanel>
-      </Grid>
+      </div>
     </section>
   );
 }
@@ -214,27 +221,39 @@ function ReportPanel({
   emptyMessage: string;
   children: React.ReactNode;
 }) {
+  const theme = useTheme2();
   return (
-    <Column
-      border
-      borderRadius
-      backgroundColor="surface"
-      minHeight="360px"
-      minWidth="0"
-      overflow="hidden"
+    <div
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        minWidth: '0',
+        minHeight: '360px',
+        overflow: 'hidden',
+        backgroundColor: theme.colors.background.primary,
+        border: `1px solid ${theme.colors.border.weak}`,
+        borderRadius: theme.shape.radius.default,
+      }}
     >
-      <Row alignItems="center" justifyContent="space-between" gap="3" padding="4" border="bottom">
+      <div
+        style={{
+          display: 'flex',
+          gap: 12,
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          padding: 16,
+          borderBottom: `1px solid ${theme.colors.border.weak}`,
+        }}
+      >
         <Text weight="bold">{title}</Text>
         {!query.isLoading && !query.error && (
-          <Text
-            color="muted"
-            size="sm"
-            style={{ fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}
-          >
-            {total.toLocaleString()} {total === 1 ? 'occurrence' : 'occurrences'}
-          </Text>
+          <div style={{ fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>
+            <Text color="secondary" variant="bodySmall">
+              {total.toLocaleString()} {total === 1 ? 'occurrence' : 'occurrences'}
+            </Text>
+          </div>
         )}
-      </Row>
+      </div>
       <LoadingPanel
         data={query.data}
         error={query.error}
@@ -243,15 +262,23 @@ function ReportPanel({
         minHeight="300px"
         padding="4"
         renderEmpty={() => (
-          <Column alignItems="center" justifyContent="center" minHeight="280px" padding="4">
-            <Text color="muted" align="center">
+          <Box
+            display="flex"
+            direction="column"
+            gap={0}
+            alignItems="center"
+            justifyContent="center"
+            minHeight="280px"
+            padding={2}
+          >
+            <Text color="secondary" textAlignment="center">
               {emptyMessage}
             </Text>
-          </Column>
+          </Box>
         )}
       >
         {children}
       </LoadingPanel>
-    </Column>
+    </div>
   );
 }

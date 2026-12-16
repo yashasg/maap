@@ -1,12 +1,12 @@
-import { Column, Grid, Row, Skeleton, Text } from '@umami/react-zen';
 import { useSpring, useTransform } from 'motion/react';
 import { type ReactNode, useEffect } from 'react';
 import { List, type RowComponentProps } from 'react-window';
 import { AnimatedDiv } from '@/components/common/AnimatedDiv';
 import { Empty } from '@/components/common/Empty';
-import { useMessages, useMobile } from '@/components/hooks';
+import { useMessages } from '@/components/hooks';
 import { useReducedMotion } from '@/components/hooks/useReducedMotion';
 import { formatLongNumber } from '@/lib/format';
+import styles from './ListTable.module.css';
 
 const ITEM_SIZE = 30;
 
@@ -16,36 +16,27 @@ export function ListTableSkeleton({
   itemCount = 10,
   showPercentage = true,
 }: Pick<ListTableProps, 'title' | 'metric' | 'itemCount' | 'showPercentage'>) {
-  const { t, labels } = useMessages();
   return (
-    <Column gap role="status" aria-label={t(labels.loading)} data-report-skeleton="table">
-      <Grid columns="1fr 100px" paddingLeft="2" alignItems="center" aria-hidden>
-        {title ? <Text weight="bold">{title}</Text> : <Skeleton width="40%" />}
-        {metric ? (
-          <Text weight="bold" align="center">
-            {metric}
-          </Text>
-        ) : (
-          <Skeleton />
-        )}
-      </Grid>
-      <Column gap="1" aria-hidden>
+    <div className={styles.table} role="status" aria-label="Loading" data-report-skeleton="table">
+      <div className={styles.header} aria-hidden>
+        {title ? <strong>{title}</strong> : <span data-slot="skeleton" style={{ width: '40%' }} />}
+        {metric ? <strong>{metric}</strong> : <span data-slot="skeleton" />}
+      </div>
+      <div className={styles.rows} aria-hidden>
         {Array.from({ length: itemCount }, (_, index) => (
-          <Grid
+          <div
             key={index}
-            columns={showPercentage ? '1fr 50px 50px' : '1fr 100px'}
-            height={`${ITEM_SIZE}px`}
-            paddingLeft="2"
-            alignItems="center"
-            gap
+            className={styles.row}
+            data-percentage={showPercentage}
+            style={{ height: ITEM_SIZE }}
           >
-            <Skeleton width="60%" />
-            <Skeleton width="75%" />
-            {showPercentage && <Skeleton width="75%" />}
-          </Grid>
+            <span data-slot="skeleton" style={{ width: '60%' }} />
+            <span data-slot="skeleton" />
+            {showPercentage && <span data-slot="skeleton" />}
+          </div>
         ))}
-      </Column>
-    </Column>
+      </div>
+    </div>
   );
 }
 
@@ -82,7 +73,6 @@ export function ListTable({
   formatCount,
 }: ListTableProps) {
   const { t, labels } = useMessages();
-  const { isPhone } = useMobile();
   const reducedMotion = useReducedMotion();
 
   const getRow = (row: ListData, index: number) => {
@@ -98,7 +88,6 @@ export function ListTable({
         showPercentage={showPercentage}
         change={renderChange ? renderChange(row, index) : null}
         formatCount={formatCount}
-        isPhone={isPhone}
       />
     );
   };
@@ -108,19 +97,12 @@ export function ListTable({
   };
 
   return (
-    <Column gap>
-      <Grid
-        alignItems="center"
-        justifyContent="space-between"
-        paddingLeft="2"
-        columns={'1fr 100px'}
-      >
-        <Text weight="bold">{title}</Text>
-        <Text weight="bold" align="center">
-          {metric}
-        </Text>
-      </Grid>
-      <Column gap="1">
+    <div className={styles.table}>
+      <div className={styles.header}>
+        <strong>{title}</strong>
+        <strong>{metric}</strong>
+      </div>
+      <div className={styles.rows}>
         {data?.length === 0 && <Empty />}
         {virtualize && data.length > 0 ? (
           <List
@@ -134,8 +116,8 @@ export function ListTable({
         ) : (
           data.map(getRow)
         )}
-      </Column>
-    </Column>
+      </div>
+    </div>
   );
 }
 
@@ -147,7 +129,6 @@ const AnimatedRow = ({
   animate,
   showPercentage = true,
   formatCount,
-  isPhone,
 }: {
   label: ReactNode;
   value?: number;
@@ -156,7 +137,6 @@ const AnimatedRow = ({
   animate: boolean;
   showPercentage?: boolean;
   formatCount?: (n: number) => string;
-  isPhone: boolean;
 }) => {
   const y = !Number.isNaN(value) ? value : 0;
   const ySpring = useSpring(y, { stiffness: 170, damping: 26 });
@@ -175,44 +155,19 @@ const AnimatedRow = ({
   }, [y, percent, animate, ySpring, widthSpring]);
 
   return (
-    <Grid
-      columns={showPercentage ? '1fr 50px 50px' : '1fr 100px'}
-      paddingLeft="2"
-      alignItems="center"
-      borderRadius
-      gap
-      hover={{ backgroundColor: 'surface-sunken' }}
-    >
-      <Row alignItems="center">
-        <Text truncate={true} style={{ maxWidth: isPhone ? '200px' : '400px' }}>
-          {label}
-        </Text>
-      </Row>
-      <Row
-        alignItems="center"
-        height="30px"
-        justifyContent={showPercentage ? 'flex-end' : 'center'}
-      >
+    <div className={styles.row} data-percentage={showPercentage} style={{ height: ITEM_SIZE }}>
+      <div className={styles.label}>{label}</div>
+      <div className={styles.count}>
         {change}
-        <Text weight="bold">
-          <AnimatedDiv title={String(value)}>
-            {animate ? yText : formatCount ? formatCount(y) : formatLongNumber(y)}
-          </AnimatedDiv>
-        </Text>
-      </Row>
+        <AnimatedDiv style={{ fontWeight: 'bold' }} title={String(value)}>
+          {animate ? yText : formatCount ? formatCount(y) : formatLongNumber(y)}
+        </AnimatedDiv>
+      </div>
       {showPercentage && (
-        <Row
-          alignItems="center"
-          justifyContent="flex-start"
-          position="relative"
-          border="left"
-          borderColor="strong"
-          color="muted"
-          paddingLeft="3"
-        >
-          <AnimatedDiv>{animate ? widthText : `${percent?.toFixed?.(0)}%`}</AnimatedDiv>
-        </Row>
+        <AnimatedDiv className={styles.percent}>
+          {animate ? widthText : `${percent?.toFixed?.(0)}%`}
+        </AnimatedDiv>
       )}
-    </Grid>
+    </div>
   );
 };

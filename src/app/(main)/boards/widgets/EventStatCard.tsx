@@ -1,6 +1,6 @@
 'use client';
 
-import { Button, Loading } from '@umami/react-zen';
+import { Button } from '@grafana/ui';
 import { EmptyPlaceholder } from '@/components/common/EmptyPlaceholder';
 import { useApi } from '@/components/hooks/useApi';
 import { useDateParameters } from '@/components/hooks/useDateParameters';
@@ -71,7 +71,7 @@ export function EventStatCard({
   if (numerator.isLoading || (mode === 'ratio' && denominator.isLoading)) {
     return (
       <div className={styles.state} role="status" aria-label="Loading event statistic">
-        <Loading icon="dots" placement="center" />
+        <progress aria-hidden="true" />
       </div>
     );
   }
@@ -90,7 +90,7 @@ export function EventStatCard({
         description={errorInfo.description}
       >
         {errorInfo.retryable && (numerator.refetch || denominator.refetch) && (
-          <Button size="sm" variant="quiet" onPress={retry}>
+          <Button size="sm" fill="text" onClick={retry}>
             Try again
           </Button>
         )}

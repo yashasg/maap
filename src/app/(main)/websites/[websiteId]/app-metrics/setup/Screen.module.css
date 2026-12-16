@@ -19,37 +19,32 @@
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   min-width: 0;
   overflow: hidden;
-  border-radius: 0.5rem;
-  background: var(--zen-surface-sunken);
+  border-radius: var(--gf-radius-default);
+  background: var(--gf-background-secondary);
 }
 
 .valueCard {
   display: grid;
-  gap: 0.5rem;
+  gap: 8px;
   min-width: 0;
   padding: 1rem;
 }
 
 .valueCard + .valueCard {
-  border-left: 1px solid var(--zen-border);
+  border-left: 1px solid var(--gf-border-weak);
 }
 
 .valueRow {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 8px;
   min-width: 0;
-}
-
-.codeValue,
-.codeBlock {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
 .codeValue {
   min-width: 0;
   overflow: hidden;
-  color: var(--zen-fg);
+  color: var(--gf-text-primary);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -57,13 +52,13 @@
 .valueRow > button,
 .copyButton button {
   flex-shrink: 0;
-  min-width: 2.75rem;
-  min-height: 2.75rem;
+  min-width: 44px;
+  min-height: 44px;
 }
 
 .steps {
   display: grid;
-  gap: 1.5rem;
+  gap: 16px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -74,7 +69,7 @@
   display: grid;
   grid-template-columns: 2rem minmax(0, 1fr);
   align-items: start;
-  gap: 0.75rem;
+  gap: 8px;
   min-width: 0;
   counter-increment: setup-step;
 }
@@ -84,9 +79,9 @@
   width: 2rem;
   height: 2rem;
   place-items: center;
-  border-radius: 999px;
-  color: var(--zen-primary-fg);
-  background: var(--zen-primary);
+  border-radius: var(--gf-radius-default);
+  color: var(--gf-primary-contrastText);
+  background: var(--gf-primary-main);
   content: counter(setup-step);
   font-weight: 700;
 }
@@ -111,11 +106,11 @@
   margin: 0;
   padding: 1rem 3.5rem 1rem 1rem;
   overflow-x: auto;
-  border: 1px solid var(--zen-border);
-  border-radius: 0.5rem;
-  color: var(--zen-fg);
-  background: var(--zen-surface-sunken);
-  font-size: 0.8125rem;
+  border: 1px solid var(--gf-border-weak);
+  border-radius: var(--gf-radius-default);
+  color: var(--gf-text-primary);
+  background: var(--gf-background-secondary);
+  font-size: 0.857rem;
   line-height: 1.55;
   white-space: pre;
 }
@@ -126,7 +121,7 @@
   }
 
   .valueCard + .valueCard {
-    border-top: 1px solid var(--zen-border);
+    border-top: 1px solid var(--gf-border-weak);
     border-left: 0;
   }
 

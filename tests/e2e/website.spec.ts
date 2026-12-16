@@ -117,7 +117,7 @@ test.describe('Website tests', () => {
         ).toBeLessThan(400);
         const targets = page
           .locator(
-            'main button, main summary, select, article a[data-test], button[data-slot], input[type=search]',
+            'header button, main button, main summary, select, article a[data-test], button[data-slot], input[type=search]',
           )
           .filter({ visible: true });
         expect(

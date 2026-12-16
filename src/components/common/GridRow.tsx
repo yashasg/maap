@@ -1,32 +1,20 @@
-import { Grid } from '@umami/react-zen';
-
-const LAYOUTS = {
-  one: { columns: '1fr' },
-  two: {
-    columns: {
-      base: '1fr',
-      md: 'repeat(auto-fill, minmax(560px, 1fr))',
-    },
-  },
-  three: {
-    columns: {
-      base: '1fr',
-      md: 'repeat(auto-fill, minmax(360px, 1fr))',
-    },
-  },
-  'one-two': { columns: { base: '1fr', md: 'repeat(3, 1fr)' } },
-  'two-one': { columns: { base: '1fr', md: 'repeat(3, 1fr)' } },
-};
+import type { CSSProperties, ReactNode } from 'react';
+import styles from './Page.module.css';
 
 export function GridRow(props: {
   layout?: 'one' | 'two' | 'three' | 'one-two' | 'two-one' | 'compare';
   className?: string;
-  children?: any;
+  minHeight?: CSSProperties['minHeight'];
+  children?: ReactNode;
 }) {
-  const { layout = 'two', children, ...otherProps } = props;
+  const { layout = 'two', children, minHeight, className } = props;
   return (
-    <Grid gap="3" {...LAYOUTS[layout]} {...otherProps}>
+    <div
+      className={[styles.grid, className].filter(Boolean).join(' ')}
+      data-layout={layout}
+      style={{ minHeight }}
+    >
       {children}
-    </Grid>
+    </div>
   );
 }

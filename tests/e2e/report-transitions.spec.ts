@@ -119,6 +119,16 @@ async function fixture(page: Page, domain: string) {
         { x: values[0], y: 80 },
         { x: values[1], y: 20 },
       ];
+    } else if (path.endsWith('/events/stats')) {
+      json = {
+        data: {
+          events: 700,
+          visitors: 70,
+          visits: 100,
+          uniqueEvents: 1,
+          comparison: { events: 350, visitors: 35, visits: 50, uniqueEvents: 1 },
+        },
+      };
     } else if (key === 'stats') {
       json = {
         visitors: 80,
@@ -164,15 +174,15 @@ async function recordFrames(page: Page, selector: string) {
       const root = document.querySelector(selector);
       const visible = (node: Element) => node.getBoundingClientRect().height > 0;
       if (root) {
+        const counts = [...root.querySelectorAll('[title="80"]')].filter(visible);
         window.transitionFrames.push({
           height: root.getBoundingClientRect().height,
-          panels: [...root.querySelectorAll('[data-slot="tabs-panel"]')].filter(visible).length,
-          numbers: [...root.querySelectorAll('[title="80"]')]
-            .filter(visible)
-            .map(node => node.textContent ?? ''),
-          percentages: [...root.querySelectorAll('[title="80"]')]
-            .filter(visible)
-            .map(node => node.closest('.grid')?.lastElementChild?.textContent ?? ''),
+          panels: [...root.querySelectorAll('[role="tabpanel"]')].filter(visible).length,
+          numbers: counts.map(node => node.textContent ?? ''),
+          percentages: counts.map(node => {
+            const cell = node.closest('[data-percentage="true"]')?.lastElementChild;
+            return cell && visible(cell) ? (cell.textContent ?? '') : '';
+          }),
           skeletons: root.querySelectorAll('[data-report-skeleton]').length,
         });
       }
@@ -199,10 +209,7 @@ for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: 900 });
       await page.emulateMedia({ reducedMotion });
       const state = await fixture(page, 'example.org');
-      const tabs = page
-        .locator('[data-slot="tabs"]')
-        .filter({ has: page.getByRole('tab', { name: 'Path', exact: true }) })
-        .first();
+      const tabs = page.getByRole('tablist', { name: 'Pages', exact: true }).locator('..');
       await tabs.evaluate(node => node.setAttribute('data-transition-test', 'pages'));
       const panel = tabs.getByRole('tabpanel');
       await expect(panel.getByTitle('80')).toHaveText('80');
@@ -254,10 +261,11 @@ for (const width of [1440, 390]) {
         await tabs.getByRole('tab', { name, exact: true }).click();
         await page.waitForTimeout(80);
       }
-      // Exercise Base UI's keyboard activation and focus semantics, not a click-only substitute.
+      // Moving focus alone must not activate a report or start a query.
       await tabs.getByRole('tab', { name: 'URL', exact: true }).focus();
       await page.keyboard.press('ArrowLeft');
       await expect(tabs.getByRole('tab', { name: 'Path', exact: true })).toBeFocused();
+      await expect(panel).toHaveAccessibleName('URL');
       await page.keyboard.press('Enter');
       await expect(tabs.getByRole('tab', { name: 'Path', exact: true })).toHaveAttribute(
         'aria-selected',
@@ -284,12 +292,25 @@ for (const width of [1440, 390]) {
 
       // Returning to Overview remounts the tables, but must not replay from zero.
       const traffic = page.getByRole('navigation', { name: 'Traffic reports' });
-      await traffic.getByRole('link', { name: 'Events', exact: true }).click();
-      await expect(traffic.getByRole('link', { name: 'Events', exact: true })).toHaveAttribute(
-        'aria-current',
-        'page',
-      );
-      await expect(page.getByRole('tab', { name: 'Chart', exact: true })).toBeVisible();
+      const releaseStats = state.hold('stats');
+      const chart = page.getByRole('tab', { name: 'Chart', exact: true });
+      const metrics = page.getByRole('group', { name: 'Events', exact: true });
+      const barHeight = () => metrics.evaluate(node => node.getBoundingClientRect().height);
+      let loadingHeight: number;
+      try {
+        await traffic.getByRole('link', { name: 'Events', exact: true }).click();
+        await expect(traffic.getByRole('link', { name: 'Events', exact: true })).toHaveAttribute(
+          'aria-current',
+          'page',
+        );
+        await expect(chart).toBeVisible();
+        await expect(metrics).toHaveAttribute('aria-busy', 'true');
+        loadingHeight = await barHeight();
+      } finally {
+        releaseStats();
+      }
+      await expect(metrics.getByText('700', { exact: true })).toBeVisible();
+      expect(await barHeight()).toBeCloseTo(loadingHeight, 0);
       await recordFrames(page, 'main');
       await traffic.getByRole('link', { name: 'Overview', exact: true }).click();
       await expect(page.getByRole('tab', { name: 'Path', exact: true })).toBeVisible();
@@ -349,14 +370,31 @@ for (const width of [1440, 390]) {
       }
       await expect(page.getByTitle('80')).toHaveCount(8);
       const sidebar = page.getByRole('navigation', { name: 'Metrics reports' });
+      const releaseVersions = state.hold('code');
+      const releaseApp = state.hold('appVersion');
       const releaseSdk = state.hold('sdkVersion');
       try {
         await sidebar.getByRole('link', { name: 'Versions', exact: true }).click();
-        await expect(page.getByText('appVersion-ready', { exact: true })).toBeVisible();
+        const positions = () =>
+          page
+            .getByRole('heading', { name: /^(Build Numbers|SDK Versions)$/ })
+            .evaluateAll(nodes =>
+              nodes.map(node => node.getBoundingClientRect().top + window.scrollY),
+            );
+        await expect(page.locator('[data-report-skeleton="versions"]')).toHaveCount(3);
+        const beforeApp = await positions();
+        expect(beforeApp).toHaveLength(2);
+        releaseVersions();
         await expect(page.getByText('buildNumber-ready', { exact: true })).toBeVisible();
+        expect(await positions()).toEqual(beforeApp);
+        releaseApp();
+        await expect(page.getByText('appVersion-ready', { exact: true })).toBeVisible();
+        expect(await positions()).toEqual(beforeApp);
         await expect(page.locator('[data-report-skeleton="versions"]')).toHaveCount(1);
         await page.screenshot({ path: test.info().outputPath('versions-progressive.png') });
       } finally {
+        releaseVersions();
+        releaseApp();
         releaseSdk();
       }
       await expect(page.getByText('sdkVersion-ready', { exact: true })).toBeVisible();

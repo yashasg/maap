@@ -1,13 +1,13 @@
 'use client';
-import { Flexbox } from '@umami/react-zen';
+import { Text } from '@grafana/ui';
 import { useMessages } from '@/components/hooks';
 
-export default function () {
+export default function NotFound() {
   const { t, labels } = useMessages();
 
   return (
-    <Flexbox alignItems="center" justifyContent="center" flexGrow="1" minHeight="600px">
-      <h1>{t(labels.pageNotFound)}</h1>
-    </Flexbox>
+    <div style={{ display: 'grid', placeItems: 'center', flexGrow: 1, minHeight: 600 }}>
+      <Text element="h1">{t(labels.pageNotFound)}</Text>
+    </div>
   );
 }

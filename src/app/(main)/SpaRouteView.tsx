@@ -1,76 +1,88 @@
 'use client';
 import { usePathname } from 'next/navigation';
 import { type ComponentType, type ReactNode, useContext, useEffect } from 'react';
-import { LinkEditPage } from '@/app/(main)/links/[linkId]/edit/LinkEditPage';
-import { LinkPage } from '@/app/(main)/links/[linkId]/LinkPage';
-import { PixelEditPage } from '@/app/(main)/pixels/[pixelId]/edit/PixelEditPage';
-import { PixelPage } from '@/app/(main)/pixels/[pixelId]/PixelPage';
-import { AttributionPage } from '@/app/(main)/websites/[websiteId]/(reports)/attribution/AttributionPage';
-import { BreakdownPage } from '@/app/(main)/websites/[websiteId]/(reports)/breakdown/BreakdownPage';
-import { FunnelsPage } from '@/app/(main)/websites/[websiteId]/(reports)/funnels/FunnelsPage';
-import { GoalsPage } from '@/app/(main)/websites/[websiteId]/(reports)/goals/GoalsPage';
-import { JourneysPage } from '@/app/(main)/websites/[websiteId]/(reports)/journeys/JourneysPage';
-import { RetentionPage } from '@/app/(main)/websites/[websiteId]/(reports)/retention/RetentionPage';
-import { RevenuePage } from '@/app/(main)/websites/[websiteId]/(reports)/revenue/RevenuePage';
-import { UTMPage } from '@/app/(main)/websites/[websiteId]/(reports)/utm/UTMPage';
-import { CohortsPage } from '@/app/(main)/websites/[websiteId]/cohorts/CohortsPage';
-import { ComparePage } from '@/app/(main)/websites/[websiteId]/compare/ComparePage';
-import { EventsPage } from '@/app/(main)/websites/[websiteId]/events/EventsPage';
-import { RealtimePage } from '@/app/(main)/websites/[websiteId]/realtime/RealtimePage';
-import { SegmentsPage } from '@/app/(main)/websites/[websiteId]/segments/SegmentsPage';
-import { SessionProfile } from '@/app/(main)/websites/[websiteId]/sessions/SessionProfile';
-import { SessionsPage } from '@/app/(main)/websites/[websiteId]/sessions/SessionsPage';
-import { SettingsPage } from '@/app/(main)/websites/[websiteId]/settings/SettingsPage';
 import { WebsiteLayout } from '@/app/(main)/websites/[websiteId]/WebsiteLayout';
+import { BoardViewPage, LinkPage, PixelPage, sharedReports } from '@/app/analyticsPages';
+import { clientComponent } from '@/app/clientComponent';
 import NotFound from '@/app/not-found';
 import {
   SpaNavigationContext,
   SpaNavigationRegisterContext,
 } from '@/components/hooks/useNavigation';
 import { AdminLayout } from './admin/AdminLayout';
-import { AdminTeamPage } from './admin/teams/[teamId]/AdminTeamPage';
-import { UserPage } from './admin/users/[userId]/UserPage';
-import { BoardDesignPage } from './boards/[boardId]/BoardEditPage';
-import { BoardViewPage } from './boards/[boardId]/BoardViewPage';
-import { BoardEditPage } from './boards/[boardId]/edit/BoardEditPage';
-import { TestConsolePage } from './console/[websiteId]/TestConsolePage';
 import { SettingsLayout } from './settings/SettingsLayout';
-import { TeamSettingsPage } from './settings/teams/[teamId]/TeamSettingsPage';
-import { WebsiteSettingsPage } from './settings/websites/[websiteId]/WebsiteSettingsPage';
-import { HeatmapsPage } from './websites/[websiteId]/(reports)/heatmaps/HeatmapsPage';
-import { PerformancePage } from './websites/[websiteId]/(reports)/performance/PerformancePage';
 import { AppReportPage, PropertyHome } from './websites/[websiteId]/app-metrics/AppReportPage';
 import { isAppReport } from './websites/[websiteId]/app-metrics/sections';
-import { ErrorIssuePage } from './websites/[websiteId]/errors/[issueId]/ErrorIssuePage';
-import { ErrorsPage } from './websites/[websiteId]/errors/ErrorsPage';
-import { GoogleAdsPage } from './websites/[websiteId]/google-ads/GoogleAdsPage';
-import { ReplayPlayback } from './websites/[websiteId]/replays/[replayId]/ReplayPlayback';
-import { ReplaysPage } from './websites/[websiteId]/replays/ReplaysPage';
-import { SearchConsolePage } from './websites/[websiteId]/search-console/SearchConsolePage';
+
+const AdminTeamPage = clientComponent(
+  async () => (await import('./admin/teams/[teamId]/AdminTeamPage')).AdminTeamPage,
+);
+const UserPage = clientComponent(
+  async () => (await import('./admin/users/[userId]/UserPage')).UserPage,
+);
+const TeamSettingsPage = clientComponent(
+  async () => (await import('./settings/teams/[teamId]/TeamSettingsPage')).TeamSettingsPage,
+);
+const WebsiteSettingsPage = clientComponent(
+  async () =>
+    (await import('./settings/websites/[websiteId]/WebsiteSettingsPage')).WebsiteSettingsPage,
+);
+const SessionProfile = clientComponent(
+  async () => (await import('./websites/[websiteId]/sessions/SessionProfile')).SessionProfile,
+);
+const ErrorIssuePage = clientComponent(
+  async () =>
+    (await import('./websites/[websiteId]/errors/[issueId]/ErrorIssuePage')).ErrorIssuePage,
+);
+const ReplayPlayback = clientComponent(
+  async () =>
+    (await import('./websites/[websiteId]/replays/[replayId]/ReplayPlayback')).ReplayPlayback,
+);
+const LinkEditPage = clientComponent(
+  async () => (await import('./links/[linkId]/edit/LinkEditPage')).LinkEditPage,
+);
+const PixelEditPage = clientComponent(
+  async () => (await import('./pixels/[pixelId]/edit/PixelEditPage')).PixelEditPage,
+);
+const BoardDesignPage = clientComponent(
+  async () => (await import('./boards/[boardId]/BoardEditPage')).BoardDesignPage,
+);
+const BoardEditPage = clientComponent(
+  async () => (await import('./boards/[boardId]/edit/BoardEditPage')).BoardEditPage,
+);
+const TestConsolePage = clientComponent(
+  async () => (await import('./console/[websiteId]/TestConsolePage')).TestConsolePage,
+);
 
 const WEBSITE_PAGES: Record<string, ComponentType<{ websiteId: string }>> = {
   '': PropertyHome,
-  events: EventsPage,
-  sessions: SessionsPage,
-  realtime: RealtimePage,
-  settings: SettingsPage,
-  compare: ComparePage,
-  segments: SegmentsPage,
-  cohorts: CohortsPage,
-  attribution: AttributionPage,
-  breakdown: BreakdownPage,
-  funnels: FunnelsPage,
-  goals: GoalsPage,
-  journeys: JourneysPage,
-  retention: RetentionPage,
-  revenue: RevenuePage,
-  utm: UTMPage,
-  errors: ErrorsPage,
-  replays: ReplaysPage,
-  performance: PerformancePage,
-  heatmaps: HeatmapsPage,
-  'google-ads': GoogleAdsPage,
-  'search-console': SearchConsolePage,
+  ...sharedReports,
+  settings: clientComponent(
+    async () => (await import('./websites/[websiteId]/settings/SettingsPage')).SettingsPage,
+  ),
+  segments: clientComponent(
+    async () => (await import('./websites/[websiteId]/segments/SegmentsPage')).SegmentsPage,
+  ),
+  cohorts: clientComponent(
+    async () => (await import('./websites/[websiteId]/cohorts/CohortsPage')).CohortsPage,
+  ),
+  errors: clientComponent(
+    async () => (await import('./websites/[websiteId]/errors/ErrorsPage')).ErrorsPage,
+  ),
+  replays: clientComponent(
+    async () => (await import('./websites/[websiteId]/replays/ReplaysPage')).ReplaysPage,
+  ),
+  heatmaps: clientComponent(
+    async () =>
+      (await import('./websites/[websiteId]/(reports)/heatmaps/HeatmapsPage')).HeatmapsPage,
+  ),
+  'google-ads': clientComponent(
+    async () => (await import('./websites/[websiteId]/google-ads/GoogleAdsPage')).GoogleAdsPage,
+  ),
+  'search-console': clientComponent(
+    async () =>
+      (await import('./websites/[websiteId]/search-console/SearchConsolePage')).SearchConsolePage,
+  ),
 };
 
 // Only the prerendered websites shell dispatches by URL. Next-rendered pages keep their layouts and modal slots.
@@ -139,7 +151,7 @@ function RouteView({ children }: { children: ReactNode }) {
   if (board) {
     const Page =
       board[2] === 'edit' ? BoardEditPage : board[2] === 'design' ? BoardDesignPage : BoardViewPage;
-    return <Page boardId={board[1]} />;
+    return <Page key={board[1]} boardId={board[1]} />;
   }
   const details = normalizedPath.match(
     /^\/(admin\/(?:users|teams|websites)|settings\/(?:teams|websites)|console)\/([0-9a-f-]{36})$/i,

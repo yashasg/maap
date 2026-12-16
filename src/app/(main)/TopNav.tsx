@@ -1,5 +1,4 @@
 'use client';
-import { Icon, Row } from '@umami/react-zen';
 import { useEffect, useRef, useState } from 'react';
 import Link from '@/components/common/Link';
 import { useNavigation } from '@/components/hooks';
@@ -115,24 +114,8 @@ export function TopNav({
   };
 
   return (
-    <Row
-      position="sticky"
-      top="0"
-      alignItems="center"
-      justifyContent="flex-start"
-      paddingY="2"
-      paddingX="3"
-      paddingRight="5"
-      width="100%"
-      zIndex={100}
-      backgroundColor="surface-raised"
-      className={
-        propertyReports
-          ? styles.topBar
-          : workspaceHome
-            ? workspaceStyles.workspaceTopBar
-            : undefined
-      }
+    <header
+      className={`${workspaceStyles.bar} ${propertyReports ? styles.topBar : workspaceHome ? workspaceStyles.workspaceTopBar : ''}`}
     >
       {standalone && (
         <Link
@@ -143,62 +126,36 @@ export function TopNav({
           <Logo aria-hidden />
         </Link>
       )}
-      <Row
-        alignItems="center"
-        className={
-          propertyReports ? styles.pickers : workspaceHome ? workspaceStyles.pickers : undefined
-        }
+      <div
+        className={`${workspaceStyles.selectors} ${propertyReports ? styles.pickers : workspaceHome ? workspaceStyles.pickers : ''}`}
       >
-        <div className={workspaceHome ? workspaceStyles.teamPicker : undefined}>
+        <div className={workspaceHome ? workspaceStyles.teamPicker : workspaceStyles.team}>
           <TeamsButton compact={standalone} />
         </div>
         {(workspaceHome || websiteId || linkId || pixelId || boardId) && (
           <>
-            <Icon
-              size="sm"
-              color="muted"
-              rotate={90}
-              className={workspaceHome ? workspaceStyles.pickerDivider : undefined}
-              style={{ opacity: 0.7, margin: '0 6px' }}
+            <Minus
+              size={16}
+              className={workspaceStyles.pickerDivider}
+              style={{ margin: '0 4px', transform: 'rotate(90deg)', flexShrink: 0 }}
               aria-hidden="true"
-            >
-              <Minus />
-            </Icon>
+            />
             {(workspaceHome || websiteId) && (
-              <div
-                className={workspaceHome ? workspaceStyles.workspaceAppPicker : undefined}
-                style={{ minWidth: 0 }}
-              >
-                <WebsiteSelect
-                  websiteId={websiteId}
-                  teamId={teamId}
-                  includeTeams={!teamId}
-                  onChange={handleWebsiteChange}
-                  placeholder={workspaceHome ? 'Select an app' : undefined}
-                  buttonProps={{
-                    style: standalone
-                      ? {
-                          minWidth: 0,
-                          width: '100%',
-                          maxWidth: workspaceHome
-                            ? 'var(--app-picker-max-width, min(28vw, 200px))'
-                            : 'min(28vw, 200px)',
-                        }
-                      : { minWidth: 200, maxWidth: 200 },
-                  }}
-                />
-              </div>
+              <WebsiteSelect
+                className={workspaceStyles.entityPicker}
+                websiteId={websiteId}
+                teamId={teamId}
+                includeTeams={!teamId}
+                onChange={handleWebsiteChange}
+                placeholder={workspaceHome ? 'Select an app' : undefined}
+              />
             )}
             {linkId && (
               <LinkSelect
                 linkId={linkId}
                 teamId={teamId}
                 onChange={handleLinkChange}
-                buttonProps={{
-                  className:
-                    'border-transparent bg-transparent shadow-none hover:border-transparent hover:bg-interactive active:bg-interactive-hover',
-                  style: { minHeight: 40, minWidth: 200, maxWidth: 200 },
-                }}
+                className={workspaceStyles.entityPicker}
               />
             )}
             {pixelId && (
@@ -206,11 +163,7 @@ export function TopNav({
                 pixelId={pixelId}
                 teamId={teamId}
                 onChange={handlePixelChange}
-                buttonProps={{
-                  className:
-                    'border-transparent bg-transparent shadow-none hover:border-transparent hover:bg-interactive active:bg-interactive-hover',
-                  style: { minHeight: 40, minWidth: 200, maxWidth: 200 },
-                }}
+                className={workspaceStyles.entityPicker}
               />
             )}
             {boardId && (
@@ -218,16 +171,12 @@ export function TopNav({
                 boardId={boardId}
                 teamId={teamId}
                 onChange={handleBoardChange}
-                buttonProps={{
-                  className:
-                    'border-transparent bg-transparent shadow-none hover:border-transparent hover:bg-interactive active:bg-interactive-hover',
-                  style: { minHeight: 40, minWidth: 200, maxWidth: 200 },
-                }}
+                className={workspaceStyles.entityPicker}
               />
             )}
           </>
         )}
-      </Row>
+      </div>
       {workspaceHome && (
         <>
           <span className={workspaceStyles.divider} aria-hidden />
@@ -245,23 +194,11 @@ export function TopNav({
           </label>
         </>
       )}
-      {standalone ? (
+      {standalone && (
         <div className={propertyReports ? styles.account : workspaceStyles.account}>
           <UserButton showText={false} />
         </div>
-      ) : (
-        <div
-          style={{
-            position: 'absolute',
-            bottom: -16,
-            left: 0,
-            right: 0,
-            height: 16,
-            background: 'linear-gradient(to bottom, var(--zen-surface-raised), transparent)',
-            pointerEvents: 'none',
-          }}
-        />
       )}
-    </Row>
+    </header>
   );
 }

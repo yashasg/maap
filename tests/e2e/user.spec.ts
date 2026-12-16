@@ -6,8 +6,12 @@ function userRow(page: Page) {
 }
 
 async function selectRole(page: Page, role: 'user' | 'viewOnly') {
-  await page.getByRole('combobox', { name: 'Role', exact: true }).click();
-  await page.getByTestId(`dropdown-item-${role}`).click();
+  const select = page.getByRole('combobox', { name: 'Role', exact: true });
+  await select.click();
+  const item = page.getByTestId(`dropdown-item-${role}`);
+  await expect(item).toHaveText(role === 'user' ? 'User' : 'View only');
+  await item.click();
+  await expect(select).toHaveValue(role === 'user' ? 'User' : 'View only');
 }
 
 async function openRowAction(page: Page, action: 'edit' | 'delete') {

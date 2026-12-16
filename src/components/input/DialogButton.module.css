@@ -1,0 +1,32 @@
+.menu[role="dialog"] {
+  inset: 0 auto 0 0;
+  margin: 0;
+  width: min(320px, 85vw);
+  max-height: 100dvh;
+  transform: none;
+}
+
+.modal[role="dialog"] {
+  width: fit-content;
+  max-width: 100%;
+}
+
+.body {
+  max-width: 100%;
+}
+
+@media (width < 1024px) {
+  .modal[role="dialog"] {
+    inset: 0;
+    width: 100%;
+    max-height: 100dvh;
+    transform: none;
+  }
+
+  .body {
+    width: 100% !important;
+    min-width: 0 !important;
+    height: auto !important;
+    min-height: 0 !important;
+  }
+}

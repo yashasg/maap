@@ -1,12 +1,36 @@
 import { act, renderHook } from '@testing-library/react';
-import { afterEach, describe, expect, test } from 'vitest';
-import { DEFAULT_TIME_FORMAT, TIME_FORMATS } from '@/lib/constants';
-import { setTimeFormat } from '@/store/app';
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import { DEFAULT_TIME_FORMAT, LOCALE_CONFIG, TIME_FORMATS } from '@/lib/constants';
+import { httpGet } from '@/lib/fetch';
+import { getItem } from '@/lib/storage';
+import { setLocale, setTimeFormat } from '@/store/app';
 import { useLocale } from './useLocale';
+
+vi.mock('@/lib/fetch', () => ({ httpGet: vi.fn() }));
 
 describe('useLocale', () => {
   afterEach(() => {
     setTimeFormat(DEFAULT_TIME_FORMAT);
+    setLocale('en-US');
+    localStorage.clear();
+  });
+
+  test('an older language request cannot overwrite a later choice or its clock override', async () => {
+    const response = { ok: true, status: 200, data: { label: {} } };
+    const deferred = Promise.withResolvers<typeof response>();
+    vi.mocked(httpGet).mockReturnValueOnce(deferred.promise).mockResolvedValueOnce(response);
+    const { result } = renderHook(() => useLocale());
+    const slow = result.current.saveLocale('fr-FR');
+    await act(async () => {
+      setTimeFormat(TIME_FORMATS.h12);
+      await result.current.saveLocale('de-CH');
+      deferred.resolve(response);
+      await slow;
+    });
+    expect(result.current.locale).toBe('de-CH');
+    expect(getItem(LOCALE_CONFIG)).toBe('de-CH');
+    expect(result.current.dateLocale.code).toBe('de');
+    expect(result.current.dateLocale.formatLong.time({ width: 'short' })).toBe('h:mm a');
   });
 
   test('re-renders consumers and refreshes dateLocale when the clock format changes', () => {

@@ -1,4 +1,3 @@
-import { Row } from '@umami/react-zen';
 import { IconLabel } from '@/components/common/IconLabel';
 import Link from '@/components/common/Link';
 import { PageHeader } from '@/components/common/PageHeader';
@@ -13,11 +12,11 @@ export function WebsiteSettingsHeader() {
 
   return (
     <>
-      <Row marginTop="6">
+      <div style={{ display: 'flex', marginTop: 24 }}>
         <Link href={renderUrl(`/websites/${website.id}`)}>
           <IconLabel icon={<ArrowLeft />} label={t(labels.website)} />
         </Link>
-      </Row>
+      </div>
       <PageHeader
         title={website?.name}
         description={decodePunycodeDomain(website?.domain)}

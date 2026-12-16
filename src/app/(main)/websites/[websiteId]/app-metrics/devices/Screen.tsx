@@ -1,12 +1,13 @@
 'use client';
 
-import { Column, Grid, Heading, Text } from '@umami/react-zen';
+import { Stack, Text, useTheme2 } from '@grafana/ui';
 import { useMemo } from 'react';
 import { PieChart } from '@/components/charts/PieChart';
 import { LoadingPanel } from '@/components/common/LoadingPanel';
 import { Panel } from '@/components/common/Panel';
 import { ListTable } from '@/components/metrics/ListTable';
-import { CHART_COLORS } from '@/lib/constants';
+import { getSeriesColors } from '@/lib/colors';
+import layout from '../ReportLayout.module.css';
 import { DeviceMetricSkeleton, DevicesLayout, deviceMetrics } from '../ReportSkeleton';
 import { useDevicesReport } from './useDevicesReport';
 
@@ -78,26 +79,28 @@ function DeviceMetricCard({
       percent: total ? (row.count / total) * 100 : 0,
     }));
   }, [metric.rows]);
+  const theme = useTheme2();
+  const seriesColors = useMemo(() => getSeriesColors(theme), [theme]);
   const chartData = useMemo(
     () => ({
       labels: rows.map(row => row.label),
       datasets: [
         {
           data: rows.map(row => row.count),
-          backgroundColor: CHART_COLORS,
+          backgroundColor: seriesColors,
           borderWidth: 0,
         },
       ],
     }),
-    [rows],
+    [seriesColors, rows],
   );
 
   return (
     <Panel minHeight="390px" minWidth="0">
-      <Column gap="1" minWidth="0">
-        <Heading>{metric.title}</Heading>
-        <Text color="muted">{metric.description}</Text>
-      </Column>
+      <Stack direction="column" gap={0.5} minWidth={0}>
+        <Text element="h2">{metric.title}</Text>
+        <Text color="secondary">{metric.description}</Text>
+      </Stack>
       <LoadingPanel
         data={rows}
         error={query.error}
@@ -109,19 +112,14 @@ function DeviceMetricCard({
         loadingContent={<DeviceMetricSkeleton visualization={metric.visualization} />}
       >
         {metric.visualization === 'donut' ? (
-          <Grid
-            columns={{ base: '1fr', md: 'minmax(0, 0.85fr) minmax(0, 1.15fr)' }}
-            gap="5"
-            alignItems="center"
-            minWidth="0"
-          >
-            <Column minWidth="0">
+          <div className={layout.devices}>
+            <Stack direction="column" gap={0} minWidth={0}>
               <PieChart type="doughnut" chartData={chartData} height="230px" />
-            </Column>
-            <Column minWidth="0">
+            </Stack>
+            <Stack direction="column" gap={0} minWidth={0}>
               <ListTable title="Reported value" metric="Signals" itemCount={8} data={rows} />
-            </Column>
-          </Grid>
+            </Stack>
+          </div>
         ) : (
           <ListTable title="Reported value" metric="Signals" itemCount={10} data={rows} />
         )}
@@ -132,12 +130,14 @@ function DeviceMetricCard({
 
 function NotReported() {
   return (
-    <Column alignItems="center" justifyContent="center" minHeight="220px" gap="2">
-      <Heading size="lg">Not reported in this range</Heading>
-      <Text color="muted" align="center">
+    <Stack direction="column" alignItems="center" justifyContent="center" minHeight="220px">
+      <Text element="h2" variant="h4">
+        Not reported in this range
+      </Text>
+      <Text color="secondary" textAlignment="center">
         No eligible signals were recorded for this dimension.
       </Text>
-    </Column>
+    </Stack>
   );
 }
 

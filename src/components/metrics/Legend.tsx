@@ -1,4 +1,3 @@
-import { Row, StatusLight, Text } from '@umami/react-zen';
 import type { LegendItem } from 'chart.js/auto';
 import { colord } from 'colord';
 
@@ -14,26 +13,52 @@ export function Legend({
   }
 
   return (
-    <Row gap wrap="wrap" justifyContent="center">
+    <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', justifyContent: 'center' }}>
       {items.map(item => {
         const { text, fillStyle, hidden } = item;
         const color = colord(fillStyle);
 
         return (
-          <Row key={text} onClick={() => onClick(item)}>
-            <StatusLight color={color.alpha(color.alpha() + 0.2).toHex()}>
-              <Text
-                size="sm"
-                color={hidden ? 'disabled' : undefined}
-                truncate={true}
-                style={{ maxWidth: '300px' }}
-              >
-                {text}
-              </Text>
-            </StatusLight>
-          </Row>
+          <button
+            type="button"
+            key={text}
+            aria-pressed={!hidden}
+            onClick={() => onClick(item)}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 8,
+              minWidth: 0,
+              minHeight: 24,
+              cursor: 'pointer',
+              color: hidden ? 'var(--gf-text-secondary)' : 'inherit',
+              textDecoration: hidden ? 'line-through' : undefined,
+              lineHeight: '20px',
+            }}
+          >
+            <span
+              aria-hidden
+              style={{
+                flexShrink: 0,
+                width: 8,
+                height: 8,
+                borderRadius: '50%',
+                backgroundColor: color.alpha(color.alpha() + 0.2).toHex(),
+              }}
+            />
+            <span
+              style={{
+                maxWidth: 300,
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {text}
+            </span>
+          </button>
         );
       })}
-    </Row>
+    </div>
   );
 }

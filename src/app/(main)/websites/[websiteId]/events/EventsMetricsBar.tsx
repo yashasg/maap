@@ -1,3 +1,4 @@
+import { PageLoading } from '@/app/PageLoading';
 import { LoadingPanel } from '@/components/common/LoadingPanel';
 import { useDateRange, useMessages, useTimezone } from '@/components/hooks';
 import { useEventStatsQuery } from '@/components/hooks/queries/useEventStatsQuery';
@@ -14,6 +15,7 @@ export function EventsMetricsBar({ websiteId }: { websiteId: string }) {
   });
 
   const { events, visitors, visits, uniqueEvents, comparison } = data || {};
+  const showChange = !isAllTime && hasComparison;
 
   const metrics = data
     ? [
@@ -46,11 +48,27 @@ export function EventsMetricsBar({ websiteId }: { websiteId: string }) {
 
   return (
     <LoadingPanel
+      role="group"
+      aria-label={t(labels.events)}
       data={metrics}
       isLoading={isLoading}
       isFetching={isFetching}
       error={getErrorMessage(error)}
-      minHeight="136px"
+      minHeight={showChange ? 134 : 98}
+      loadingContent={
+        <>
+          {/* Match the four cards' responsive rows, including the joined grid's divider. */}
+          <div style={{ visibility: 'hidden' }}>
+            <MetricsBar style={{ gridAutoRows: showChange ? '133px' : '97px' }}>
+              <div />
+              <div />
+              <div />
+              <div />
+            </MetricsBar>
+          </div>
+          <PageLoading />
+        </>
+      }
     >
       <MetricsBar>
         {metrics?.map(({ label, value, change, formatValue }) => {
@@ -61,7 +79,7 @@ export function EventsMetricsBar({ websiteId }: { websiteId: string }) {
               label={label}
               change={change}
               formatValue={formatValue}
-              showChange={!isAllTime && hasComparison}
+              showChange={showChange}
             />
           );
         })}

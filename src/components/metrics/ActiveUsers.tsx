@@ -1,4 +1,3 @@
-import { StatusLight, Text } from '@umami/react-zen';
 import { useMemo } from 'react';
 import Link from '@/components/common/Link';
 import { useActiveUsersQuery, useMessages } from '@/components/hooks';
@@ -30,11 +29,26 @@ export function ActiveUsers({
   }
 
   const content = (
-    <StatusLight variant="success">
-      <Text size="sm" weight="medium">
-        {count} {t(labels.online)}
-      </Text>
-    </StatusLight>
+    <span
+      style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: 8,
+        fontSize: '1rem',
+        fontWeight: 500,
+      }}
+    >
+      <span
+        aria-hidden
+        style={{
+          width: 8,
+          height: 8,
+          borderRadius: '50%',
+          background: 'var(--gf-success-text)',
+        }}
+      />
+      {count} {t(labels.online)}
+    </span>
   );
 
   if (!allowLink) {

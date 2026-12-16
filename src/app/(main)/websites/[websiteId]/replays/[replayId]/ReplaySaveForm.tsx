@@ -1,12 +1,6 @@
 'use client';
-import {
-  Button,
-  Form,
-  FormButtons,
-  FormField,
-  FormSubmitButton,
-  TextField,
-} from '@umami/react-zen';
+import { Button, Field, Input, Stack } from '@grafana/ui';
+import { useForm } from 'react-hook-form';
 import { useMessages, useUpdateQuery } from '@/components/hooks';
 import { touch } from '@/components/hooks/useModified';
 
@@ -22,12 +16,17 @@ export function ReplaySaveForm({
   onClose?: () => void;
 }) {
   const { t, labels, getErrorMessage } = useMessages();
-  const { mutateAsync, error, isPending } = useUpdateQuery(
+  const { mutate, error, isPending } = useUpdateQuery(
     `/websites/${websiteId}/replays/saved/${replayId}`,
   );
 
-  const handleSubmit = async (formData: { name: string }) => {
-    await mutateAsync(
+  const {
+    register,
+    handleSubmit,
+    formState: { errors },
+  } = useForm({ defaultValues: { name: '' } });
+  const submit = handleSubmit(formData => {
+    mutate(
       { isSaved: true, name: formData.name },
       {
         onSuccess: () => {
@@ -37,21 +36,21 @@ export function ReplaySaveForm({
         },
       },
     );
-  };
-
+  });
   return (
-    <Form onSubmit={handleSubmit} error={getErrorMessage(error)}>
-      <FormField name="name" label={t(labels.name)} rules={{ required: t(labels.required) }}>
-        <TextField autoFocus />
-      </FormField>
-      <FormButtons>
-        <Button isDisabled={isPending} onPress={onClose}>
+    <form onSubmit={submit}>
+      {error && <div role="alert">{getErrorMessage(error)}</div>}
+      <Field label={t(labels.name)} invalid={!!errors.name} error={errors.name?.message}>
+        <Input autoFocus {...register('name', { required: t(labels.required) })} />
+      </Field>
+      <Stack justifyContent="flex-end" gap={1.5}>
+        <Button variant="secondary" disabled={isPending} onClick={onClose}>
           {t(labels.cancel)}
         </Button>
-        <FormSubmitButton variant="primary" isDisabled={isPending}>
+        <Button type="submit" data-test="button-submit" disabled={isPending}>
           {t(labels.save)}
-        </FormSubmitButton>
-      </FormButtons>
-    </Form>
+        </Button>
+      </Stack>
+    </form>
   );
 }

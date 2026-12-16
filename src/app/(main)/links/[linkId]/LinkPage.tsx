@@ -1,5 +1,4 @@
 'use client';
-import { Column, Grid } from '@umami/react-zen';
 import { LinkControls } from '@/app/(main)/links/[linkId]/LinkControls';
 import { LinkHeader } from '@/app/(main)/links/[linkId]/LinkHeader';
 import { LinkMetricsBar } from '@/app/(main)/links/[linkId]/LinkMetricsBar';
@@ -21,8 +20,8 @@ export function LinkPage({
 }) {
   return (
     <LinkProvider linkId={linkId}>
-      <Grid width="100%" height="100%">
-        <Column margin="2">
+      <div style={{ display: 'grid', width: '100%', height: '100%' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', margin: 8 }}>
           <PageBody gap>
             <LinkHeader showActions={showHeaderActions} />
             <LinkControls linkId={linkId} />
@@ -33,8 +32,8 @@ export function LinkPage({
             <LinkPanels linkId={linkId} />
           </PageBody>
           <ExpandedViewModal websiteId={linkId} excludedIds={excludedIds} />
-        </Column>
-      </Grid>
+        </div>
+      </div>
     </LinkProvider>
   );
 }

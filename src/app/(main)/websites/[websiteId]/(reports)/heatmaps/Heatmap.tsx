@@ -1,21 +1,7 @@
 'use client';
-import {
-  Button,
-  Column,
-  Dialog,
-  Grid,
-  Heading,
-  Icon,
-  ListItem,
-  Loading,
-  Modal,
-  Row,
-  Select,
-  Text,
-} from '@umami/react-zen';
+import { Button, Modal, Select, Stack, Text } from '@grafana/ui';
 import { Laptop, Monitor, Smartphone, Tablet } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ControlledDialog } from '@/components/common/ControlledDialog';
 import { IconLabel } from '@/components/common/IconLabel';
 import { LoadingPanel } from '@/components/common/LoadingPanel';
 import { useHeatmapQuery, useMobile } from '@/components/hooks';
@@ -131,36 +117,42 @@ export function Heatmap({ websiteId, urlPath, onUrlPathChange, mode, search }: H
   return (
     <LoadingPanel data={pagesData} isLoading={isLoading} error={error} minHeight="900px">
       {isPhone ? (
-        <Column gap="4" minHeight="900px">
-          <Column gap="2" className={styles.mobilePageSection}>
-            <Row
-              alignItems="center"
-              justifyContent="space-between"
-              gap
+        <Stack direction="column" gap={2} minHeight="900px">
+          <div
+            className={styles.mobilePageSection}
+            style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
+          >
+            <div
               className={styles.mobilePageHeader}
+              style={{
+                display: 'flex',
+                gap: 12,
+                alignItems: 'center',
+                justifyContent: 'space-between',
+              }}
             >
-              <Text color="muted" className={styles.mobileSectionLabel}>
-                Selected page
-              </Text>
-              <Button variant="outline" onPress={() => setIsPagePickerOpen(true)}>
+              <span className={styles.mobileSectionLabel}>
+                <Text color="secondary">Selected page</Text>
+              </span>
+              <Button variant="secondary" fill="outline" onClick={() => setIsPagePickerOpen(true)}>
                 <IconLabel icon={<ListCheck />} label="Pages" />
               </Button>
-            </Row>
+            </div>
             {selectedPage && (
               <button
                 type="button"
                 className={styles.mobileSelectedPageButton}
                 onClick={() => setIsPagePickerOpen(true)}
               >
-                <Row alignItems="center" justifyContent="space-between" gap="3">
+                <Stack gap={1.5} alignItems="center" justifyContent="space-between">
                   <Text truncate>{selectedPage.urlPath}</Text>
-                  <Text color="muted" className={styles.pageMetric}>
-                    {formatLongNumber(selectedPage.sessions)}
-                  </Text>
-                </Row>
+                  <span className={styles.pageMetric}>
+                    <Text color="secondary">{formatLongNumber(selectedPage.sessions)}</Text>
+                  </span>
+                </Stack>
               </button>
             )}
-          </Column>
+          </div>
 
           {urlPath ? (
             mode === 'scroll' ? (
@@ -182,42 +174,33 @@ export function Heatmap({ websiteId, urlPath, onUrlPathChange, mode, search }: H
             <EmptyState />
           )}
 
-          <ControlledDialog>
-            <Modal
-              isOpen={isPagePickerOpen}
-              onOpenChange={isOpen => setIsPagePickerOpen(isOpen)}
-              placement="fullscreen"
-            >
-              <Dialog
-                title="Pages"
-                style={{
-                  width: '100%',
-                  height: '100%',
-                  maxHeight: '100%',
-                  overflowY: 'auto',
-                  padding: '24px',
-                }}
-              >
-                {({ close }) => (
-                  <PageList
-                    pages={filteredPages}
-                    selected={urlPath}
-                    onSelect={nextUrlPath => {
-                      onUrlPathChange(nextUrlPath);
-                      setIsPagePickerOpen(false);
-                      close();
-                    }}
-                    mode={mode}
-                    hasSearch={Boolean(search)}
-                    showHeading={false}
-                  />
-                )}
-              </Dialog>
-            </Modal>
-          </ControlledDialog>
-        </Column>
+          <Modal
+            title="Pages"
+            isOpen={isPagePickerOpen}
+            onDismiss={() => setIsPagePickerOpen(false)}
+          >
+            <PageList
+              pages={filteredPages}
+              selected={urlPath}
+              onSelect={nextUrlPath => {
+                onUrlPathChange(nextUrlPath);
+                setIsPagePickerOpen(false);
+              }}
+              mode={mode}
+              hasSearch={Boolean(search)}
+              showHeading={false}
+            />
+          </Modal>
+        </Stack>
       ) : (
-        <Grid columns="320px 12px 1fr" minHeight="900px" className={styles.layoutGrid}>
+        <div
+          className={styles.layoutGrid}
+          style={{
+            display: 'grid',
+            gridTemplateColumns: '320px 12px minmax(0,1fr)',
+            minHeight: 900,
+          }}
+        >
           <PageList
             pages={filteredPages}
             selected={urlPath}
@@ -226,7 +209,10 @@ export function Heatmap({ websiteId, urlPath, onUrlPathChange, mode, search }: H
             hasSearch={Boolean(search)}
           />
           <div className={styles.railDivider} aria-hidden="true" />
-          <Column className={styles.contentColumn} gap>
+          <div
+            className={styles.contentColumn}
+            style={{ display: 'flex', flexDirection: 'column', gap: 12 }}
+          >
             {urlPath ? (
               mode === 'scroll' ? (
                 <ScrollHeatmapView
@@ -246,8 +232,8 @@ export function Heatmap({ websiteId, urlPath, onUrlPathChange, mode, search }: H
             ) : (
               <EmptyState />
             )}
-          </Column>
-        </Grid>
+          </div>
+        </div>
       )}
     </LoadingPanel>
   );
@@ -275,10 +261,17 @@ function PageList({
   };
 
   return (
-    <Column className={styles.pageList} gap="1">
-      {showHeading && <Heading size="lg">Pages</Heading>}
-      <Column className={styles.pageListItems} gap="2">
-        {pages.length === 0 && hasSearch && <Text color="muted">No matching pages</Text>}
+    <div className={styles.pageList} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+      {showHeading && (
+        <Text element="h2" variant="h4">
+          Pages
+        </Text>
+      )}
+      <div
+        className={styles.pageListItems}
+        style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
+      >
+        {pages.length === 0 && hasSearch && <Text color="secondary">No matching pages</Text>}
         {pages.map(page => (
           <button
             key={page.urlPath}
@@ -287,16 +280,16 @@ function PageList({
             title={page.urlPath}
             className={`${styles.pageButton} ${selected === page.urlPath ? styles.pageButtonSelected : ''}`}
           >
-            <Row alignItems="center" justifyContent="space-between" gap="2">
+            <Stack alignItems="center" justifyContent="space-between">
               <Text truncate>{page.urlPath}</Text>
-              <Text color="muted" className={styles.pageMetric} title={getPageMetricTitle(page)}>
-                {formatLongNumber(page.sessions)}
-              </Text>
-            </Row>
+              <span className={styles.pageMetric} title={getPageMetricTitle(page)}>
+                <Text color="secondary">{formatLongNumber(page.sessions)}</Text>
+              </span>
+            </Stack>
           </button>
         ))}
-      </Column>
-    </Column>
+      </div>
+    </div>
   );
 }
 
@@ -570,55 +563,50 @@ function ScreenWidthSelect({
   }
 
   return (
-    <Row alignItems="center" gap="2" className={styles.screenWidthControl}>
-      <Text color="muted" className={styles.screenWidthLabel}>
-        Screen width:
-      </Text>
-      <Select
+    <div
+      className={styles.screenWidthControl}
+      style={{ display: 'flex', gap: 8, alignItems: 'center' }}
+    >
+      <span className={styles.screenWidthLabel}>
+        <Text color="secondary">Screen width:</Text>
+      </span>
+      <Select<number>
         aria-label="Screen width"
+        isSearchable={false}
+        width={19}
         value={value}
-        onChange={nextValue => onChange(Number(nextValue))}
-        maxHeight={420}
-        renderValue={() => <ScreenWidthValue width={value} />}
-        buttonProps={{
-          style: {
-            minHeight: 36,
-            minWidth: 132,
-          },
-        }}
-        listProps={{
-          style: {
-            width: 176,
-          },
-        }}
-      >
-        {SCREEN_WIDTH_BUCKETS.map(width => {
+        onChange={option => onChange(option.value)}
+        maxMenuHeight={420}
+        options={SCREEN_WIDTH_BUCKETS.map(width => ({
+          value: width,
+          label: `${width} px`,
+          isDisabled: !bucketsByWidth.has(width),
+        }))}
+        formatOptionLabel={({ value: width }, { context }) => {
           const bucket = bucketsByWidth.get(width);
-
           return (
-            <ListItem key={width} id={width} isDisabled={!bucket}>
-              <Row alignItems="center" justifyContent="space-between" gap="2">
-                <ScreenWidthValue width={width} />
-                {bucket && (
-                  <Text color="muted" className={styles.screenWidthCount}>
-                    {formatLongNumber(bucket.count)}
-                  </Text>
-                )}
-              </Row>
-            </ListItem>
+            <Stack alignItems="center">
+              <ScreenWidthValue width={width} />
+              {context === 'menu' && bucket && (
+                <span className={styles.screenWidthCount}>{formatLongNumber(bucket.count)}</span>
+              )}
+            </Stack>
           );
-        })}
-      </Select>
-    </Row>
+        }}
+      />
+    </div>
   );
 }
 
 function ScreenWidthValue({ width }: { width: number }) {
   return (
-    <Row alignItems="center" gap="2" className={styles.screenWidthValue}>
+    <div
+      className={styles.screenWidthValue}
+      style={{ display: 'flex', gap: 8, alignItems: 'center' }}
+    >
       <ScreenWidthIcon width={width} />
       <Text>{width} px</Text>
-    </Row>
+    </div>
   );
 }
 
@@ -626,11 +614,7 @@ function ScreenWidthIcon({ width }: { width: number }) {
   const DeviceIcon =
     width < 768 ? Smartphone : width < 1200 ? Tablet : width < 1600 ? Laptop : Monitor;
 
-  return (
-    <Icon size="sm">
-      <DeviceIcon />
-    </Icon>
-  );
+  return <DeviceIcon size={16} aria-hidden />;
 }
 
 function ClickHeatmapView({
@@ -693,49 +677,63 @@ function ClickHeatmapView({
   const showLoading = isLoading;
 
   return (
-    <Column gap>
-      <Column gap="2" className={styles.summaryHeader}>
+    <Stack direction="column" gap={1.5}>
+      <div
+        className={styles.summaryHeader}
+        style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
+      >
         {!isPhone && (
-          <Row alignItems="center" justifyContent="space-between" gap>
-            <Text color="muted" title={urlPath} className={styles.summaryPath}>
-              {urlPath}
-            </Text>
-          </Row>
+          <Stack gap={1.5} alignItems="center" justifyContent="space-between">
+            <span title={urlPath} className={styles.summaryPath}>
+              <Text color="secondary">{urlPath}</Text>
+            </span>
+          </Stack>
         )}
         {showLoading ? (
-          <Row alignItems="center" gap className={styles.summaryStats}>
-            <Text color="muted" className={styles.summaryStat}>
-              Loading Heatmap...
-            </Text>
-          </Row>
-        ) : isPhone ? (
-          <Column gap="2" className={styles.mobileSummaryControls}>
-            <ScreenWidthSelect
-              buckets={screenWidthBuckets}
-              value={viewport?.width ?? null}
-              onChange={setSelectedScreenWidth}
-            />
-          </Column>
-        ) : (
-          <Row
-            alignItems="center"
-            justifyContent="space-between"
-            gap
+          <div
             className={styles.summaryStats}
+            style={{ display: 'flex', gap: 12, alignItems: 'center' }}
           >
-            <Text color="muted" className={styles.summaryStat} title={bucketDescription}>
-              {viewport
-                ? `${visible.length} positions - ${formatLongNumber(totalClicks)} clicks`
-                : 'No click data for this page yet.'}
-            </Text>
+            <span className={styles.summaryStat}>
+              <Text color="secondary">Loading Heatmap...</Text>
+            </span>
+          </div>
+        ) : isPhone ? (
+          <div
+            className={styles.mobileSummaryControls}
+            style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
+          >
             <ScreenWidthSelect
               buckets={screenWidthBuckets}
               value={viewport?.width ?? null}
               onChange={setSelectedScreenWidth}
             />
-          </Row>
+          </div>
+        ) : (
+          <div
+            className={styles.summaryStats}
+            style={{
+              display: 'flex',
+              gap: 12,
+              alignItems: 'center',
+              justifyContent: 'space-between',
+            }}
+          >
+            <span className={styles.summaryStat} title={bucketDescription}>
+              <Text color="secondary">
+                {viewport
+                  ? `${visible.length} positions - ${formatLongNumber(totalClicks)} clicks`
+                  : 'No click data for this page yet.'}
+              </Text>
+            </span>
+            <ScreenWidthSelect
+              buckets={screenWidthBuckets}
+              value={viewport?.width ?? null}
+              onChange={setSelectedScreenWidth}
+            />
+          </div>
         )}
-      </Column>
+      </div>
 
       <div ref={fit.wrapperRef} className={styles.canvasWrapper}>
         <div
@@ -799,7 +797,7 @@ function ClickHeatmapView({
           )}
         </div>
       </div>
-    </Column>
+    </Stack>
   );
 }
 
@@ -880,44 +878,55 @@ function ScrollHeatmapView({
   }
 
   return (
-    <Column gap>
+    <Stack direction="column" gap={1.5}>
       {!isPhone && (
-        <Text color="muted" title={urlPath} className={styles.summaryPath}>
-          {urlPath}
-        </Text>
+        <span title={urlPath} className={styles.summaryPath}>
+          <Text color="secondary">{urlPath}</Text>
+        </span>
       )}
       {showLoading ? (
-        <Row alignItems="center" gap className={styles.summaryStats}>
-          <Text color="muted" className={styles.summaryStat}>
-            Loading Heatmap...
-          </Text>
-        </Row>
-      ) : isPhone ? (
-        <Column gap="2" className={styles.mobileSummaryControls}>
-          <ScreenWidthSelect
-            buckets={screenWidthBuckets}
-            value={viewport?.width ?? null}
-            onChange={setSelectedScreenWidth}
-          />
-        </Column>
-      ) : (
-        <Row
-          alignItems="center"
-          justifyContent="space-between"
-          gap
-          className={styles.summaryHeader}
+        <div
+          className={styles.summaryStats}
+          style={{ display: 'flex', gap: 12, alignItems: 'center' }}
         >
-          <Text color="muted" className={styles.summaryStat} title={bucketDescription}>
-            {hasScrollData
-              ? `${formatLongNumber(totalSessions)} sessions - page ${pageW}x${pageH}${viewportH ? ` - viewport ${viewportW}x${viewportH}` : ''}`
-              : 'No scroll data for this page yet.'}
-          </Text>
+          <span className={styles.summaryStat}>
+            <Text color="secondary">Loading Heatmap...</Text>
+          </span>
+        </div>
+      ) : isPhone ? (
+        <div
+          className={styles.mobileSummaryControls}
+          style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
+        >
           <ScreenWidthSelect
             buckets={screenWidthBuckets}
             value={viewport?.width ?? null}
             onChange={setSelectedScreenWidth}
           />
-        </Row>
+        </div>
+      ) : (
+        <div
+          className={styles.summaryHeader}
+          style={{
+            display: 'flex',
+            gap: 12,
+            alignItems: 'center',
+            justifyContent: 'space-between',
+          }}
+        >
+          <span className={styles.summaryStat} title={bucketDescription}>
+            <Text color="secondary">
+              {hasScrollData
+                ? `${formatLongNumber(totalSessions)} sessions - page ${pageW}x${pageH}${viewportH ? ` - viewport ${viewportW}x${viewportH}` : ''}`
+                : 'No scroll data for this page yet.'}
+            </Text>
+          </span>
+          <ScreenWidthSelect
+            buckets={screenWidthBuckets}
+            value={viewport?.width ?? null}
+            onChange={setSelectedScreenWidth}
+          />
+        </div>
       )}
 
       <div ref={fit.wrapperRef} className={styles.canvasWrapper}>
@@ -956,7 +965,6 @@ function ScrollHeatmapView({
                 <div className={styles.overlay}>
                   {bands.map(band => {
                     const intensity = band.ratio;
-                    const hue = Math.round(60 - intensity * 60);
 
                     return (
                       <div
@@ -967,7 +975,7 @@ function ScrollHeatmapView({
                           height: `${Math.max(0, band.toPct - band.fromPct)}%`,
                           background:
                             intensity > 0
-                              ? `hsla(${hue}, 90%, 55%, ${0.12 + intensity * 0.45})`
+                              ? `color-mix(in srgb, color-mix(in srgb, var(--gf-error-main) ${intensity * 100}%, var(--gf-warning-main)) ${12 + intensity * 45}%, transparent)`
                               : 'none',
                         }}
                         title={`${band.toPct}% depth - ${formatLongNumber(band.reached)} sessions reached`}
@@ -990,7 +998,7 @@ function ScrollHeatmapView({
           )}
         </div>
       </div>
-    </Column>
+    </Stack>
   );
 }
 
@@ -1065,16 +1073,26 @@ function IframeSnapshot({ snapshot, onReady }: { snapshot: HeatmapSnapshot; onRe
 function CanvasLoading() {
   return (
     <div className={styles.canvasLoading}>
-      <Loading icon="dots" placement="center" />
+      <progress aria-label="Loading" />
     </div>
   );
 }
 
 function EmptyState({ message }: { message?: string } = {}) {
   return (
-    <Column alignItems="center" justifyContent="center" minHeight="360px" gap>
-      {!message && <Heading size="lg">Select a page</Heading>}
-      <Text color="muted">{message ?? 'Choose a page from the list to view its heatmap.'}</Text>
-    </Column>
+    <Stack
+      direction="column"
+      gap={1.5}
+      alignItems="center"
+      justifyContent="center"
+      minHeight="360px"
+    >
+      {!message && (
+        <Text element="h2" variant="h4">
+          Select a page
+        </Text>
+      )}
+      <Text color="secondary">{message ?? 'Choose a page from the list to view its heatmap.'}</Text>
+    </Stack>
   );
 }

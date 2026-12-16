@@ -1,12 +1,13 @@
-import { Icon, type IconProps, Row, type RowProps, Text, type TextProps } from '@umami/react-zen';
-import type { ReactNode } from 'react';
+import type { CSSProperties, HTMLAttributes, ReactNode } from 'react';
+import styles from './Links.module.css';
 
-interface IconLabelProps extends RowProps {
+interface IconLabelProps extends HTMLAttributes<HTMLSpanElement> {
   icon: ReactNode;
   label?: ReactNode;
-  weight?: TextProps['weight'];
-  iconProps?: Partial<IconProps>;
-  labelProps?: Partial<TextProps>;
+  weight?: CSSProperties['fontWeight'];
+  padding?: boolean;
+  iconProps?: HTMLAttributes<HTMLSpanElement>;
+  labelProps?: HTMLAttributes<HTMLSpanElement> & { wrap?: CSSProperties['whiteSpace'] };
 }
 
 export function IconLabel({
@@ -14,19 +15,34 @@ export function IconLabel({
   label,
   weight,
   iconProps,
-  labelProps,
+  labelProps: { wrap, style: labelStyle, ...labelProps } = {},
+  padding,
+  style,
   children,
   ...props
 }: IconLabelProps) {
   return (
-    <Row alignItems="center" gap="2" {...props}>
-      <Icon {...iconProps}>{icon}</Icon>
+    <span
+      {...props}
+      style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: 8,
+        padding: padding ? '8px 12px' : undefined,
+        ...style,
+      }}
+    >
+      {icon && (
+        <span className={styles.icon} {...iconProps}>
+          {icon}
+        </span>
+      )}
       {label && (
-        <Text weight={weight} {...labelProps}>
+        <span {...labelProps} style={{ fontWeight: weight, whiteSpace: wrap, ...labelStyle }}>
           {label}
-        </Text>
+        </span>
       )}
       {children}
-    </Row>
+    </span>
   );
 }

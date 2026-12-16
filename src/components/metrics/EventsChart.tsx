@@ -1,8 +1,10 @@
+import { useTheme2 } from '@grafana/ui';
 import { colord } from 'colord';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import styles from '@/app/(main)/boards/widgets/BoardTelemetryWidgets.module.css';
 import { formatFilterSummary } from '@/app/(main)/boards/widgets/eventFilters';
-import { BarChart, type BarChartProps } from '@/components/charts/BarChart';
+import { eventTabs } from '@/app/(main)/websites/[websiteId]/events/eventTabs';
+import type { BarChartProps } from '@/components/charts/BarChart';
 import { EmptyPlaceholder } from '@/components/common/EmptyPlaceholder';
 import { LoadingPanel } from '@/components/common/LoadingPanel';
 import {
@@ -13,10 +15,11 @@ import {
   useWebsiteEventsSeriesQuery,
 } from '@/components/hooks';
 import { renderDateLabels } from '@/lib/charts';
-import { hex6 } from '@/lib/colors';
-import { CHART_COLORS } from '@/lib/constants';
+import { getSeriesColors, hex6 } from '@/lib/colors';
 import { generateTimeSeries } from '@/lib/date';
 import type { EventFilterSpec } from '@/lib/types';
+
+const BarChart = eventTabs.chart;
 
 export interface EventsChartProps extends BarChartProps {
   websiteId: string;
@@ -37,6 +40,7 @@ export function EventsChart({
   filters,
   groupByProperty,
 }: EventsChartProps) {
+  const theme = useTheme2();
   const { timezone } = useTimezone();
   const {
     dateRange: { startDate, endDate, unit },
@@ -64,6 +68,11 @@ export function EventsChart({
   });
   const [label, setLabel] = useState<string>(focusLabel);
   const [hiddenLabels, setHiddenLabels] = useState<Set<string>>(() => new Set());
+
+  useEffect(() => {
+    if (isLoading)
+      BarChart.preload().catch(error => console.error('Unable to load Events chart', error));
+  }, [isLoading]);
 
   const handleLegendClick = useCallback((legendLabel: string, willBeHidden: boolean) => {
     setHiddenLabels(prev => {
@@ -98,6 +107,7 @@ export function EventsChart({
         ],
       };
     } else {
+      const series = getSeriesColors(theme);
       const colorByKey: Record<string, string> = {};
       const used = new Set<string>();
       const hashOf = Object.fromEntries(
@@ -105,10 +115,10 @@ export function EventsChart({
       );
       const orderedKeys = [...Object.keys(map)].sort((a, b) => hashOf[a] - hashOf[b]);
       for (const key of orderedKeys) {
-        const start = (hashOf[key] >>> 4) % CHART_COLORS.length;
-        let chosen = CHART_COLORS[start];
-        for (let i = 0; i < CHART_COLORS.length; i++) {
-          const candidate = CHART_COLORS[(start + i) % CHART_COLORS.length];
+        const start = (hashOf[key] >>> 4) % series.length;
+        let chosen = series[start];
+        for (let i = 0; i < series.length; i++) {
+          const candidate = series[(start + i) % series.length];
           if (!used.has(candidate)) {
             chosen = candidate;
             break;
@@ -133,7 +143,7 @@ export function EventsChart({
         focusLabel,
       };
     }
-  }, [data, startDate, endDate, unit, focusLabel]);
+  }, [data, startDate, endDate, unit, dateLocale, focusLabel, theme]);
 
   useEffect(() => {
     if (label !== focusLabel) {
@@ -153,7 +163,8 @@ export function EventsChart({
   const isEmpty = Array.isArray(data) && data.length === 0;
 
   return (
-    <LoadingPanel isLoading={isLoading} error={error} minHeight="400px">
+    // Reserve the 400px plot, 24px gap and first legend row before Chart.js mounts.
+    <LoadingPanel isLoading={isLoading} error={error} minHeight="448px">
       <div className={styles.widget}>
         {scope && (
           <div className={styles.scope}>

@@ -1,6 +1,6 @@
 'use client';
-import { Loading } from '@umami/react-zen';
 import { createContext, type ReactNode } from 'react';
+import { PageLoading } from '@/app/PageLoading';
 import { useWebsiteQuery } from '@/components/hooks/queries/useWebsiteQuery';
 import type { Website } from '@/generated/prisma/client';
 
@@ -22,7 +22,7 @@ export function WebsiteProvider({
   });
 
   if (isLoading || (isFetching && website?.id !== websiteId)) {
-    return <Loading placement="absolute" />;
+    return <PageLoading />;
   }
 
   if (!website || website.id !== websiteId) {

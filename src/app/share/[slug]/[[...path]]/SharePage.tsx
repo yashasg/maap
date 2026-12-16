@@ -1,50 +1,29 @@
 'use client';
-import { Column, Grid, Row, useTheme } from '@umami/react-zen';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { BoardViewPage } from '@/app/(main)/boards/[boardId]/BoardViewPage';
-import { LinkPage } from '@/app/(main)/links/[linkId]/LinkPage';
-import { PixelPage } from '@/app/(main)/pixels/[pixelId]/PixelPage';
-import { AttributionPage } from '@/app/(main)/websites/[websiteId]/(reports)/attribution/AttributionPage';
-import { BreakdownPage } from '@/app/(main)/websites/[websiteId]/(reports)/breakdown/BreakdownPage';
-import { FunnelsPage } from '@/app/(main)/websites/[websiteId]/(reports)/funnels/FunnelsPage';
-import { GoalsPage } from '@/app/(main)/websites/[websiteId]/(reports)/goals/GoalsPage';
-import { JourneysPage } from '@/app/(main)/websites/[websiteId]/(reports)/journeys/JourneysPage';
-import { PerformancePage } from '@/app/(main)/websites/[websiteId]/(reports)/performance/PerformancePage';
-import { RetentionPage } from '@/app/(main)/websites/[websiteId]/(reports)/retention/RetentionPage';
-import { RevenuePage } from '@/app/(main)/websites/[websiteId]/(reports)/revenue/RevenuePage';
-import { UTMPage } from '@/app/(main)/websites/[websiteId]/(reports)/utm/UTMPage';
-import { ComparePage } from '@/app/(main)/websites/[websiteId]/compare/ComparePage';
-import { EventsPage } from '@/app/(main)/websites/[websiteId]/events/EventsPage';
-import { RealtimePage } from '@/app/(main)/websites/[websiteId]/realtime/RealtimePage';
-import { SessionsPage } from '@/app/(main)/websites/[websiteId]/sessions/SessionsPage';
 import { WebsiteHeader } from '@/app/(main)/websites/[websiteId]/WebsiteHeader';
-import { WebsitePage } from '@/app/(main)/websites/[websiteId]/WebsitePage';
 import { WebsiteProvider } from '@/app/(main)/websites/WebsiteProvider';
+import {
+  BoardViewPage,
+  LinkPage,
+  PixelPage,
+  sharedReports,
+  WebsitePage,
+} from '@/app/analyticsPages';
 import { PageBody } from '@/components/common/PageBody';
 import { useShare } from '@/components/hooks';
+import { useTheme } from '@/components/hooks/useTheme';
 import { MobileMenuButton } from '@/components/input/MobileMenuButton';
 import { ENTITY_TYPE } from '@/lib/constants';
 import { getShareTheme } from '@/lib/share';
 import { ShareFooter } from './ShareFooter';
 import { ShareNav } from './ShareNav';
+import styles from './SharePage.module.css';
 
-const PAGE_COMPONENTS: Record<string, React.ComponentType<{ websiteId: string }>> = {
+const PAGE_COMPONENTS: Record<string, typeof WebsitePage> = {
   '': WebsitePage,
   overview: WebsitePage,
-  events: EventsPage,
-  sessions: SessionsPage,
-  realtime: RealtimePage,
-  performance: PerformancePage,
-  compare: ComparePage,
-  breakdown: BreakdownPage,
-  goals: GoalsPage,
-  funnels: FunnelsPage,
-  journeys: JourneysPage,
-  retention: RetentionPage,
-  utm: UTMPage,
-  revenue: RevenuePage,
-  attribution: AttributionPage,
+  ...sharedReports,
 };
 
 function getSharePath(pathname: string) {
@@ -69,12 +48,15 @@ export function SharePage() {
     setNavCollapsed(value);
   };
   const share = useShare();
-  const { initTheme } = useTheme();
+  const { initTheme, theme, setTheme } = useTheme();
   const router = useRouter();
   const pathname = usePathname();
   const path = getSharePath(pathname);
   const { slug, websiteId, boardId, pixelId, linkId, parameters = {}, shareType } = share;
   const shareTheme = getShareTheme(parameters);
+  const onToggleTheme = shareTheme
+    ? undefined
+    : () => setTheme(theme === 'dark' ? 'light' : 'dark');
 
   useEffect(() => {
     initTheme(shareTheme, 'system');
@@ -88,10 +70,11 @@ export function SharePage() {
   const pageKey = path || '';
   const isAllowed =
     pageKey === '' || (Object.hasOwn(PAGE_COMPONENTS, pageKey) && parameters[pageKey] === true);
+  const PageComponent = PAGE_COMPONENTS[pageKey];
 
   const entityPage =
     shareType === ENTITY_TYPE.board && boardId ? (
-      <BoardViewPage boardId={boardId} showActions={false} />
+      <BoardViewPage key={boardId} boardId={boardId} showActions={false} />
     ) : shareType === ENTITY_TYPE.pixel && pixelId ? (
       <PixelPage pixelId={pixelId} showHeaderActions={false} />
     ) : shareType === ENTITY_TYPE.link && linkId ? (
@@ -101,15 +84,18 @@ export function SharePage() {
   useEffect(() => {
     if (!isAllowed) {
       router.replace(`/share/${slug}`);
+    } else if (shareType === ENTITY_TYPE.website) {
+      // Start the permitted report chunk alongside WebsiteProvider's property request.
+      PageComponent.preload().catch(error => console.error('Unable to load shared report', error));
     }
-  }, [isAllowed, slug, router]);
+  }, [isAllowed, slug, router, shareType, PageComponent]);
 
   if (entityPage) {
     return (
-      <Column>
+      <div style={{ display: 'flex', flexDirection: 'column' }}>
         {entityPage}
         <ShareFooter />
-      </Column>
+      </div>
     );
   }
 
@@ -117,28 +103,30 @@ export function SharePage() {
     return null;
   }
 
-  const PageComponent = PAGE_COMPONENTS[pageKey] || WebsitePage;
-
   return (
-    <Grid columns={{ base: '1fr', lg: `${navCollapsed ? '60px' : '240px'} 1fr` }} width="100%">
-      <Row display={{ base: 'flex', lg: 'none' }} alignItems="center" gap padding="3">
+    <div className={styles.layout} data-collapsed={navCollapsed}>
+      <div className={styles.mobile}>
         <MobileMenuButton>
           {({ close }) => {
-            return <ShareNav onItemClick={close} />;
+            return <ShareNav onItemClick={close} onToggleTheme={onToggleTheme} />;
           }}
         </MobileMenuButton>
-      </Row>
-      <Column display={{ base: 'none', lg: 'flex' }} marginRight="2">
-        <ShareNav collapsed={navCollapsed} onCollapse={handleCollapse} />
-      </Column>
+      </div>
+      <div className={styles.desktop}>
+        <ShareNav
+          collapsed={navCollapsed}
+          onCollapse={handleCollapse}
+          onToggleTheme={onToggleTheme}
+        />
+      </div>
       <PageBody gap>
         <WebsiteProvider websiteId={websiteId}>
-          <Column>
+          <div style={{ display: 'flex', flexDirection: 'column' }}>
             <WebsiteHeader showActions={false} allowLink={false} />
-            <PageComponent websiteId={websiteId} />
-          </Column>
+            <PageComponent key={websiteId} websiteId={websiteId} />
+          </div>
         </WebsiteProvider>
       </PageBody>
-    </Grid>
+    </div>
   );
 }

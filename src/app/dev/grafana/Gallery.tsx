@@ -1,3 +1,4 @@
+import { ThemeContext } from '@grafana/data';
 import {
   Badge,
   Banner,
@@ -12,17 +13,17 @@ import {
   Text,
   Tooltip,
 } from '@grafana/ui';
-import { useTheme } from '@umami/react-zen';
 import { useState } from 'react';
-import { MaapGrafanaProvider } from '@/components/grafana/MaapGrafanaProvider';
-import { overviewColors } from '@/lib/app-settings';
+import { themes } from '@/app/GrafanaTheme';
+import { useTheme } from '@/components/hooks/useTheme';
 
 const platforms = ['All platforms', 'iOS', 'Web'].map(value => ({ value, label: value }));
 const states = ['Ready', 'Loading', 'Empty', 'Error'].map(value => ({ value, label: value }));
 
 export default function Gallery() {
-  const [theme, setTheme] = useState(() => useTheme.getState().theme);
-  const colors = overviewColors(theme === 'dark');
+  const { theme: currentTheme } = useTheme();
+  const [theme, setTheme] = useState(currentTheme);
+  const { colors } = themes[theme];
   const [platform, setPlatform] = useState(platforms[0].value);
   const [compare, setCompare] = useState(false);
   const [status, setStatus] = useState('Ready');
@@ -33,17 +34,16 @@ export default function Gallery() {
   };
 
   return (
-    <MaapGrafanaProvider preview={theme}>
+    <ThemeContext.Provider value={themes[theme]}>
       <main
         style={{
-          background: colors.canvas,
-          color: colors.text,
+          background: colors.background.canvas,
+          color: colors.text.primary,
           colorScheme: theme,
           minHeight: '100dvh',
           padding: 'clamp(16px, 5vw, 48px) max(5vw, (100% - 704px) / 2)',
         }}
       >
-        <div id="grafana-portal-container" />
         <Stack direction="column" gap={4}>
           <Stack justifyContent="space-between" alignItems="center" wrap="wrap">
             <Text element="h1" weight="bold">
@@ -126,6 +126,6 @@ export default function Gallery() {
           </Stack>
         </Stack>
       </main>
-    </MaapGrafanaProvider>
+    </ThemeContext.Provider>
   );
 }

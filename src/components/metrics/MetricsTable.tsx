@@ -1,4 +1,3 @@
-import { Grid, Row } from '@umami/react-zen';
 import { useEffect, useMemo } from 'react';
 import { IconLabel } from '@/components/common/IconLabel';
 import { LinkButton } from '@/components/common/LinkButton';
@@ -78,21 +77,21 @@ export function MetricsTable({
       error={error}
       minHeight="400px"
       loadingContent={
-        <Grid padding="2">
+        <div style={{ padding: 8 }}>
           <ListTableSkeleton {...props} itemCount={Math.min(limit ?? props.itemCount ?? 10, 10)} />
-        </Grid>
+        </div>
       }
     >
-      <Grid padding="2">
+      <div style={{ padding: 8 }}>
         {data && <ListTable {...props} data={filteredData} renderLabel={renderLabel} />}
         {showMore && limit && (
-          <Row justifyContent="center" alignItems="flex-end" paddingTop="4">
+          <div style={{ textAlign: 'center', paddingTop: 16 }}>
             <LinkButton href={updateParams({ view: type })} variant="quiet">
               <IconLabel icon={<Maximize />}>{t(labels.more)}</IconLabel>
             </LinkButton>
-          </Row>
+          </div>
         )}
-      </Grid>
+      </div>
     </LoadingPanel>
   );
 }

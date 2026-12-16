@@ -1,14 +1,5 @@
-import {
-  Button,
-  Form,
-  FormButtons,
-  FormField,
-  FormSubmitButton,
-  ListItem,
-  Loading,
-  Select,
-  Text,
-} from '@umami/react-zen';
+import { Button, Combobox, Field, Stack, Text } from '@grafana/ui';
+import { useState } from 'react';
 import {
   useLoginQuery,
   useMessages,
@@ -30,8 +21,8 @@ export function WebsiteTransferForm({
   const { user } = useLoginQuery();
   const website = useWebsite();
   const { t, labels, messages, getErrorMessage } = useMessages();
-  const { mutateAsync, error, isPending } = useUpdateQuery(`/websites/${websiteId}/transfer`);
-  const { data: teams, isLoading } = useUserTeamsQuery(user.id);
+  const { mutate, error, isPending } = useUpdateQuery(`/websites/${websiteId}/transfer`);
+  const { data: teams, isLoading, error: teamsError } = useUserTeamsQuery(user.id);
   const isTeamWebsite = !!website?.teamId;
 
   const items =
@@ -42,11 +33,14 @@ export function WebsiteTransferForm({
       ),
     ) || [];
 
-  const handleSubmit = async (data: { teamId?: string }) => {
-    await mutateAsync(
+  const [teamId, setTeamId] = useState('');
+  const canSubmit = !isPending && (isTeamWebsite || items.some(item => item.id === teamId));
+  const submit = () => {
+    if (!canSubmit) return;
+    mutate(
       {
         userId: website.teamId ? user.id : undefined,
-        teamId: website.userId ? data.teamId : undefined,
+        teamId: website.userId ? teamId : undefined,
       },
       {
         onSuccess: async () => {
@@ -57,50 +51,40 @@ export function WebsiteTransferForm({
     );
   };
 
-  if (isLoading) {
-    return <Loading icon="dots" placement="center" />;
-  }
-
+  if (isLoading) return <progress aria-label={t(labels.loading)} />;
+  if (!isTeamWebsite && teamsError) return <div role="alert">{getErrorMessage(teamsError)}</div>;
   return (
-    <Form onSubmit={handleSubmit} error={getErrorMessage(error)} defaultValues={{ teamId: '' }}>
-      {({ watch }) => {
-        const selectedTeamId = watch('teamId');
-
-        return (
-          <>
-            <Text>
-              {t(
-                isTeamWebsite
-                  ? messages.transferTeamWebsiteToUser
-                  : messages.transferUserWebsiteToTeam,
-              )}
-            </Text>
-            <FormField name="teamId">
-              {!isTeamWebsite && (
-                <Select>
-                  {items.map(({ id, name }) => {
-                    return (
-                      <ListItem key={`${id}`} id={`${id}`}>
-                        {name}
-                      </ListItem>
-                    );
-                  })}
-                </Select>
-              )}
-            </FormField>
-            <FormButtons>
-              <Button onPress={onClose}>{t(labels.cancel)}</Button>
-              <FormSubmitButton
-                variant="primary"
-                isLoading={isPending}
-                isDisabled={!isTeamWebsite && !selectedTeamId}
-              >
-                {t(labels.transfer)}
-              </FormSubmitButton>
-            </FormButtons>
-          </>
-        );
+    <form
+      onSubmit={event => {
+        event.preventDefault();
+        submit();
       }}
-    </Form>
+    >
+      <Stack direction="column" gap={2}>
+        {error && <div role="alert">{getErrorMessage(error)}</div>}
+        <Text>
+          {t(
+            isTeamWebsite ? messages.transferTeamWebsiteToUser : messages.transferUserWebsiteToTeam,
+          )}
+        </Text>
+        {!isTeamWebsite && (
+          <Field label={t(labels.team)} noMargin>
+            <Combobox
+              value={teamId || null}
+              options={items.map(({ id, name }) => ({ value: id, label: name }))}
+              onChange={({ value }) => setTeamId(value)}
+            />
+          </Field>
+        )}
+        <Stack justifyContent="flex-end" gap={1.5}>
+          <Button variant="secondary" disabled={isPending} onClick={onClose}>
+            {t(labels.cancel)}
+          </Button>
+          <Button type="submit" data-test="button-submit" disabled={!canSubmit}>
+            {t(labels.transfer)}
+          </Button>
+        </Stack>
+      </Stack>
+    </form>
   );
 }

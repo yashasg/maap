@@ -1,5 +1,5 @@
+import type { GrafanaTheme2 } from '@grafana/data';
 import { colord } from 'colord';
-import { THEME_COLORS } from '@/lib/constants';
 
 export function hex6(str: string) {
   let h = 0x811c9dc5; // FNV-1a 32-bit offset
@@ -57,15 +57,20 @@ export function getColor(seed: string, min: number = 0, max: number = 255) {
   return rgb2Hex(r, g, b);
 }
 
-export function getThemeColors(theme: string) {
-  const { primary, text, line, fill } = THEME_COLORS[theme];
-  const primaryColor = colord(THEME_COLORS[theme].primary);
+export function getSeriesColors({ visualization }: GrafanaTheme2): string[] {
+  return visualization.palette.map(visualization.getColorByName);
+}
+
+export function getThemeColors({ colors }: GrafanaTheme2) {
+  const primary = colors.primary.main;
+  const text = colors.text.secondary;
+  const line = colors.border.weak;
+  const fill = colors.background.secondary;
+  const primaryColor = colord(primary);
 
   return {
     colors: {
-      theme: {
-        ...THEME_COLORS[theme],
-      },
+      theme: { primary, text, line, fill },
       chart: {
         text,
         line,
@@ -85,8 +90,8 @@ export function getThemeColors(theme: string) {
       map: {
         baseColor: primary,
         fillColor: fill,
-        strokeColor: primary,
-        hoverColor: primary,
+        strokeColor: colors.border.strong,
+        hoverColor: colors.primary.shade,
       },
     },
   };

@@ -1,9 +1,8 @@
-import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
+import { colorManipulator, createTheme, ThemeContext } from '@grafana/data';
 import { fireEvent } from '@testing-library/react';
-import { expect, test, vi } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { WorldMap } from '@/components/metrics/WorldMap';
-import { render, screen, waitFor } from '@/test/render';
+import { render, screen, waitFor, within } from '@/test/render';
 import { ChartAnnotationMarkers } from './ChartAnnotationMarkers';
 import { ChartTooltip } from './ChartTooltip';
 
@@ -30,108 +29,57 @@ vi.mock('@/components/hooks', async importOriginal => {
   };
 });
 
-const require = createRequire(import.meta.url);
-const zenCss = readFileSync(require.resolve('@umami/react-zen/styles.full.css'), 'utf8');
+describe.each(['light', 'dark'] as const)('%s tooltip contrast', mode => {
+  const theme = createTheme({ colors: { mode } });
 
-function extractVars(selectorPattern: RegExp): Map<string, string> {
-  const vars = new Map<string, string>();
-  const matches = [...zenCss.matchAll(selectorPattern)];
-  expect(
-    matches.length,
-    `Missing ${selectorPattern} block in @umami/react-zen/styles.full.css`,
-  ).toBeGreaterThan(0);
-
-  for (const match of matches) {
-    for (const [, name, value] of match[1].matchAll(/(--zen-[a-z0-9-]+)\s*:\s*([^;]+)/g)) {
-      vars.set(name, value.trim());
-    }
+  function expectReadableTooltip(text: string) {
+    const tooltip = screen.getByRole('tooltip');
+    expect(tooltip).toHaveTextContent(text);
+    expect(tooltip).toHaveStyle({ backgroundColor: theme.components.tooltip.background });
+    const { color, backgroundColor } = getComputedStyle(tooltip);
+    expect(colorManipulator.getContrastRatio(color, backgroundColor)).toBeGreaterThanOrEqual(4.5);
   }
-  return vars;
-}
 
-const rootVars = extractVars(/:root\s*\{([^}]+)\}/g);
-const themeVars = {
-  light: new Map([...rootVars, ...extractVars(/\[data-theme=["']?light["']?\]\s*\{([^}]+)\}/g)]),
-  dark: new Map([
-    ...rootVars,
-    ...extractVars(/\[data-theme=["']?dark["']?\](?:,\s*\.dark)?\s*\{([^}]+)\}/g),
-  ]),
-};
+  test('chart labels are legible', () => {
+    render(
+      <ThemeContext.Provider value={theme}>
+        <ChartTooltip title="Views" color={theme.colors.primary.main} value="42" />
+      </ThemeContext.Provider>,
+    );
+    expectReadableTooltip('Views');
+  });
 
-function resolveColor(rawValue: string, tokens: Map<string, string>, depth = 0): string {
-  expect(depth, `Cycle resolving CSS value: ${rawValue}`).toBeLessThan(8);
-  const value = rawValue.trim();
-  const varMatch = value.match(/^var\(\s*(--[a-z0-9-]+)(?:\s*,.*)?\)$/i);
-  if (!varMatch) return value;
-
-  const token = varMatch[1];
-  const resolved = tokens.get(token);
-  if (!resolved) {
-    throw new Error(`Undefined CSS custom property ${token} in @umami/react-zen`);
-  }
-  return resolveColor(resolved, tokens, depth + 1);
-}
-
-function getLightness(color: string): number {
-  const normalized = color.trim().toLowerCase();
-  if (normalized === '#fff' || normalized === '#ffffff') return 1;
-  if (normalized === '#000' || normalized === '#000000') return 0;
-
-  const oklch = normalized.match(/^oklch\(\s*([\d.]+)%/);
-  if (!oklch) {
-    throw new Error(`Unexpected resolved color format: ${color}`);
-  }
-  return Number(oklch[1]) / 100;
-}
-
-function findStyledContainer(element: HTMLElement): HTMLElement {
-  let current: HTMLElement | null = element;
-  while (current && !current.style.backgroundColor) {
-    current = current.parentElement;
-  }
-  if (!current) {
-    throw new Error('Expected tooltip container with inline backgroundColor');
-  }
-  return current;
-}
-
-function expectContrastingTooltip(container: HTMLElement) {
-  expect(container.style.backgroundColor).toBeTruthy();
-  expect(container.style.color).toBeTruthy();
-
-  for (const [theme, tokens] of Object.entries(themeVars)) {
-    const bg = resolveColor(container.style.backgroundColor, tokens);
-    const fg = resolveColor(container.style.color, tokens);
-    const diff = Math.abs(getLightness(fg) - getLightness(bg));
-
-    expect(
-      diff,
-      `Insufficient ${theme}-mode tooltip contrast: color=${fg} on background=${bg}`,
-    ).toBeGreaterThanOrEqual(0.5);
-  }
-}
-
-test('ChartTooltip uses defined contrasting tokens in light and dark themes', () => {
-  render(<ChartTooltip title="Views" color="#3b82f6" value="42" />);
-
-  expectContrastingTooltip(findStyledContainer(screen.getByText('Views')));
+  test('country counts are legible on hover', () => {
+    render(
+      <ThemeContext.Provider value={theme}>
+        <WorldMap data={[{ x: 'US', y: 42 }]} />
+      </ThemeContext.Provider>,
+    );
+    fireEvent.mouseOver(screen.getByTestId('geo-us'));
+    expectReadableTooltip('United States: 42 visitors');
+  });
 });
 
-test('WorldMap hover tooltip uses defined contrasting tokens in light and dark themes', () => {
-  render(<WorldMap data={[{ x: 'US', y: 42 }]} />);
-
-  fireEvent.mouseOver(screen.getByTestId('geo-us'));
-  expectContrastingTooltip(findStyledContainer(screen.getByText('United States: 42 visitors')));
+test('positions the chart tooltip within the viewport without intercepting the pointer', () => {
+  render(<ChartTooltip title="Views" value="42" />);
+  const tooltip = screen.getByRole('tooltip');
+  Object.defineProperties(tooltip, { offsetWidth: { value: 100 }, offsetHeight: { value: 50 } });
+  fireEvent.mouseMove(document, { clientX: window.innerWidth, clientY: 5 });
+  expect(tooltip).toHaveStyle({
+    transform: `translate(${window.innerWidth - 108}px, 8px)`,
+    pointerEvents: 'none',
+  });
 });
 
-test('ChartAnnotationMarkers tooltip uses defined contrasting tokens in light and dark themes', async () => {
+test('Grafana annotation tooltip shows the label on hover', async () => {
+  const annotations = [
+    { id: 'ann-1', date: new Date('2026-01-15T00:00:00Z'), label: 'Release v2' },
+  ];
   const { user } = render(
     <ChartAnnotationMarkers
       markers={[
         {
-          annotations: [
-            { id: 'ann-1', date: new Date('2026-01-15T00:00:00Z'), label: 'Release v2' },
-          ],
+          annotations,
           x: 40,
           y: 20,
         },
@@ -141,6 +89,6 @@ test('ChartAnnotationMarkers tooltip uses defined contrasting tokens in light an
 
   await user.hover(screen.getByRole('button', { name: 'Release v2' }));
 
-  const label = await waitFor(() => screen.getByText('Release v2'));
-  expectContrastingTooltip(findStyledContainer(label));
+  const tooltip = await waitFor(() => screen.getByRole('tooltip'));
+  expect(within(tooltip).getByText('Release v2')).toBeVisible();
 });

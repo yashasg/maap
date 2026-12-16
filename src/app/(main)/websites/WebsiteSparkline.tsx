@@ -1,4 +1,4 @@
-import { useTheme } from '@umami/react-zen';
+import { useTheme2 } from '@grafana/ui';
 import { useMemo } from 'react';
 import { useMessages } from '@/components/hooks';
 import { getThemeColors } from '@/lib/colors';
@@ -12,7 +12,7 @@ export function WebsiteSparkline({
   total?: number;
   isLoading?: boolean;
 }) {
-  const { theme } = useTheme();
+  const theme = useTheme2();
   const { t, labels } = useMessages();
   const { colors } = useMemo(() => getThemeColors(theme), [theme]);
   const tooltipLabel = `${total.toLocaleString()} ${t(labels.visitors).toLocaleLowerCase()}`;
@@ -51,8 +51,8 @@ export function WebsiteSparkline({
           width: '100%',
           maxWidth: 88,
           height: 24,
-          borderRadius: 9999,
-          background: 'var(--zen-surface-sunken)',
+          borderRadius: theme.shape.radius.default,
+          background: theme.colors.background.secondary,
         }}
       />
     );

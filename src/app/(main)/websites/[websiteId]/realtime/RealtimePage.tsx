@@ -1,5 +1,5 @@
 'use client';
-import { Grid } from '@umami/react-zen';
+import { Grid } from '@grafana/ui';
 import { firstBy } from 'thenby';
 import { GridRow } from '@/components/common/GridRow';
 import { PageBody } from '@/components/common/PageBody';
@@ -29,7 +29,7 @@ export function RealtimePage({ websiteId }: { websiteId: string }) {
   );
 
   return (
-    <Grid gap="3">
+    <Grid gap={1.5}>
       <RealtimeHeader data={data} />
       <Panel>
         <RealtimeChart data={data} unit="minute" />

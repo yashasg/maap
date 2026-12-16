@@ -1,8 +1,13 @@
+import { clientComponent } from '@/app/clientComponent';
 import { useMessages, useNavigation } from '@/components/hooks';
 import { Plus } from '@/components/icons';
 import { DialogButton } from '@/components/input/DialogButton';
 import type { Board } from '@/lib/types';
-import { BoardEditForm } from './BoardEditForm';
+
+const BoardEditForm = clientComponent(
+  async () => (await import('./BoardEditForm')).BoardEditForm,
+  <progress aria-label="Loading" />,
+);
 
 export function BoardAddButton() {
   const { t, labels } = useMessages();

@@ -1,4 +1,3 @@
-import { Button, Column } from '@umami/react-zen';
 import type { ErrorInfo, ReactNode } from 'react';
 import { ErrorBoundary as Boundary } from 'react-error-boundary';
 import { useMessages } from '@/components/hooks';
@@ -9,24 +8,33 @@ const logError = (error: unknown, info: ErrorInfo) => {
 };
 
 export function ErrorBoundary({ children }: { children: ReactNode }) {
-  const { t, messages } = useMessages();
+  const { t, messages, labels } = useMessages();
 
   const fallbackRender = ({ error, resetErrorBoundary }) => {
     return (
-      <Column
+      <div
         role="alert"
-        gap
-        width="100%"
-        height="100%"
-        position="absolute"
-        justifyContent="center"
-        alignItems="center"
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 12,
+          position: 'absolute',
+          inset: 0,
+          justifyContent: 'center',
+          alignItems: 'center',
+        }}
       >
         <h1>{t(messages.error)}</h1>
         <h3>{error.message}</h3>
-        <pre>{error.stack}</pre>
-        <Button onClick={resetErrorBoundary}>OK</Button>
-      </Column>
+        <pre style={{ maxWidth: '100%', overflow: 'auto' }}>{error.stack}</pre>
+        <button
+          type="button"
+          style={{ border: '1px solid currentColor', padding: '6px 12px' }}
+          onClick={resetErrorBoundary}
+        >
+          {t(labels.ok)}
+        </button>
+      </div>
     );
   };
 

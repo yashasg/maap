@@ -1,5 +1,5 @@
 'use client';
-import { useTheme } from '@umami/react-zen';
+import { useTheme2 } from '@grafana/ui';
 import { memo, useCallback, useMemo, useState } from 'react';
 import { Chart } from '@/components/charts/Chart';
 import { ChartTooltip } from '@/components/charts/ChartTooltip';
@@ -47,7 +47,7 @@ function DistributionBarChartComponent({
   horizontal = true,
 }: DistributionBarChartProps) {
   const [tooltip, setTooltip] = useState<TooltipState | null>(null);
-  const { theme } = useTheme();
+  const theme = useTheme2();
   const { colors } = useMemo(() => getThemeColors(theme), [theme]);
   const fillColor = backgroundColor ?? colors.chart.visitors.backgroundColor;
   const strokeColor = borderColor ?? colors.chart.visitors.borderColor;

@@ -1,3 +1,4 @@
+import { createTheme, ThemeContext } from '@grafana/data';
 import { fireEvent } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { render, screen } from '@/test/render';
@@ -18,9 +19,10 @@ vi.mock('react-simple-maps', () => ({
         { id: 'ATA', rsmKey: 'aq' },
       ],
     }),
-  Geography: ({ geography, onMouseOver, onMouseOut }: any) => (
+  Geography: ({ geography, fill, onMouseOver, onMouseOut }: any) => (
     <path
       data-test={`geo-${geography.rsmKey}`}
+      data-fill={fill}
       onMouseOver={onMouseOver}
       onMouseOut={onMouseOut}
     />
@@ -55,5 +57,27 @@ test('omits Antarctica, exposes img role, and does not re-render SVG map on hove
 
   fireEvent.mouseOver(screen.getByTestId('geo-us'));
   expect(screen.getByText('United States: 42 visitors')).toBeInTheDocument();
+  expect(screen.getByRole('tooltip')).toBeInTheDocument();
   expect(renderSpy).toHaveBeenCalledTimes(initialRenders);
+
+  fireEvent.mouseOut(screen.getByTestId('geo-us'));
+  expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+});
+
+test('recomputes country fills when the Grafana theme changes', () => {
+  const data = [
+    { x: 'US', y: 42 },
+    { x: 'CA', y: 58 },
+  ];
+  const map = (mode: 'light' | 'dark') => (
+    <ThemeContext.Provider value={createTheme({ colors: { mode } })}>
+      <WorldMap data={data} />
+    </ThemeContext.Provider>
+  );
+  const { rerender } = render(map('light'));
+  const lightFill = screen.getByTestId('geo-us').getAttribute('data-fill');
+
+  rerender(map('dark'));
+
+  expect(screen.getByTestId('geo-us').getAttribute('data-fill')).not.toBe(lightFill);
 });

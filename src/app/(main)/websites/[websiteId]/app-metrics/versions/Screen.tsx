@@ -1,12 +1,11 @@
 'use client';
 
-import { Button, Column, Heading, Icon, Row, Text } from '@umami/react-zen';
+import { Button, Stack, Text } from '@grafana/ui';
 import { LoadingPanel } from '@/components/common/LoadingPanel';
 import { Panel } from '@/components/common/Panel';
 import { useAnalyticsQuery } from '@/components/hooks/queries/useAnalyticsQuery';
-import { RefreshCw } from '@/components/icons';
 import { formatLongNumber } from '@/lib/format';
-import { VersionSkeleton } from '../ReportSkeleton';
+import { VersionSkeleton, VersionsLayout } from '../ReportSkeleton';
 import styles from './Versions.module.css';
 
 type Dimension = 'appVersion' | 'buildNumber' | 'sdkVersion';
@@ -47,12 +46,12 @@ function VersionPanel({ websiteId, dimension, title }: VersionPanelProps) {
         minHeight="14rem"
         loadingContent={<VersionSkeleton />}
         renderEmpty={() => (
-          <Column alignItems="center" justifyContent="center" minHeight="14rem" gap="2">
+          <Stack direction="column" alignItems="center" justifyContent="center" minHeight="14rem">
             <Text weight="bold">No version data</Text>
-            <Text color="muted" align="center">
+            <Text color="secondary" textAlignment="center">
               No events were recorded for this app in the selected scope.
             </Text>
-          </Column>
+          </Stack>
         )}
       >
         <div className={styles.list} aria-label={`${title} by event`}>
@@ -85,24 +84,26 @@ function VersionPanel({ websiteId, dimension, title }: VersionPanelProps) {
         </div>
       </LoadingPanel>
       {data && (
-        <Row className={styles.footer} alignItems="center" justifyContent="space-between" gap="2">
-          <Text color="muted" size="sm">
+        <div
+          className={styles.footer}
+          style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'space-between' }}
+        >
+          <Text color="secondary" variant="bodySmall">
             {formatLongNumber(data.reportedEvents)} of {formatLongNumber(data.totalEvents)} events
             reported a value
           </Text>
           <Button
+            icon="sync"
             size="sm"
-            variant="quiet"
+            variant="secondary"
+            fill="text"
             aria-label={`Refresh ${title}`}
-            isDisabled={query.isFetching}
-            onPress={() => query.refetch()}
+            disabled={query.isFetching}
+            onClick={() => query.refetch()}
           >
-            <Icon>
-              <RefreshCw />
-            </Icon>
             Refresh
           </Button>
-        </Row>
+        </div>
       )}
     </Panel>
   );
@@ -110,21 +111,10 @@ function VersionPanel({ websiteId, dimension, title }: VersionPanelProps) {
 
 export default function VersionsScreen({ websiteId }: { websiteId: string }) {
   return (
-    <section className={styles.screen} aria-labelledby="versions-title">
-      <Column className={styles.intro} gap="2">
-        <Heading id="versions-title" size="3xl">
-          Versions
-        </Heading>
-        <Text color="muted">
-          See which app, build, and SDK versions generated events in the selected date range and
-          Test Mode scope.
-        </Text>
-      </Column>
-      <div className={styles.panels}>
-        <VersionPanel websiteId={websiteId} dimension="appVersion" title="App Versions" />
-        <VersionPanel websiteId={websiteId} dimension="buildNumber" title="Build Numbers" />
-        <VersionPanel websiteId={websiteId} dimension="sdkVersion" title="SDK Versions" />
-      </div>
-    </section>
+    <VersionsLayout>
+      <VersionPanel websiteId={websiteId} dimension="appVersion" title="App Versions" />
+      <VersionPanel websiteId={websiteId} dimension="buildNumber" title="Build Numbers" />
+      <VersionPanel websiteId={websiteId} dimension="sdkVersion" title="SDK Versions" />
+    </VersionsLayout>
   );
 }

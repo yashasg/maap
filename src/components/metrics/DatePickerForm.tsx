@@ -1,19 +1,29 @@
-import { Button, Calendar, Column, Row, ToggleGroup, ToggleGroupItem } from '@umami/react-zen';
+import { Button, Field, getInputStyles, RadioButtonGroup, Stack, useTheme2 } from '@grafana/ui';
 import {
   endOfDay,
+  format,
   isAfter,
   isBefore,
   isSameDay,
   isValid,
-  min,
+  parseISO,
   startOfDay,
-  subMonths,
 } from 'date-fns';
-import { useState } from 'react';
+import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { useMessages } from '@/components/hooks';
 
 const FILTER_DAY = 'filter-day';
 const FILTER_RANGE = 'filter-range';
+
+function formatInputDate(value?: Date) {
+  return value && isValid(value) ? format(value, 'yyyy-MM-dd') : '';
+}
+
+function parseInputDate(value: string) {
+  const date = parseISO(value);
+
+  return isValid(date) ? date : undefined;
+}
 
 export function DatePickerForm({
   startDate: defaultStartDate,
@@ -23,114 +33,134 @@ export function DatePickerForm({
   onChange,
   onClose,
 }: {
-  startDate: Date;
-  endDate: Date;
+  startDate?: Date;
+  endDate?: Date;
   minDate?: Date;
   maxDate?: Date;
   onChange: (value: string) => void;
   onClose: () => void;
 }) {
-  const [selected, setSelected] = useState<any>([
-    isValid(defaultStartDate) &&
-    isValid(defaultEndDate) &&
-    isSameDay(defaultStartDate, defaultEndDate)
+  const today = new Date();
+  const hasValidStartDate = defaultStartDate ? isValid(defaultStartDate) : false;
+  const hasValidEndDate = defaultEndDate ? isValid(defaultEndDate) : false;
+  const validStartDate = hasValidStartDate && defaultStartDate ? defaultStartDate : today;
+  const validEndDate = hasValidEndDate && defaultEndDate ? defaultEndDate : today;
+  const [mode, setMode] = useState(
+    hasValidStartDate && hasValidEndDate && isSameDay(validStartDate, validEndDate)
       ? FILTER_DAY
       : FILTER_RANGE,
-  ]);
-  const [date, setDate] = useState(isValid(defaultStartDate) ? defaultStartDate : new Date());
-  const [startDate, setStartDate] = useState(
-    isValid(defaultStartDate) ? defaultStartDate : new Date(),
   );
-  const [endDate, setEndDate] = useState(isValid(defaultEndDate) ? defaultEndDate : new Date());
+  const [dateValue, setDateValue] = useState(formatInputDate(validStartDate));
+  const [startValue, setStartValue] = useState(formatInputDate(validStartDate));
+  const [endValue, setEndValue] = useState(formatInputDate(validEndDate));
+  const dayInput = useRef<HTMLInputElement>(null);
+  const startInput = useRef<HTMLInputElement>(null);
   const { t, labels } = useMessages();
-  const rangeEndDate = endDate ?? startDate;
+  const input = getInputStyles({ theme: useTheme2() }).input;
+  const date = parseInputDate(dateValue);
+  const startDate = parseInputDate(startValue);
+  const endDate = parseInputDate(endValue) ?? startDate;
+  const minValue = formatInputDate(minDate);
+  const maxValue = formatInputDate(maxDate);
 
-  const isInvalidDate = !date || !isValid(date);
-  const isInvalidRange =
-    !startDate ||
-    !rangeEndDate ||
-    !isValid(startDate) ||
-    !isValid(rangeEndDate) ||
-    isAfter(startDate, rangeEndDate);
+  const outsideBounds = (value?: Date) =>
+    !value ||
+    Boolean(minDate && isBefore(startOfDay(value), startOfDay(minDate))) ||
+    Boolean(maxDate && isAfter(startOfDay(value), startOfDay(maxDate)));
+  const disabled =
+    mode === FILTER_DAY
+      ? outsideBounds(date)
+      : outsideBounds(startDate) ||
+        outsideBounds(endDate) ||
+        Boolean(startDate && endDate && isAfter(startDate, endDate));
 
-  const disabled = selected.includes(FILTER_DAY)
-    ? isInvalidDate ||
-      Boolean(minDate && isBefore(startOfDay(date), startOfDay(minDate))) ||
-      Boolean(maxDate && isAfter(startOfDay(date), startOfDay(maxDate)))
-    : isInvalidRange ||
-      Boolean(minDate && isBefore(startOfDay(startDate), startOfDay(minDate))) ||
-      Boolean(maxDate && isAfter(startOfDay(rangeEndDate), startOfDay(maxDate)));
+  useEffect(() => {
+    (mode === FILTER_DAY ? dayInput : startInput).current?.focus();
+  }, [mode]);
 
-  const handleSave = () => {
-    if (disabled) {
-      return;
-    }
+  const handleSave = (event: FormEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
+    if (disabled) return;
 
-    if (selected.includes(FILTER_DAY)) {
-      if (!isValid(date)) {
-        return;
-      }
+    if (mode === FILTER_DAY && date) {
       onChange(`range:${startOfDay(date).getTime()}:${endOfDay(date).getTime()}`);
-    } else {
-      if (!isValid(startDate) || !isValid(rangeEndDate)) {
-        return;
-      }
-      onChange(`range:${startOfDay(startDate).getTime()}:${endOfDay(rangeEndDate).getTime()}`);
+    } else if (startDate && endDate) {
+      onChange(`range:${startOfDay(startDate).getTime()}:${endOfDay(endDate).getTime()}`);
+    }
+  };
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLFormElement>) => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      onClose();
     }
   };
 
   return (
-    <Column gap>
-      <Row justifyContent="center">
-        <ToggleGroup
-          value={selected}
-          onChange={value => {
-            if (value.length) {
-              setSelected(value);
-            }
-          }}
-        >
-          <ToggleGroupItem id={FILTER_DAY}>{t(labels.singleDay)}</ToggleGroupItem>
-          <ToggleGroupItem id={FILTER_RANGE}>{t(labels.dateRange)}</ToggleGroupItem>
-        </ToggleGroup>
-      </Row>
-      <Column>
-        {selected.includes(FILTER_DAY) && (
-          <Calendar
-            value={date}
-            minValue={minDate}
-            maxValue={maxDate}
-            onChange={setDate}
-            required
-          />
+    <form onSubmit={handleSave} onKeyDown={handleKeyDown}>
+      <Stack direction="column" gap={2}>
+        <RadioButtonGroup
+          aria-label={t(labels.selectDate)}
+          value={mode}
+          options={[
+            { label: t(labels.singleDay), value: FILTER_DAY },
+            { label: t(labels.dateRange), value: FILTER_RANGE },
+          ]}
+          onChange={setMode}
+        />
+        {mode === FILTER_DAY ? (
+          <Field label={t(labels.singleDay)} noMargin>
+            <input
+              ref={dayInput}
+              aria-label={t(labels.singleDay)}
+              className={input}
+              type="date"
+              value={dateValue}
+              min={minValue || undefined}
+              max={maxValue || undefined}
+              required
+              onChange={event => setDateValue(event.currentTarget.value)}
+            />
+          </Field>
+        ) : (
+          <Stack gap={2} wrap>
+            <Field label="Start date" noMargin>
+              <input
+                ref={startInput}
+                aria-label="Start date"
+                className={input}
+                type="date"
+                value={startValue}
+                min={minValue || undefined}
+                max={maxValue || undefined}
+                required
+                onChange={event => setStartValue(event.currentTarget.value)}
+              />
+            </Field>
+            <Field label="End date" noMargin>
+              <input
+                aria-label="End date"
+                className={input}
+                type="date"
+                value={endValue}
+                min={startValue || minValue || undefined}
+                max={maxValue || undefined}
+                onChange={event => setEndValue(event.currentTarget.value)}
+              />
+            </Field>
+          </Stack>
         )}
-        {selected.includes(FILTER_RANGE) && (
-          <Calendar
-            mode="range"
-            numberOfMonths={2}
-            // react-zen's CalendarProps type drops range-only props
-            {...{ resetOnSelect: true }}
-            selected={{ from: startDate, to: endDate }}
-            defaultValue={subMonths(min([rangeEndDate, new Date()]), 1)}
-            showOutsideDays={false}
-            minValue={minDate}
-            maxValue={maxDate}
-            onSelect={selection => {
-              const range = selection as { from?: Date; to?: Date } | undefined;
-              setStartDate(range?.from);
-              setEndDate(range?.to);
-            }}
-            required
-            style={{ margin: '0 auto' }}
-          />
-        )}
-      </Column>
-      <Row justifyContent="end" gap>
-        <Button onPress={onClose}>{t(labels.cancel)}</Button>
-        <Button variant="primary" onPress={handleSave} isDisabled={disabled}>
-          {t(labels.apply)}
-        </Button>
-      </Row>
-    </Column>
+        <Stack justifyContent="flex-end">
+          <Button type="button" variant="secondary" onClick={onClose}>
+            {t(labels.cancel)}
+          </Button>
+          <Button type="submit" disabled={disabled}>
+            {t(labels.apply)}
+          </Button>
+        </Stack>
+      </Stack>
+    </form>
   );
 }

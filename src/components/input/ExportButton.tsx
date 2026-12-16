@@ -1,4 +1,4 @@
-import { Icon, LoadingButton, Tooltip, TooltipTrigger } from '@umami/react-zen';
+import { Button, Spinner } from '@grafana/ui';
 import { useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { useApi, useMessages } from '@/components/hooks';
@@ -13,36 +13,36 @@ export function ExportButton({ websiteId }: { websiteId: string }) {
   const filters = useFilterParameters();
   const searchParams = useSearchParams();
   const { get } = useApi();
+  const label = t(labels.download);
 
   const handleClick = async () => {
     setIsLoading(true);
 
-    const { zip } = await get(`/websites/${websiteId}/export`, {
-      ...date,
-      ...filters,
-      ...searchParams,
-      format: 'json',
-    });
+    try {
+      const { zip } = await get(`/websites/${websiteId}/export`, {
+        ...date,
+        ...filters,
+        ...searchParams,
+        format: 'json',
+      });
 
-    await loadZip(zip);
-
-    setIsLoading(false);
+      await loadZip(zip);
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
-    <TooltipTrigger delay={0}>
-      <LoadingButton
-        variant="quiet"
-        showText={!isLoading}
-        isLoading={isLoading}
-        onClick={handleClick}
-      >
-        <Icon>
-          <Download />
-        </Icon>
-      </LoadingButton>
-      <Tooltip>{t(labels.download)}</Tooltip>
-    </TooltipTrigger>
+    <Button
+      aria-label={label}
+      disabled={isLoading}
+      fill="text"
+      tooltip={label}
+      variant="secondary"
+      onClick={handleClick}
+    >
+      {isLoading ? <Spinner inline size="sm" /> : <Download size={16} />}
+    </Button>
   );
 }
 

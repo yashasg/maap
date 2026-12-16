@@ -1,11 +1,21 @@
 import { beforeEach, expect, test, vi } from 'vitest';
-import { render, screen } from '@/test/render';
+import { render, screen, waitFor } from '@/test/render';
 import { BoardComponentRenderer } from '../[boardId]/BoardComponentRenderer';
 
 const get = vi.fn();
+const widgets = vi.hoisted(() => ({ map: vi.fn(), traffic: vi.fn() }));
 const properties = { epf0: '1.eq.platform.iOS', epf2: '1.eq.user%2Eplan.pro' };
 const scope = { ...properties, tag: 'test' };
 let filters: Record<string, string>;
+
+vi.mock('@/components/metrics/WorldMap', () => {
+  widgets.map();
+  return { WorldMap: () => <div>Map</div> };
+});
+vi.mock('@/components/metrics/WeeklyTraffic', () => {
+  widgets.traffic();
+  return { WeeklyTraffic: () => <div>Weekly</div> };
+});
 
 vi.mock('@/components/hooks/useApi', async () => {
   const { useQuery } = await import('@tanstack/react-query');
@@ -23,7 +33,35 @@ beforeEach(() => {
   get.mockReset().mockReturnValue(new Promise(() => {}));
 });
 
-test('combines sparse dashboard filters with each side of a ratio, series and breakdowns', () => {
+test('loads only the selected visualization without hiding adjacent board content', async () => {
+  expect(widgets.map).not.toHaveBeenCalled();
+  render(
+    <>
+      <BoardComponentRenderer websiteId="w" config={{ type: 'WorldMap' }} />
+      <BoardComponentRenderer config={{ type: 'TextBlock', props: { text: 'Board notes' } }} />
+    </>,
+  );
+  expect(screen.getByText('Board notes')).toBeVisible();
+  expect(screen.getByRole('progressbar')).toBeVisible();
+  expect(await screen.findByText('Map')).toBeVisible();
+  expect(widgets.traffic).not.toHaveBeenCalled();
+});
+
+test('distinguishes unsupported widgets, missing websites and standalone text without fetching', () => {
+  render(
+    <>
+      <BoardComponentRenderer config={{ type: 'RetiredWidget' }} />
+      <BoardComponentRenderer config={{ type: 'EventStatCard' }} />
+      <BoardComponentRenderer config={{ type: 'TextBlock', props: { text: 'Board notes' } }} />
+    </>,
+  );
+  expect(screen.getByText('Unknown component: RetiredWidget')).toBeVisible();
+  expect(screen.getByText('Select a website')).toBeVisible();
+  expect(screen.getByText('Board notes')).toBeVisible();
+  expect(get).not.toHaveBeenCalled();
+});
+
+test('combines sparse dashboard filters with each side of a ratio, series and breakdowns', async () => {
   const local = [{ property: 'platform', operator: 'eq', value: 'web' }];
   const dimension = { eventName: 'finish', propertyName: 'duration' };
   const props = { ...dimension, filters: local };
@@ -77,7 +115,16 @@ test('combines sparse dashboard filters with each side of a ratio, series and br
       { ...dates, ...properties, unit: 'day', dimension: 'appVersion', testMode: 'true' },
     ],
   ];
-  expect(get).toHaveBeenCalledTimes(requests.length);
+  const stat = screen.getByRole('status', { name: 'Loading event statistic' });
+  expect(stat.querySelector('progress')).toBeInTheDocument();
+  expect(screen.getByRole('status', { name: 'Loading event property breakdown' })).toBeVisible();
+  expect(get).toHaveBeenCalledWith(
+    '/websites/w/event-data/values',
+    expect.objectContaining(dimension),
+    undefined,
+    expect.any(AbortSignal),
+  );
+  await waitFor(() => expect(get).toHaveBeenCalledTimes(requests.length));
   const keys = queryClient
     .getQueryCache()
     .getAll()

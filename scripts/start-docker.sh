@@ -14,7 +14,6 @@ fi
 case "${MAAP_SERVER:-rust}" in
   node)
     node scripts/update-tracker.js
-    node scripts/fetch-font.mjs
     export HOSTNAME=0.0.0.0
     exec node server.js
     ;;

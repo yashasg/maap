@@ -1,15 +1,21 @@
-import { DataColumn, DataTable, Row } from '@umami/react-zen';
+import {
+  type RecordColumn,
+  RecordsTable,
+  type RecordsTableProps,
+} from '@/components/common/RecordsTable';
 import { useMessages } from '@/components/hooks';
 import { ROLES } from '@/lib/constants';
 import { TeamMemberEditButton } from './TeamMemberEditButton';
 import { TeamMemberRemoveButton } from './TeamMemberRemoveButton';
 
+type RowData = { role: string; user: { id: string; username: string } };
+type TableProps = Omit<RecordsTableProps<RowData>, 'columns'>;
 export function TeamMembersTable({
   data = [],
+  displayMode,
   teamId,
   allowEdit = false,
-}: {
-  data: any[];
+}: TableProps & {
   teamId: string;
   allowEdit: boolean;
 }) {
@@ -22,34 +28,37 @@ export function TeamMembersTable({
     [ROLES.teamViewOnly]: t(labels.viewOnly),
   };
 
-  return (
-    <DataTable data={data}>
-      <DataColumn id="username" label={t(labels.username)}>
-        {(row: any) => row?.user?.username}
-      </DataColumn>
-      <DataColumn id="role" label={t(labels.role)}>
-        {(row: any) => roles[row?.role]}
-      </DataColumn>
-      {allowEdit && (
-        <DataColumn id="action" align="end">
-          {(row: any) => {
-            if (row?.role === ROLES.teamOwner) {
-              return null;
-            }
+  const columns: RecordColumn<RowData>[] = [
+    { id: 'username', label: t(labels.username), render: row => row?.user?.username },
+    { id: 'role', label: t(labels.role), render: row => roles[row?.role] },
+  ];
+  if (allowEdit)
+    columns.push({
+      id: 'action',
+      align: 'end',
+      render: row => {
+        if (row?.role === ROLES.teamOwner) {
+          return null;
+        }
 
-            return (
-              <Row alignItems="center" maxHeight="20px">
-                <TeamMemberEditButton teamId={teamId} userId={row?.user?.id} role={row?.role} />
-                <TeamMemberRemoveButton
-                  teamId={teamId}
-                  userId={row?.user?.id}
-                  userName={row?.user?.username}
-                />
-              </Row>
-            );
-          }}
-        </DataColumn>
-      )}
-    </DataTable>
+        return (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <TeamMemberEditButton teamId={teamId} userId={row?.user?.id} role={row?.role} />
+            <TeamMemberRemoveButton
+              teamId={teamId}
+              userId={row?.user?.id}
+              userName={row?.user?.username}
+            />
+          </div>
+        );
+      },
+    });
+  return (
+    <RecordsTable
+      data={data}
+      displayMode={displayMode}
+      columns={columns}
+      getRowId={row => row.user.id}
+    />
   );
 }

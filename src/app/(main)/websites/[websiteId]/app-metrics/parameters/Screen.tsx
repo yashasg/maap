@@ -1,10 +1,11 @@
 'use client';
 
-import { Column, DataColumn, DataTable, Text } from '@umami/react-zen';
+import { Stack, Text } from '@grafana/ui';
 import { Empty } from '@/components/common/Empty';
 import { LoadingPanel } from '@/components/common/LoadingPanel';
 import { PageHeader } from '@/components/common/PageHeader';
 import { Panel } from '@/components/common/Panel';
+import { RecordsTable } from '@/components/common/RecordsTable';
 import { usePropertyFieldsQuery } from '@/components/hooks';
 import { DATA_TYPES } from '@/lib/constants';
 
@@ -72,7 +73,7 @@ export default function ParametersScreen({ websiteId }: { websiteId: string }) {
       : undefined;
 
   return (
-    <Column gap="4" minWidth="0">
+    <Stack direction="column" gap={2} minWidth="0">
       <PageHeader
         title="Parameters"
         description="Parameters observed for this app in the selected date range."
@@ -91,21 +92,33 @@ export default function ParametersScreen({ websiteId }: { websiteId: string }) {
           )}
         >
           {rows && (
-            <DataTable data={rows}>
-              <DataColumn id="propertyName" label="Name" width="minmax(0, 1fr)">
-                {(row: ParameterRow) => (
-                  <Text truncate title={row.propertyName} style={{ fontFamily: 'monospace' }}>
-                    {row.propertyName}
-                  </Text>
-                )}
-              </DataColumn>
-              <DataColumn id="type" label="Type" width="112px">
-                {(row: ParameterRow) => <Text color="muted">{row.type}</Text>}
-              </DataColumn>
-            </DataTable>
+            <RecordsTable
+              data={rows}
+              getRowId={row => row.id}
+              columns={[
+                {
+                  id: 'propertyName',
+                  label: 'Name',
+                  width: 'minmax(0, 1fr)',
+                  render: (row: ParameterRow) => (
+                    <code style={{ display: 'flex', minWidth: 0 }}>
+                      <Text truncate title={row.propertyName}>
+                        {row.propertyName}
+                      </Text>
+                    </code>
+                  ),
+                },
+                {
+                  id: 'type',
+                  label: 'Type',
+                  width: '112px',
+                  render: (row: ParameterRow) => <Text color="secondary">{row.type}</Text>,
+                },
+              ]}
+            />
           )}
         </LoadingPanel>
       </Panel>
-    </Column>
+    </Stack>
   );
 }

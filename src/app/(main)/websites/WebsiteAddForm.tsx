@@ -1,13 +1,6 @@
-import {
-  Button,
-  Form,
-  FormField,
-  FormSubmitButton,
-  ListItem,
-  Row,
-  Select,
-  TextField,
-} from '@umami/react-zen';
+import { Button, Field, getInputStyles, Input, Stack, useTheme2 } from '@grafana/ui';
+import { useId } from 'react';
+import { useForm } from 'react-hook-form';
 import { useMessages, useUpdateQuery } from '@/components/hooks';
 import { DOMAIN_REGEX } from '@/lib/constants';
 
@@ -72,95 +65,105 @@ export function WebsiteAddForm({
   closeOnSave?: boolean;
 }) {
   const { t, labels, messages } = useMessages();
-  const { mutateAsync, error, isPending } = useUpdateQuery('/websites', { teamId });
+  const { mutateAsync, isPending } = useUpdateQuery('/websites', { teamId });
+  const input = getInputStyles({ theme: useTheme2() }).input;
+  const platformId = useId();
+  const hintId = useId();
+  const {
+    register,
+    watch,
+    setValue,
+    handleSubmit,
+    setError,
+    formState: { errors, isSubmitting },
+  } = useForm({
+    defaultValues: { name: '', platform: 'ios', domain: '' },
+  });
+  const platform = watch('platform');
+  const isWebsite = platform === 'website';
+  const store = platform === 'android' ? 'Google Play' : 'App Store';
+  const pending = isPending || isSubmitting;
 
-  const handleSubmit = async ({ platform, name, domain }: any) => {
-    const trimmed = domain?.trim();
-    const website = await mutateAsync({
-      name,
-      domain: trimmed || PLATFORM_DOMAINS[platform] || domain,
-    });
+  const submit = handleSubmit(async ({ platform, name, domain }) => {
+    let website;
+    try {
+      website = await mutateAsync({
+        name,
+        domain: domain.trim() || PLATFORM_DOMAINS[platform] || domain,
+      });
+    } catch (error) {
+      setError('root', { message: error instanceof Error ? error.message : t(messages.error) });
+      return;
+    }
 
     await onSave?.(website);
 
     if (closeOnSave) {
       onClose?.();
     }
-  };
+  });
 
   return (
-    <Form
-      onSubmit={handleSubmit}
-      error={error?.message}
-      defaultValues={{ name: '', platform: 'ios', domain: '' }}
-      shouldFocusError
-    >
-      {({ watch, setValue }) => {
-        const platform = watch('platform') || 'ios';
-        const isWebsite = platform === 'website';
-        const store = platform === 'android' ? 'Google Play' : 'App Store';
+    <form onSubmit={submit}>
+      {errors.root && <div role="alert">{errors.root.message}</div>}
+      <Field
+        label={t(labels.name)}
+        data-test="input-name"
+        invalid={!!errors.name}
+        error={errors.name?.message}
+      >
+        <Input autoComplete="off" {...register('name', { required: t(labels.required) })} />
+      </Field>
+      <Field label="Platform">
+        <select
+          id={platformId}
+          className={input}
+          {...register('platform', {
+            onChange: () => setValue('domain', '', { shouldDirty: true }),
+          })}
+          data-test="select-platform"
+        >
+          <option value="ios">iOS</option>
+          <option value="macos">macOS</option>
+          <option value="android">Android</option>
+          <option value="website">{t(labels.website)}</option>
+        </select>
+      </Field>
 
-        const handlePlatformChange = (value: string | number | null) => {
-          const next = (value as string) || 'website';
-          setValue('platform', next, { shouldDirty: true });
-          setValue('domain', '', { shouldDirty: true });
-        };
+      <Field
+        label={isWebsite ? t(labels.domain) : t('workspaceHome.store-url', { store })}
+        data-test="input-domain"
+        invalid={!!errors.domain}
+        error={errors.domain?.message}
+      >
+        <Input
+          aria-describedby={!isWebsite && !errors.domain ? hintId : undefined}
+          {...register('domain', {
+            required: isWebsite && t(labels.required),
+            pattern: { value: DOMAIN_REGEX, message: t(messages.invalidDomain) },
+          })}
+          autoComplete="off"
+          placeholder={isWebsite ? 'example.com' : PLATFORM_STORE_PLACEHOLDERS[platform]}
+        />
+      </Field>
+      {!isWebsite && (
+        <p id={hintId}>
+          {t('workspaceHome.store-url-hint', {
+            platform: PLATFORM_LABELS[PLATFORM_DOMAINS[platform]],
+          })}
+        </p>
+      )}
 
-        return (
-          <>
-            <FormField
-              label={t(labels.name)}
-              data-test="input-name"
-              name="name"
-              rules={{ required: t(labels.required) }}
-            >
-              <TextField autoComplete="off" />
-            </FormField>
-
-            <FormField label="Platform" name="platform" rules={{ required: t(labels.required) }}>
-              <Select value={platform} onChange={handlePlatformChange} data-test="select-platform">
-                <ListItem id="ios">iOS</ListItem>
-                <ListItem id="macos">macOS</ListItem>
-                <ListItem id="android">Android</ListItem>
-                <ListItem id="website">{t(labels.website)}</ListItem>
-              </Select>
-            </FormField>
-
-            <FormField
-              label={isWebsite ? t(labels.domain) : t('workspaceHome.store-url', { store })}
-              description={
-                isWebsite
-                  ? undefined
-                  : t('workspaceHome.store-url-hint', {
-                      platform: PLATFORM_LABELS[PLATFORM_DOMAINS[platform]],
-                    })
-              }
-              data-test="input-domain"
-              name="domain"
-              rules={{
-                ...(isWebsite ? { required: t(labels.required) } : {}),
-                pattern: { value: DOMAIN_REGEX, message: t(messages.invalidDomain) },
-              }}
-            >
-              <TextField
-                autoComplete="off"
-                placeholder={isWebsite ? 'example.com' : PLATFORM_STORE_PLACEHOLDERS[platform]}
-              />
-            </FormField>
-
-            <Row justifyContent="flex-end" paddingTop="3" gap="3">
-              {onClose && (
-                <Button isDisabled={isPending} onPress={onClose}>
-                  {t(labels.cancel)}
-                </Button>
-              )}
-              <FormSubmitButton data-test="button-submit" isDisabled={false}>
-                {t(labels.save)}
-              </FormSubmitButton>
-            </Row>
-          </>
-        );
-      }}
-    </Form>
+      <Stack justifyContent="flex-end" gap={1.5}>
+        {onClose && (
+          <Button variant="secondary" disabled={pending} onClick={onClose}>
+            {t(labels.cancel)}
+          </Button>
+        )}
+        <Button type="submit" data-test="button-submit" disabled={pending}>
+          {t(labels.save)}
+        </Button>
+      </Stack>
+    </form>
   );
 }

@@ -1,9 +1,14 @@
-import { Copy } from '@/components/icons';
+import { clientComponent } from '@/app/clientComponent';
 import { useLoginQuery, useNavigation } from '@/components/hooks';
+import { Copy } from '@/components/icons';
 import { DialogButton } from '@/components/input/DialogButton';
 import { ROLES } from '@/lib/constants';
 import type { Board } from '@/lib/types';
-import { BoardCloneForm } from './BoardCloneForm';
+
+const BoardCloneForm = clientComponent(
+  async () => (await import('./BoardCloneForm')).BoardCloneForm,
+  <progress aria-label="Loading" />,
+);
 
 export function BoardCloneButton({
   boardId,

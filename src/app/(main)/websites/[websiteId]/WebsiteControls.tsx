@@ -1,4 +1,4 @@
-import { Column, Grid, Row } from '@umami/react-zen';
+import { Stack } from '@grafana/ui';
 import { useFilterScope } from '@/components/hooks/useFilterScope';
 import { ExportButton } from '@/components/input/ExportButton';
 import { FilterBar } from '@/components/input/FilterBar';
@@ -6,6 +6,7 @@ import { MonthFilter } from '@/components/input/MonthFilter';
 import { WebsiteDateFilter } from '@/components/input/WebsiteDateFilter';
 import { PlatformFilter, WebsiteFilterButton } from '@/components/input/WebsiteFilterButton';
 import { isPropertyPath } from './app-metrics/report-layout';
+import styles from './WebsiteControls.module.css';
 
 export function WebsiteControls({
   websiteId,
@@ -31,33 +32,33 @@ export function WebsiteControls({
     allowFilter: canFilter,
   } = useFilterScope();
   const showFilter = allowFilter && canFilter;
+  const showPlatform = showFilter && isDashboard && !!websiteId;
   const showDateFilter =
     allowDateFilter && !isPropertyPath(pathname, websiteId ?? currentWebsiteId);
 
   const showActions = showDateFilter || allowDownload || allowMonthFilter;
-  const columns = 'minmax(0, 1fr)';
   if (!showFilter && !showActions) return null;
 
   return (
-    <Column gap>
-      <Grid columns={{ base: columns, md: showActions ? `${columns} auto` : columns }} gap>
-        <Row alignItems="center" wrap="wrap" gap="4" minWidth="0">
-          {showFilter && (
+    <Stack direction="column" gap={1.5}>
+      <Stack direction={{ xs: 'column', md: 'row' }} gap={1.5} justifyContent="flex-end">
+        {showFilter && (
+          <div className={showPlatform ? styles.dashboard : styles.filters}>
             <WebsiteFilterButton websiteId={websiteId} allowBounceFilter={allowBounceFilter} />
-          )}
-          {showFilter && isDashboard && websiteId && <PlatformFilter websiteId={websiteId} />}
-        </Row>
+            {showPlatform && <PlatformFilter websiteId={websiteId} />}
+          </div>
+        )}
         {showActions && (
-          <Row alignItems="center" justifyContent={{ base: 'flex-start', md: 'flex-end' }}>
+          <Stack gap={0} alignItems="center" shrink={0}>
             {showDateFilter && (
               <WebsiteDateFilter websiteId={websiteId} allowCompare={allowCompare} />
             )}
             {allowDownload && <ExportButton websiteId={websiteId} />}
             {allowMonthFilter && <MonthFilter />}
-          </Row>
+          </Stack>
         )}
-      </Grid>
+      </Stack>
       {showFilter && <FilterBar websiteId={websiteId} />}
-    </Column>
+    </Stack>
   );
 }

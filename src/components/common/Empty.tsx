@@ -1,4 +1,3 @@
-import { Row } from '@umami/react-zen';
 import { useMessages } from '@/components/hooks';
 
 export interface EmptyProps {
@@ -9,16 +8,18 @@ export function Empty({ message }: EmptyProps) {
   const { t, messages } = useMessages();
 
   return (
-    <Row
-      color="muted"
-      alignItems="center"
-      justifyContent="center"
-      width="100%"
-      height="100%"
-      minHeight="70px"
-      flexGrow={1}
+    <div
+      style={{
+        display: 'grid',
+        placeItems: 'center',
+        color: 'var(--gf-text-secondary)',
+        width: '100%',
+        height: '100%',
+        minHeight: 70,
+        flexGrow: 1,
+      }}
     >
       {message || t(messages.noDataAvailable)}
-    </Row>
+    </div>
   );
 }

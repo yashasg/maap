@@ -1,19 +1,8 @@
 'use client';
+import { Button, Modal, Stack, Switch, Text } from '@grafana/ui';
 import { useQueryClient } from '@tanstack/react-query';
-import {
-  Button,
-  Column,
-  Dialog,
-  Modal,
-  Row,
-  Switch,
-  Text,
-  Tooltip,
-  TooltipTrigger,
-} from '@umami/react-zen';
 import { useState } from 'react';
 import { Badge } from '@/components/common/Badge';
-import { ControlledDialog } from '@/components/common/ControlledDialog';
 import { TypeConfirmationForm } from '@/components/common/TypeConfirmationForm';
 import {
   useDeleteQuery,
@@ -27,7 +16,7 @@ import {
 const CONFIRM_VALUE = 'RESET';
 
 export function UserTwoFactorSettings({ userId }: { userId: string }) {
-  const { t, labels, messages } = useMessages();
+  const { t, labels, messages, getErrorMessage } = useMessages();
   const queryClient = useQueryClient();
   const [showReset, setShowReset] = useState(false);
 
@@ -39,7 +28,11 @@ export function UserTwoFactorSettings({ userId }: { userId: string }) {
   const { data: userTfaData } = useTwoFactorUserStatusQuery(userId);
   const { data: userData } = useUserQuery(userId);
 
-  const { mutateAsync: setUserRequired } = useUpdateQuery(`/admin/users/${userId}/2fa`);
+  const {
+    mutate: setUserRequired,
+    isPending,
+    error,
+  } = useUpdateQuery(`/admin/users/${userId}/2fa`);
   const {
     mutateAsync: resetUserTwoFactor,
     isPending: isResetting,
@@ -49,23 +42,14 @@ export function UserTwoFactorSettings({ userId }: { userId: string }) {
   const twoFactorEnabled = !!(userTfaData as any)?.isEnabled;
   const twoFactorRequired = !!(userData as any)?.twoFactorRequired;
 
-  const handleToggle = async (value: boolean) => {
-    await setUserRequired({ required: value });
-    queryClient.invalidateQueries({ queryKey: ['users', { userId }] });
+  const handleToggle = (value: boolean) => {
+    setUserRequired(
+      { required: value },
+      { onSuccess: () => queryClient.invalidateQueries({ queryKey: ['users', { userId }] }) },
+    );
   };
 
   const isToggleDisabled = isGlobalRequired || (!isConfigured && !twoFactorRequired);
-  const toggle = (
-    <Row alignItems="center" gap="3">
-      <Switch
-        isSelected={isGlobalRequired || twoFactorRequired}
-        isDisabled={isToggleDisabled}
-        onChange={handleToggle}
-      />
-      <Text>{t(labels.twoFactorRequireUser)}</Text>
-    </Row>
-  );
-
   const handleReset = async () => {
     await resetUserTwoFactor(null, {
       onSuccess: async () => {
@@ -77,63 +61,70 @@ export function UserTwoFactorSettings({ userId }: { userId: string }) {
 
   return (
     <>
-      <Column gap="6">
-        <Row alignItems="center" gap="3">
+      <Stack direction="column" gap={3}>
+        <Stack alignItems="center" gap={1.5}>
           <Text weight="bold">{t(labels.twoFactorAuth)}</Text>
           <Badge variant={twoFactorEnabled ? 'good' : 'gray'}>
             {twoFactorEnabled ? t(labels.twoFactorActive) : t(labels.twoFactorStatusNotConfigured)}
           </Badge>
-        </Row>
+        </Stack>
 
-        <Text size="sm" color="muted">
+        <Text variant="bodySmall" color="secondary">
           {t(messages.twoFactorRequireUserDescription)}
         </Text>
 
         {showConfigurationError && (
-          <Text size="sm" color="muted">
+          <Text variant="bodySmall" color="secondary">
             {t(messages.twoFactorErrorNotConfigured)}
           </Text>
         )}
 
-        {isGlobalRequired ? (
-          <TooltipTrigger>
-            {toggle}
-            <Tooltip>{t(labels.twoFactorGlobalActiveTooltip)}</Tooltip>
-          </TooltipTrigger>
-        ) : (
-          toggle
+        <Stack alignItems="center" gap={1.5}>
+          <Switch
+            id="user-2fa"
+            value={isGlobalRequired || twoFactorRequired}
+            disabled={isPending || isToggleDisabled}
+            onChange={event => handleToggle(event.currentTarget.checked)}
+          />
+          <label htmlFor="user-2fa">{t(labels.twoFactorRequireUser)}</label>
+        </Stack>
+        {isGlobalRequired && (
+          <Text variant="bodySmall" color="secondary">
+            {t(labels.twoFactorGlobalActiveTooltip)}
+          </Text>
         )}
+        {error && <p role="alert">{getErrorMessage(error)}</p>}
 
         {twoFactorEnabled && (
-          <Column gap="3">
+          <Stack direction="column" gap={1.5}>
             <Text weight="bold">{t(labels.twoFactorReset)}</Text>
-            <Text size="sm" color="muted">
+            <Text variant="bodySmall" color="secondary">
               {t(messages.twoFactorResetDescription)}
             </Text>
-            <Row>
-              <Button size="sm" variant="danger" onPress={() => setShowReset(true)}>
+            <Stack>
+              <Button size="sm" variant="destructive" onClick={() => setShowReset(true)}>
                 {t(labels.reset)}
               </Button>
-            </Row>
-          </Column>
+            </Stack>
+          </Stack>
         )}
-      </Column>
+      </Stack>
 
-      <ControlledDialog>
-        <Modal isOpen={showReset} onOpenChange={open => !open && setShowReset(false)}>
-          <Dialog title={t(labels.twoFactorReset)} style={{ width: 400 }}>
-            <TypeConfirmationForm
-              confirmationValue={CONFIRM_VALUE}
-              onConfirm={handleReset}
-              onClose={() => setShowReset(false)}
-              isLoading={isResetting}
-              error={resetError}
-              buttonLabel={t(labels.reset)}
-              buttonVariant="danger"
-            />
-          </Dialog>
-        </Modal>
-      </ControlledDialog>
+      <Modal
+        isOpen={showReset}
+        onDismiss={() => setShowReset(false)}
+        title={t(labels.twoFactorReset)}
+      >
+        <TypeConfirmationForm
+          confirmationValue={CONFIRM_VALUE}
+          onConfirm={handleReset}
+          onClose={() => setShowReset(false)}
+          isLoading={isResetting}
+          error={resetError}
+          buttonLabel={t(labels.reset)}
+          buttonVariant="danger"
+        />
+      </Modal>
     </>
   );
 }

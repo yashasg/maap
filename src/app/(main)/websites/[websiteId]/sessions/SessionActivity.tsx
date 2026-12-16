@@ -1,18 +1,7 @@
-import {
-  Button,
-  Column,
-  Dialog,
-  DialogTrigger,
-  Heading,
-  Icon,
-  Popover,
-  Row,
-  StatusLight,
-  Text,
-} from '@umami/react-zen';
+import { Button, Stack, Text, Toggletip } from '@grafana/ui';
 import { LoadingPanel } from '@/components/common/LoadingPanel';
 import { useMessages, useMobile, useSessionActivityQuery, useTimezone } from '@/components/hooks';
-import { Eye, FileText } from '@/components/icons';
+import { Eye } from '@/components/icons';
 import { EventData } from '@/components/metrics/EventData';
 import { Lightning } from '@/components/svg';
 
@@ -56,58 +45,81 @@ export function SessionActivity({
 
   return (
     <LoadingPanel data={data} isLoading={isLoading} error={error}>
-      <Column gap>
+      <Stack direction="column" gap={1.5}>
         {data?.map(({ eventId, createdAt, urlPath, eventName, visitId, hostname, hasData }) => {
           const day = formatTimezoneDate(createdAt, 'PPPP');
           const showHeader = lastDay !== day;
           lastDay = day;
 
           return (
-            <Column key={eventId} gap>
-              {showHeader && <Heading size="lg">{day}</Heading>}
-              <Row alignItems="center" gap="6" height="40px" style={{ minWidth: 0 }}>
-                <StatusLight color={`#${visitId?.substring(0, 6)}`}>
-                  <Text wrap="nowrap">{formatTimezoneDate(createdAt, 'pp')}</Text>
-                </StatusLight>
-                <Row alignItems="center" gap="2" style={{ minWidth: 0 }}>
-                  <Icon>{eventName ? <Lightning /> : <Eye />}</Icon>
-                  <Text wrap="nowrap">
+            <Stack key={eventId} direction="column" gap={1.5}>
+              {showHeader && (
+                <Text element="h2" variant="h4">
+                  {day}
+                </Text>
+              )}
+              <Stack
+                alignItems="center"
+                gap={isMobile ? 1 : 3}
+                minHeight="40px"
+                minWidth={0}
+                wrap={isMobile}
+              >
+                <Stack alignItems="center">
+                  <span
+                    aria-hidden
+                    style={{
+                      width: 8,
+                      height: 8,
+                      borderRadius: '50%',
+                      backgroundColor: visitId ? `#${visitId.substring(0, 6)}` : 'currentColor',
+                    }}
+                  />
+                  <span style={{ whiteSpace: 'nowrap' }}>
+                    {formatTimezoneDate(createdAt, 'pp')}
+                  </span>
+                </Stack>
+                <Stack alignItems="center" minWidth={0}>
+                  {eventName ? (
+                    <Lightning width={16} height={16} aria-hidden />
+                  ) : (
+                    <Eye size={16} aria-hidden />
+                  )}
+                  <span style={{ whiteSpace: 'nowrap' }}>
                     {eventName ? t(labels.triggeredEvent) : t(labels.viewedPage)}
-                  </Text>
-                  <Text
-                    weight="bold"
+                  </span>
+                  <strong
                     title={eventName || urlPath}
-                    style={{ minWidth: 0, maxWidth: isMobile ? '400px' : '600px' }}
-                    truncate
+                    style={{
+                      minWidth: 0,
+                      maxWidth: isMobile ? '400px' : '600px',
+                      overflow: 'hidden',
+                      whiteSpace: 'nowrap',
+                      textOverflow: 'ellipsis',
+                    }}
                   >
                     {eventName || renderLink(urlPath, hostname)}
-                  </Text>
-                  {hasData > 0 && <PropertiesButton websiteId={websiteId} eventId={eventId} />}
-                </Row>
-              </Row>
-            </Column>
+                  </strong>
+                  {hasData > 0 && (
+                    <Toggletip
+                      placement="right"
+                      title={t(labels.eventData)}
+                      content={<EventData websiteId={websiteId} eventId={eventId} />}
+                    >
+                      <Button
+                        variant="secondary"
+                        fill="text"
+                        icon="file-alt"
+                        aria-label={t(labels.eventData)}
+                      />
+                    </Toggletip>
+                  )}
+                </Stack>
+              </Stack>
+            </Stack>
           );
         })}
-      </Column>
+      </Stack>
     </LoadingPanel>
   );
 }
-
-const PropertiesButton = props => {
-  return (
-    <DialogTrigger>
-      <Button variant="quiet">
-        <Row alignItems="center" gap>
-          <Icon>
-            <FileText />
-          </Icon>
-        </Row>
-      </Button>
-      <Popover side="right" sideOffset={8}>
-        <Dialog>
-          <EventData {...props} />
-        </Dialog>
-      </Popover>
-    </DialogTrigger>
-  );
-};

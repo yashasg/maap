@@ -1,18 +1,8 @@
-import {
-  Button,
-  Form,
-  FormButtons,
-  FormField,
-  FormSubmitButton,
-  Row,
-  TextField,
-} from '@umami/react-zen';
-import { IconLabel } from '@/components/common/IconLabel';
+import { Button, Field, Input, Stack } from '@grafana/ui';
+import { useForm } from 'react-hook-form';
+import { CopyButton } from '@/components/common/CopyButton';
 import { useMessages, useTeam, useUpdateQuery } from '@/components/hooks';
-import { RefreshCw } from '@/components/icons';
 import { getRandomChars } from '@/lib/generate';
-
-const generateId = () => `team_${getRandomChars(16)}`;
 
 export function TeamEditForm({
   teamId,
@@ -27,55 +17,71 @@ export function TeamEditForm({
 }) {
   const team = useTeam();
   const { t, labels, messages, getErrorMessage } = useMessages();
-
-  const { mutateAsync, error, isPending, touch, toast } = useUpdateQuery(`/teams/${teamId}`);
-
-  const handleSubmit = async (data: any) => {
-    await mutateAsync(data, {
-      onSuccess: async () => {
+  const { mutate, error, isPending, touch, toast } = useUpdateQuery(`/teams/${teamId}`);
+  const {
+    register,
+    handleSubmit,
+    setValue,
+    watch,
+    formState: { errors },
+  } = useForm({
+    values: { id: team.id, name: team.name, accessCode: team.accessCode },
+  });
+  const submit = handleSubmit(data => {
+    if (!allowEdit) return;
+    mutate(data, {
+      onSuccess: () => {
         toast(t(messages.saved));
         touch('teams');
         touch(`teams:${teamId}`);
         onSave?.();
       },
     });
-  };
-
+  });
   return (
-    <Form onSubmit={handleSubmit} error={getErrorMessage(error)} defaultValues={{ ...team }}>
-      {({ setValue }) => {
-        return (
-          <>
-            <FormField name="id" label={t(labels.teamId)}>
-              <TextField isReadOnly allowCopy />
-            </FormField>
-            <FormField name="name" label={t(labels.name)} rules={{ required: t(labels.required) }}>
-              <TextField isReadOnly={!allowEdit} />
-            </FormField>
-            {showAccessCode && (
-              <Row alignItems="flex-end" gap>
-                <FormField name="accessCode" label={t(labels.accessCode)} style={{ flex: 1 }}>
-                  <TextField isReadOnly allowCopy />
-                </FormField>
+    <form onSubmit={submit}>
+      {error && <p role="alert">{getErrorMessage(error)}</p>}
+      <Field label={t(labels.teamId)}>
+        <Input
+          {...register('id')}
+          readOnly
+          suffix={<CopyButton value={team.id} label={t(labels.copy)} />}
+        />
+      </Field>
+      <Field label={t(labels.name)} invalid={!!errors.name} error={errors.name?.message}>
+        <Input {...register('name', { required: t(labels.required) })} readOnly={!allowEdit} />
+      </Field>
+      {showAccessCode && (
+        <Field label={t(labels.accessCode)}>
+          <Input
+            {...register('accessCode')}
+            readOnly
+            suffix={
+              <Stack gap={0}>
+                <CopyButton value={watch('accessCode')} label={t(labels.copy)} />
                 {allowEdit && (
                   <Button
-                    onPress={() => setValue('accessCode', generateId(), { shouldDirty: true })}
+                    variant="secondary"
+                    size="sm"
+                    onClick={() =>
+                      setValue('accessCode', `team_${getRandomChars(16)}`, { shouldDirty: true })
+                    }
                   >
-                    <IconLabel icon={<RefreshCw />} label={t(labels.regenerate)} />
+                    {t(labels.regenerate)}
                   </Button>
                 )}
-              </Row>
-            )}
-            {allowEdit && (
-              <FormButtons justifyContent="flex-end">
-                <FormSubmitButton variant="primary" isLoading={isPending}>
-                  {t(labels.save)}
-                </FormSubmitButton>
-              </FormButtons>
-            )}
-          </>
-        );
-      }}
-    </Form>
+              </Stack>
+            }
+          />
+        </Field>
+      )}
+      {allowEdit && (
+        <Stack justifyContent="flex-end">
+          <Button type="submit" disabled={isPending} aria-busy={isPending}>
+            {t(labels.save)}
+          </Button>
+        </Stack>
+      )}
+    </form>
   );
 }

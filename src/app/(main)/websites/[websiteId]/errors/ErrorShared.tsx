@@ -1,5 +1,5 @@
 'use client';
-import { Column, Grid, ListItem, Loading, Select, useDebounce } from '@umami/react-zen';
+import { Combobox, Field, Grid, Stack, useTheme2 } from '@grafana/ui';
 import { useTranslations } from 'next-intl';
 import { useMemo, useState } from 'react';
 import { BarChart } from '@/components/charts/BarChart';
@@ -8,13 +8,14 @@ import { Empty } from '@/components/common/Empty';
 import { Panel } from '@/components/common/Panel';
 import { useApi } from '@/components/hooks/useApi';
 import { useDateParameters } from '@/components/hooks/useDateParameters';
+import { useDebounce } from '@/components/hooks/useDebounce';
 import { useLocale } from '@/components/hooks/useLocale';
 import { useMessages } from '@/components/hooks/useMessages';
 import { useNavigation } from '@/components/hooks/useNavigation';
 import { MetricCard } from '@/components/metrics/MetricCard';
 import { MetricsBar } from '@/components/metrics/MetricsBar';
 import { renderDateLabels } from '@/lib/charts';
-import { CHART_COLORS } from '@/lib/constants';
+import { getSeriesColors } from '@/lib/colors';
 
 export function useErrorFilters() {
   const { startAt, endAt } = useDateParameters();
@@ -59,28 +60,18 @@ export function ErrorFilters({ websiteId, issueId }: { websiteId: string; issueI
   };
 
   return (
-    <Grid
-      columns={{
-        base: '1fr',
-        md: 'repeat(3, minmax(0, 1fr))',
-        xl: `repeat(${issueId ? 4 : 5}, minmax(0, 1fr))`,
-      }}
-      gap
-      alignItems="end"
-    >
+    <Grid columns={{ xs: 1, md: 3, xl: issueId ? 4 : 5 }} gap={1.5} alignItems="end">
       {!issueId && (
-        <Select
-          label={t('status')}
-          value={query.status || ''}
-          onChange={value => applyFilter('status', value)}
-        >
-          <ListItem id="">{t('allStatuses')}</ListItem>
-          {['unresolved', 'resolved', 'ignored'].map(status => (
-            <ListItem key={status} id={status}>
-              {t(status)}
-            </ListItem>
-          ))}
-        </Select>
+        <Field label={t('status')} noMargin>
+          <Combobox
+            value={query.status || ''}
+            options={[
+              { value: '', label: t('allStatuses') },
+              ...['unresolved', 'resolved', 'ignored'].map(value => ({ value, label: t(value) })),
+            ]}
+            onChange={({ value }) => applyFilter('status', value)}
+          />
+        </Field>
       )}
       {VALUE_FIELDS.map(key => (
         <ErrorValueFilter
@@ -133,22 +124,16 @@ function ErrorValueFilter({
       onInputValueChange={(input, details) => {
         if (details.reason === 'input-change') setSearch(input);
       }}
-      filter={null}
+      items={items}
       showClear={!!value}
       renderEmptyState={() =>
         isLoading ? (
-          <Loading placement="center" icon="dots" />
+          <progress aria-label="Loading" />
         ) : (
           <Empty message={tm(messages.noResultsFound)} />
         )
       }
-    >
-      {items.map(item => (
-        <ListItem key={item} id={item}>
-          {item}
-        </ListItem>
-      ))}
-    </ComboBox>
+    />
   );
 }
 
@@ -168,6 +153,8 @@ export function ErrorStats({
 }) {
   const t = useTranslations('errorTracking');
   const { locale } = useLocale();
+  const theme = useTheme2();
+  const seriesColors = useMemo(() => getSeriesColors(theme), [theme]);
   const chartData = useMemo(() => {
     const counts = new Map((data.series || []).map(row => [row.date, row.occurrences]));
     const start = Math.floor(startAt / 86400000) * 86400000;
@@ -176,8 +163,8 @@ export function ErrorStats({
       datasets: [
         {
           label: t('occurrences'),
-          backgroundColor: CHART_COLORS[0],
-          borderColor: CHART_COLORS[0],
+          backgroundColor: seriesColors[0],
+          borderColor: seriesColors[0],
           data: Array.from({ length: days }, (_, index) => {
             const date = new Date(start + index * 86400000).toISOString().slice(0, 10);
             // The API groups by UTC calendar day; preserve that day in the chart's local date labels.
@@ -186,11 +173,11 @@ export function ErrorStats({
         },
       ],
     };
-  }, [data.series, startAt, endAt, t]);
+  }, [seriesColors, data.series, startAt, endAt, t]);
   const renderXLabel = useMemo(() => renderDateLabels('day', locale), [locale]);
 
   return (
-    <Column gap>
+    <Stack direction="column" gap={1.5}>
       <MetricsBar>
         {(['occurrences', 'visits', 'issues'] as const).map(key => (
           <MetricCard key={key} label={t(key)} value={data[key]} />
@@ -206,6 +193,6 @@ export function ErrorStats({
           height="300px"
         />
       </Panel>
-    </Column>
+    </Stack>
   );
 }

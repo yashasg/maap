@@ -40,7 +40,7 @@ without a login challenge or a wildcard override.
 
 ## App reports
 
-The interface uses [Satoshi by Indian Type Foundry](https://www.fontshare.com/fonts/satoshi). Maap serves the font locally: the normal development, source build, or container startup fetches the unmodified variable WOFF2 once from Fontshare under its [Free Font License](https://www.fontshare.com/licenses/ffl). No browser request goes to a font provider. For an offline install, run `pnpm font:setup` while online and retain `public/fonts/satoshi-variable.woff2` on that instance. Without it, the interface falls back to the system font.
+Maap bundles Inter and Roboto Mono with the dashboard. Both runtimes serve the WOFF2 files from the build's static assets. Offline installations need no separate font setup or writable font directory.
 
 Start at `/websites` (or `/teams/<teamID>/websites`) to see the workspace’s apps and websites. Card counts follow the selected date range and Test Mode. Folders organize properties within the same workspace; moving an app does not change its ID or telemetry. Migration `30_workspace_folders` adds the folder and assignment tables without rewriting existing events.
 
@@ -51,6 +51,8 @@ Migration `31_notebook_soft_delete_cleanup` permanently removes notebooks belong
 Open any app or website at `/websites/<appID>` to see its Overview. All properties share the same report layout, property picker, summary header, tabs, section sidebar, and date/Test Mode controls. Websites retain their traffic, behavior, audience, growth, and monitoring reports and visitor/session metrics; native apps retain their SDK-specific reports. On a cold load, Maap waits for the property rather than briefly showing the old navigation. Existing report links remain bookmarkable, including `/websites/<appID>/events` for websites and `/websites/<appID>/app-reports/versions` for apps, and retain the date range and Test Mode when navigating.
 
 Within a property, the Rust-served shell uses browser history for report and filter changes without reloading the document. Loaded tables remain visible during refreshes; loading indicators replace content only on the initial load. Next-rendered pages retain their normal routing and modal slots.
+
+On a native app’s Overview, use **Compare** to see the previous period or year. Drag across days on the chart to zoom, or focus the chart, hold Shift while pressing the arrow keys, then press Enter. Use Back to restore the previous range. **Panel actions → Inspect data** opens the exact daily counts and timeline notes.
 
 Versions uses metadata on **each event**, not the browser value saved when a session began. “Not reported” means the SDK did not send the dimension or the collector did not retain it; older events are not backfilled. Use an isolated app and an explicit allowlist to evaluate additional SDK dimensions before enabling them for users.
 
@@ -78,7 +80,7 @@ Workload Identity Federation (`deploy/maap/deploy.sh`).
 
 ## Server Runtime (`MAAP_SERVER`)
 
-- **`MAAP_SERVER=rust` (default):** Rust serves the API and dashboard on `:3000` with `MAAP_NODE_FALLBACK=0`. Compose waits for the one-shot Prisma migration job. Rust checks PostgreSQL readiness, prepares the font, and serves `COLLECT_API_ENDPOINT` as an alias of `/api/send` without editing the tracker on disk. Reports can combine a saved cohort with event and session property filters. The cohort's own date range selects visitors; the report's date range selects their activity.
+- **`MAAP_SERVER=rust` (default):** Rust serves the API and dashboard on `:3000` with `MAAP_NODE_FALLBACK=0`. Compose waits for the one-shot Prisma migration job. Rust checks PostgreSQL readiness and serves `COLLECT_API_ENDPOINT` as an alias of `/api/send` without editing the tracker on disk. Reports can combine a saved cohort with event and session property filters. The cohort's own date range selects visitors; the report's date range selects their activity.
 - **`MAAP_SERVER=node`:** Maap Compose selects the matching `-node` companion for explicit rollback to Next.js. Use it for `CLICKHOUSE_URL`, `REDIS_URL`, or `CLOUD_MODE`; Rust refuses those settings. Hybrid mode (`MAAP_SERVER=rust MAAP_NODE_FALLBACK=1`) requires running the companion image, not the Rust-only image. It proxies only routes Rust does not handle.
 
 `docker build .` produces the Rust-only image; `docker build --target node-runtime .` produces the companion. Outside Compose, run `sh scripts/migrate.sh` in the companion with `DATABASE_URL` before starting either server. `DIRECT_DATABASE_URL` overrides the migration connection only. The Rust image contains just the server, public assets, HTML shells, precompressed Next static files and system tools for startup and health checks.

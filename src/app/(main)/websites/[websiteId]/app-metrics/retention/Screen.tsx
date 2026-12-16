@@ -1,13 +1,13 @@
 'use client';
 
+import { Stack, Text, useTheme2 } from '@grafana/ui';
 import { useQuery } from '@tanstack/react-query';
-import { Column, Heading, Text } from '@umami/react-zen';
 import { useMemo } from 'react';
 import { PageHeader } from '@/components/common/PageHeader';
 import { useApi } from '@/components/hooks/useApi';
 import { useDateParameters } from '@/components/hooks/useDateParameters';
 import { useNavigation } from '@/components/hooks/useNavigation';
-import { CHART_COLORS } from '@/lib/constants';
+import { getSeriesColors } from '@/lib/colors';
 import styles from '../Lifecycle.module.css';
 import {
   CardGrid,
@@ -172,7 +172,10 @@ export default function RetentionScreen({ websiteId }: { websiteId: string }) {
   });
 
   return (
-    <Column className={styles.returning} gap="6" minWidth="0">
+    <div
+      className={styles.returning}
+      style={{ display: 'flex', flexDirection: 'column', gap: 24, minWidth: '0' }}
+    >
       <PageHeader
         title="Retention"
         description="See when identified users return to your app and how their return activity is distributed."
@@ -186,7 +189,7 @@ export default function RetentionScreen({ websiteId }: { websiteId: string }) {
       ) : query.data ? (
         <Report report={query.data} />
       ) : null}
-    </Column>
+    </div>
   );
 }
 
@@ -214,25 +217,25 @@ function Report({ report }: { report: RetentionReport }) {
   }
 
   return (
-    <Column gap="8" minWidth="0">
+    <Stack direction="column" gap={4} minWidth={0}>
       <section className={styles.definition} aria-labelledby="retention-criteria">
-        <Column gap="2" minWidth="0" style={{ maxWidth: '65ch' }}>
-          <Heading id="retention-criteria" size="sm">
+        <Stack direction="column" minWidth={0} maxWidth="65ch">
+          <Text element="h2" variant="h6" id="retention-criteria">
             What Maap counts as a returning user
-          </Heading>
+          </Text>
           <span className={styles.status}>
             {report.criteria.verified ? 'Criteria verified' : 'Parity criteria unverified'}
           </span>
-          <Text color="muted" style={{ maxWidth: '65ch' }}>
+          <Text color="secondary">
             {report.criteria.rule} Counts use distinct SDK <code>clientUser</code> identities; Maap
             does not reuse session-cohort percentages as returning-user counts.
           </Text>
           {!report.availability.userLocalTime && (
-            <Text color="muted" size="sm" style={{ maxWidth: '65ch' }}>
+            <Text color="secondary" variant="bodySmall">
               Time patterns use the dashboard timezone. {report.availability.reason}
             </Text>
           )}
-        </Column>
+        </Stack>
         <dl className={styles.summary}>
           <div>
             <dt>Returning users (daily rule)</dt>
@@ -308,7 +311,7 @@ function Report({ report }: { report: RetentionReport }) {
           />
         </CardGrid>
       </ReportSection>
-    </Column>
+    </Stack>
   );
 }
 
@@ -323,6 +326,7 @@ function SeriesCard(props: SeriesProps) {
 }
 
 function BreakdownCard({ title, points }: { title: string; points: RetentionPoint[] }) {
+  const seriesColors = getSeriesColors(useTheme2());
   const visible = useMemo(() => {
     const ranked = [...points]
       .filter(point => point.count > 0)
@@ -342,13 +346,15 @@ function BreakdownCard({ title, points }: { title: string; points: RetentionPoin
   const stops = visible.map((point, index) => {
     const start = cursor;
     cursor += total ? (point.count / total) * 100 : 0;
-    return `${CHART_COLORS[index % CHART_COLORS.length]} ${start}% ${cursor}%`;
+    return `${seriesColors[index % seriesColors.length]} ${start}% ${cursor}%`;
   });
 
   return (
     <article className={styles.card}>
       <header className={styles.cardHeader}>
-        <Heading size="sm">{title}</Heading>
+        <Text element="h2" variant="h6">
+          {title}
+        </Text>
         <div className={styles.cardValue}>{number.format(total)} users</div>
       </header>
       {visible.length ? (
@@ -368,7 +374,7 @@ function BreakdownCard({ title, points }: { title: string; points: RetentionPoin
               <li key={point.key}>
                 <span
                   className={styles.swatch}
-                  style={{ backgroundColor: CHART_COLORS[index % CHART_COLORS.length] }}
+                  style={{ backgroundColor: seriesColors[index % seriesColors.length] }}
                 />
                 <span>{point.label}</span>
                 <strong>{number.format(point.count)}</strong>
@@ -390,7 +396,9 @@ function CardEmpty() {
 function UnavailableCard({ title, body }: { title: string; body: string }) {
   return (
     <article className={styles.card}>
-      <Heading size="sm">{title}</Heading>
+      <Text element="h2" variant="h6">
+        {title}
+      </Text>
       <div className={styles.cardEmpty}>{body}</div>
     </article>
   );

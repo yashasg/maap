@@ -1,4 +1,4 @@
-import { Column, Heading, Row, Text } from '@umami/react-zen';
+import { Stack, Text } from '@grafana/ui';
 import { Plus } from 'lucide-react';
 import { Empty } from '@/components/common/Empty';
 import { LoadingPanel } from '@/components/common/LoadingPanel';
@@ -20,9 +20,9 @@ export function WebsiteShareForm({ websiteId }: WebsiteShareFormProps) {
 
   return (
     <LoadingPanel data={data} isLoading={isLoading} error={error}>
-      <Column gap="4">
-        <Row justifyContent="space-between" alignItems="center">
-          <Heading>{t(labels.share)}</Heading>
+      <Stack direction="column" gap={2}>
+        <Stack gap={0} justifyContent="space-between" alignItems="center">
+          <Text element="h2">{t(labels.share)}</Text>
           <DialogButton
             icon={<Plus size={16} />}
             label={t(labels.add)}
@@ -32,7 +32,7 @@ export function WebsiteShareForm({ websiteId }: WebsiteShareFormProps) {
           >
             {({ close }) => <ShareEditForm websiteId={websiteId} onClose={close} />}
           </DialogButton>
-        </Row>
+        </Stack>
         {hasShares ? (
           <>
             <Text>{t(messages.shareUrl)}</Text>
@@ -42,7 +42,7 @@ export function WebsiteShareForm({ websiteId }: WebsiteShareFormProps) {
         ) : (
           <Empty />
         )}
-      </Column>
+      </Stack>
     </LoadingPanel>
   );
 }

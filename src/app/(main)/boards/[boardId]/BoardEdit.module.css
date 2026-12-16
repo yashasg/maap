@@ -1,0 +1,43 @@
+.editor[role="dialog"] {
+  width: min(1200px, calc(100vw - 40px));
+  max-height: calc(100dvh - 40px);
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.row {
+  position: relative;
+  height: 100%;
+}
+
+.columnActions,
+.rowActions {
+  position: absolute;
+  top: 50%;
+  z-index: 20;
+  display: flex;
+  gap: 4px;
+  padding: 8px;
+  border-radius: var(--gf-radius-sm);
+  background: var(--gf-background-elevated);
+  border: 1px solid var(--gf-border-medium);
+}
+
+.rowActions {
+  inset-inline-end: 12px;
+  flex-direction: column;
+  transform: translateY(-50%);
+}
+
+.columnActions {
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+
+@media (hover: hover) {
+  .row:not(:hover, :focus-within) > .rowActions,
+  .column:not(:hover, :focus-within) > .columnActions[data-filled] {
+    opacity: 0;
+    pointer-events: none;
+  }
+}

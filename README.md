@@ -61,6 +61,8 @@ pnpm run build
 
 The build step will create tables in your database if you are installing for the first time. It will also create a login user with username **admin** and password **umami**. You will be required to change this password after signing in.
 
+The dashboard bundles [Inter](public/licenses/inter-OFL.txt) and [Roboto Mono](public/licenses/roboto-mono-OFL.txt) under the SIL Open Font License 1.1. Keep the notices in `public/licenses` with redistributed builds. Neither server downloads fonts at startup.
+
 ### Start the Application
 
 ```bash
@@ -71,7 +73,7 @@ By default, this will launch the application on `http://localhost:3000`. You wil
 
 To bind to the `HOSTNAME` and `PORT` set in your `.env` file, start with `pnpm run start:env` instead.
 
-With `pnpm dev`, open `/dev/grafana` to try the pilot controls and report states in both themes. The gallery is excluded from production builds.
+The dashboard uses Grafana UI components without a Grafana server. With `pnpm dev`, open `/dev/grafana` to preview controls and report states in both themes. The gallery is excluded from production builds.
 
 ---
 

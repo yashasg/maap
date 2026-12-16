@@ -1,11 +1,6 @@
-import {
-  Button,
-  Form,
-  FormButtons,
-  FormField,
-  FormSubmitButton,
-  PasswordField,
-} from '@umami/react-zen';
+import { Button, Field, Modal } from '@grafana/ui';
+import { useForm } from 'react-hook-form';
+import { PasswordInput } from '@/app/PasswordInput';
 import { useMessages, useUpdateQuery } from '@/components/hooks';
 import { setClientAuthToken } from '@/lib/client';
 
@@ -19,62 +14,74 @@ export function PasswordEditForm({
   required?: boolean;
 }) {
   const { t, labels, messages, getErrorMessage } = useMessages();
-  const { mutateAsync, error, isPending } = useUpdateQuery('/me/password');
-
-  const handleSubmit = async (data: any) => {
-    await mutateAsync(data, {
-      onSuccess: async ({ token }) => {
-        // The old token stops working once the password changes. Older servers don't return a new one.
-        if (token) {
-          setClientAuthToken(token);
-        }
+  const { mutate, error, isPending } = useUpdateQuery('/me/password');
+  const {
+    register,
+    handleSubmit,
+    formState: { errors },
+  } = useForm<{
+    currentPassword: string;
+    newPassword: string;
+    confirmPassword: string;
+  }>();
+  const rules = {
+    required: t(labels.required),
+    minLength: { value: 8, message: t(messages.minPasswordLength, { n: '8' }) },
+  };
+  const submit = handleSubmit(data =>
+    mutate(data, {
+      onSuccess: ({ token }) => {
+        // Older servers don't issue a replacement token.
+        if (token) setClientAuthToken(token);
         onSave();
         onClose?.();
       },
-    });
-  };
-
-  const samePassword = (value: string, values: Record<string, any>) => {
-    if (value !== values.newPassword) {
-      return t(messages.noMatchPassword);
-    }
-    return true;
-  };
-
+    }),
+  );
   return (
-    <Form onSubmit={handleSubmit} error={getErrorMessage(error)}>
-      <FormField
+    <form onSubmit={submit}>
+      {error && <p role="alert">{getErrorMessage(error)}</p>}
+      <Field
         label={t(labels.currentPassword)}
-        name="currentPassword"
-        rules={{ required: 'Required' }}
+        invalid={!!errors.currentPassword}
+        error={errors.currentPassword?.message}
       >
-        <PasswordField autoComplete="current-password" />
-      </FormField>
-      <FormField
-        name="newPassword"
+        <PasswordInput
+          {...register('currentPassword', { required: rules.required })}
+          autoComplete="current-password"
+        />
+      </Field>
+      <Field
         label={t(labels.newPassword)}
-        rules={{
-          required: 'Required',
-          minLength: { value: 8, message: t(messages.minPasswordLength, { n: '8' }) },
-        }}
+        invalid={!!errors.newPassword}
+        error={errors.newPassword?.message}
       >
-        <PasswordField autoComplete="new-password" />
-      </FormField>
-      <FormField
-        name="confirmPassword"
+        <PasswordInput {...register('newPassword', rules)} autoComplete="new-password" />
+      </Field>
+      <Field
         label={t(labels.confirmPassword)}
-        rules={{
-          required: t(labels.required),
-          minLength: { value: 8, message: t(messages.minPasswordLength, { n: '8' }) },
-          validate: samePassword,
-        }}
+        invalid={!!errors.confirmPassword}
+        error={errors.confirmPassword?.message}
       >
-        <PasswordField autoComplete="confirm-password" />
-      </FormField>
-      <FormButtons>
-        {!required && <Button onPress={onClose}>{t(labels.cancel)}</Button>}
-        <FormSubmitButton isDisabled={isPending}>{t(labels.save)}</FormSubmitButton>
-      </FormButtons>
-    </Form>
+        <PasswordInput
+          {...register('confirmPassword', {
+            ...rules,
+            validate: (value, values) =>
+              value === values.newPassword || t(messages.noMatchPassword),
+          })}
+          autoComplete="new-password"
+        />
+      </Field>
+      <Modal.ButtonRow>
+        {!required && (
+          <Button variant="secondary" onClick={onClose}>
+            {t(labels.cancel)}
+          </Button>
+        )}
+        <Button type="submit" disabled={isPending} aria-busy={isPending}>
+          {t(labels.save)}
+        </Button>
+      </Modal.ButtonRow>
+    </form>
   );
 }

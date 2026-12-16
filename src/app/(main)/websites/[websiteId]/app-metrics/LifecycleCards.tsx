@@ -1,6 +1,6 @@
-import { Button, Column, Heading, Icon, Text } from '@umami/react-zen';
+import { Box, Button, Text } from '@grafana/ui';
 import type { ReactNode } from 'react';
-import { AlertTriangle, RefreshCw } from '@/components/icons';
+import { AlertTriangle } from '@/components/icons';
 import styles from './Lifecycle.module.css';
 
 export type CountPoint = { key: string; label: string; count: number };
@@ -11,9 +11,9 @@ export function ReportSection({ title, children }: { title: string; children: Re
   const id = title.replaceAll(' ', '-').toLowerCase();
   return (
     <section aria-labelledby={id}>
-      <Heading id={id} size="sm" className={styles.sectionTitle}>
+      <h2 id={id} className={styles.sectionTitle}>
         {title}
-      </Heading>
+      </h2>
       {children}
     </section>
   );
@@ -35,9 +35,11 @@ export function CountSeriesCard({
     <article className={styles.card}>
       <header className={styles.cardHeader}>
         <div>
-          <Heading size="sm">{title}</Heading>
+          <Text element="h2" variant="h6">
+            {title}
+          </Text>
           {subtitle && (
-            <Text size="sm" color="muted">
+            <Text variant="bodySmall" color="secondary">
               {subtitle}
             </Text>
           )}
@@ -69,46 +71,51 @@ export function CountSeriesCard({
 
 export function StateCard({ title, body }: { title: string; body: string }) {
   return (
-    <Column
+    <Box
+      display="flex"
+      direction="column"
+      gap={1}
       alignItems="center"
       justifyContent="center"
-      gap="2"
       minHeight="280px"
-      border
+      borderStyle="solid"
+      borderColor="weak"
       borderRadius="lg"
-      padding="6"
+      padding={3}
     >
-      <Heading size="base">{title}</Heading>
-      <Text color="muted" align="center">
+      <Text element="h2" variant="h5">
+        {title}
+      </Text>
+      <Text color="secondary" textAlignment="center">
         {body}
       </Text>
-    </Column>
+    </Box>
   );
 }
 
 export function ErrorState({ report, onRetry }: { report: string; onRetry: () => void }) {
   return (
-    <Column
+    <Box
+      display="flex"
+      direction="column"
+      gap={1.5}
       alignItems="center"
       justifyContent="center"
-      gap="3"
       minHeight="300px"
-      border
+      borderStyle="solid"
+      borderColor="weak"
       borderRadius="lg"
-      padding="6"
+      padding={3}
     >
-      <Icon size="lg" color="red">
-        <AlertTriangle />
-      </Icon>
-      <Heading size="base">{report} could not be loaded</Heading>
-      <Text color="muted">Check the connection and try this range again.</Text>
-      <Button onPress={onRetry}>
-        <Icon>
-          <RefreshCw />
-        </Icon>
-        <Text>Try again</Text>
+      <AlertTriangle size={24} aria-hidden />
+      <Text element="h2" variant="h5">
+        {report} could not be loaded
+      </Text>
+      <Text color="secondary">Check the connection and try this range again.</Text>
+      <Button icon="sync" onClick={onRetry}>
+        Try again
       </Button>
-    </Column>
+    </Box>
   );
 }
 

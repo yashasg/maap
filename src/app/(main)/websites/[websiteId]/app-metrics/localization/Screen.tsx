@@ -1,13 +1,14 @@
 'use client';
 
-import { Column, Grid, Heading, Text } from '@umami/react-zen';
+import { Stack, Text, useTheme2 } from '@grafana/ui';
 import { useMemo } from 'react';
 import { PieChart } from '@/components/charts/PieChart';
 import { LoadingPanel } from '@/components/common/LoadingPanel';
 import { Panel } from '@/components/common/Panel';
 import { usePropertyValuesQuery } from '@/components/hooks';
 import { ListTable } from '@/components/metrics/ListTable';
-import { CHART_COLORS } from '@/lib/constants';
+import { getSeriesColors } from '@/lib/colors';
+import layout from '../ReportLayout.module.css';
 
 interface LocalizationScreenProps {
   websiteId: string;
@@ -57,21 +58,23 @@ export const LOCALIZATION_METRICS: LocalizationMetric[] = [
 
 export default function LocalizationScreen({ websiteId }: LocalizationScreenProps) {
   return (
-    <Column gap="6" minWidth="0">
-      <Column gap="2">
-        <Heading size="3xl">Localization</Heading>
-        <Text color="muted" style={{ maxWidth: '65ch' }}>
-          Compare the language, region, and layout settings reported by your app. Each card uses its
-          own SDK field so these settings remain independent.
-        </Text>
-      </Column>
+    <Stack direction="column" gap={3} minWidth={0}>
+      <Stack direction="column">
+        <Text element="h2">Localization</Text>
+        <div style={{ maxWidth: '65ch' }}>
+          <Text color="secondary">
+            Compare the language, region, and layout settings reported by your app. Each card uses
+            its own SDK field so these settings remain independent.
+          </Text>
+        </div>
+      </Stack>
 
-      <Grid columns={{ base: '1fr', xl: 'repeat(2, minmax(0, 1fr))' }} gap="4" minWidth="0">
+      <div className={layout.metrics}>
         {LOCALIZATION_METRICS.map(metric => (
           <LocalizationCard key={metric.propertyName} websiteId={websiteId} metric={metric} />
         ))}
-      </Grid>
-    </Column>
+      </div>
+    </Stack>
   );
 }
 
@@ -95,26 +98,28 @@ function LocalizationCard({
       percent: total ? (row.count / total) * 100 : 0,
     }));
   }, [rows]);
+  const theme = useTheme2();
+  const seriesColors = useMemo(() => getSeriesColors(theme), [theme]);
   const chartData = useMemo(
     () => ({
       labels: rows.map(row => row.label),
       datasets: [
         {
           data: rows.map(row => row.count),
-          backgroundColor: CHART_COLORS,
+          backgroundColor: seriesColors,
           borderWidth: 0,
         },
       ],
     }),
-    [rows],
+    [seriesColors, rows],
   );
 
   return (
     <Panel minHeight="390px" minWidth="0">
-      <Column gap="1" minWidth="0">
-        <Heading>{metric.title}</Heading>
-        <Text color="muted">{metric.description}</Text>
-      </Column>
+      <Stack direction="column" gap={0.5} minWidth={0}>
+        <Text element="h2">{metric.title}</Text>
+        <Text color="secondary">{metric.description}</Text>
+      </Stack>
       <LoadingPanel
         data={rows}
         error={query.error}
@@ -124,24 +129,19 @@ function LocalizationCard({
         minHeight="290px"
         minWidth="0"
       >
-        <Grid
-          columns={{ base: '1fr', sm: 'minmax(0, 0.85fr) minmax(0, 1.15fr)' }}
-          gap="4"
-          alignItems="center"
-          minWidth="0"
-        >
-          <Column minWidth="0">
+        <div className={layout.localization}>
+          <Stack direction="column" gap={0} minWidth={0}>
             <PieChart type="doughnut" chartData={chartData} height="230px" />
-          </Column>
-          <Column minWidth="0">
+          </Stack>
+          <Stack direction="column" gap={0} minWidth={0}>
             <ListTable title="Reported value" metric="Signals" itemCount={8} data={tableRows} />
-          </Column>
+          </Stack>
           {mayHaveMoreValues && (
-            <Text color="muted" style={{ gridColumn: '1 / -1' }}>
-              Showing the 100 most frequently reported values.
-            </Text>
+            <div style={{ gridColumn: '1 / -1' }}>
+              <Text color="secondary">Showing the 100 most frequently reported values.</Text>
+            </div>
           )}
-        </Grid>
+        </div>
       </LoadingPanel>
     </Panel>
   );
@@ -149,12 +149,14 @@ function LocalizationCard({
 
 function NotReported({ propertyName }: { propertyName: string }) {
   return (
-    <Column alignItems="center" justifyContent="center" minHeight="260px" gap="2">
-      <Heading size="lg">Not reported in this range</Heading>
-      <Text color="muted" align="center">
+    <Stack direction="column" alignItems="center" justifyContent="center" minHeight="260px">
+      <Text element="h2" variant="h4">
+        Not reported in this range
+      </Text>
+      <Text color="secondary" textAlignment="center">
         No selected signal reported <code>{propertyName}</code>.
       </Text>
-    </Column>
+    </Stack>
   );
 }
 

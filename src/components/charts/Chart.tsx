@@ -1,11 +1,20 @@
-import { Box, type BoxProps, Column } from '@umami/react-zen';
 import ChartJS, {
   type ChartData,
   type ChartOptions,
   type LegendItem,
   type UpdateMode,
 } from 'chart.js/auto';
-import { memo, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import 'chartjs-adapter-date-fns';
+import {
+  type CSSProperties,
+  type HTMLAttributes,
+  memo,
+  type ReactNode,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   type AnnotationMarker,
   type ChartAnnotation,
@@ -17,7 +26,9 @@ import { DEFAULT_ANIMATION_DURATION } from '@/lib/constants';
 
 let cachedFontFamily: string | null = null;
 
-export interface ChartProps extends BoxProps {
+export interface ChartProps extends HTMLAttributes<HTMLDivElement> {
+  height?: CSSProperties['height'];
+  width?: CSSProperties['width'];
   type?: 'bar' | 'bubble' | 'doughnut' | 'pie' | 'line' | 'polarArea' | 'radar' | 'scatter';
   chartData?: ChartData<any, any, unknown> & { focusLabel?: string };
   chartOptions?: ChartOptions;
@@ -58,6 +69,9 @@ function ChartComponent({
   annotations,
   onAnnotationClick,
   onAnnotationMoreClick,
+  height,
+  width,
+  style,
   ...props
 }: ChartProps) {
   const canvas = useRef(null);
@@ -250,8 +264,8 @@ function ChartComponent({
   }, [chartData, options, updateMode, hiddenLabels, annotations]);
 
   return (
-    <Column gap="6">
-      <Box {...props}>
+    <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0, gap: 24 }}>
+      <div {...props} style={{ height, width, ...style }}>
         <div style={{ position: 'relative', width: '100%', height: '100%', overflow: 'hidden' }}>
           <canvas
             ref={canvas}
@@ -267,7 +281,7 @@ function ChartComponent({
             />
           )}
         </div>
-      </Box>
+      </div>
       {legendActions ? (
         <div
           style={{
@@ -285,7 +299,7 @@ function ChartComponent({
       ) : (
         <Legend items={legendItems} onClick={handleLegendClick} />
       )}
-    </Column>
+    </div>
   );
 }
 

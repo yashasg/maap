@@ -1,4 +1,4 @@
-import { Column } from '@umami/react-zen';
+import { Stack } from '@grafana/ui';
 import { Panel } from '@/components/common/Panel';
 import { WebsiteData } from './WebsiteData';
 import { WebsiteEditForm } from './WebsiteEditForm';
@@ -8,7 +8,7 @@ import { WebsiteTrackingCode } from './WebsiteTrackingCode';
 
 export function WebsiteSettings({ websiteId }: { websiteId: string; openExternal?: boolean }) {
   return (
-    <Column gap="6">
+    <Stack direction="column" gap={3}>
       <Panel>
         <WebsiteEditForm websiteId={websiteId} />
       </Panel>
@@ -24,6 +24,6 @@ export function WebsiteSettings({ websiteId }: { websiteId: string; openExternal
       <Panel>
         <WebsiteData websiteId={websiteId} />
       </Panel>
-    </Column>
+    </Stack>
   );
 }

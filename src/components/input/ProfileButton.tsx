@@ -1,74 +1,40 @@
-import {
-  Button,
-  Icon,
-  Menu,
-  MenuItem,
-  MenuSection,
-  MenuSeparator,
-  MenuTrigger,
-  Popover,
-  Row,
-  Text,
-} from '@umami/react-zen';
-import { Fragment } from 'react';
+import { Button, Dropdown, Menu } from '@grafana/ui';
 import { useLoginQuery, useMessages, useNavigation } from '@/components/hooks';
-import { LockKeyhole, LogOut, UserCircle } from '@/components/icons';
+import { UserCircle } from '@/components/icons';
 
 export function ProfileButton() {
   const { t, labels } = useMessages();
   const { user } = useLoginQuery();
   const { renderUrl, router } = useNavigation();
 
-  const items = [
-    {
-      id: 'settings',
-      label: t(labels.profile),
-      path: renderUrl('/settings/profile'),
-      icon: <UserCircle />,
-    },
-    user.isAdmin &&
-      !process.env.cloudMode && {
-        id: 'admin',
-        label: t(labels.admin),
-        path: '/admin',
-        icon: <LockKeyhole />,
-      },
-    {
-      id: 'logout',
-      label: t(labels.logout),
-      path: '/logout',
-      icon: <LogOut />,
-      separator: true,
-    },
-  ].filter(n => n);
+  const menu = (
+    <Menu ariaLabel={t(labels.profile)} size="sm">
+      <Menu.Group label={user.username}>
+        <Menu.Divider />
+        <Menu.Item
+          label={t(labels.profile)}
+          icon="user"
+          onClick={() => router.push(renderUrl('/settings/profile'))}
+        />
+        {user.isAdmin && !process.env.cloudMode && (
+          <Menu.Item label={t(labels.admin)} icon="lock" onClick={() => router.push('/admin')} />
+        )}
+        <Menu.Divider />
+        <Menu.Item label={t(labels.logout)} icon="signout" onClick={() => router.push('/logout')} />
+      </Menu.Group>
+    </Menu>
+  );
 
   return (
-    <MenuTrigger>
-      <Button data-test="button-profile" variant="quiet">
-        <Icon>
-          <UserCircle />
-        </Icon>
+    <Dropdown overlay={menu} placement="bottom-end">
+      <Button
+        aria-label={t(labels.profile)}
+        data-test="button-profile"
+        fill="text"
+        variant="secondary"
+      >
+        <UserCircle size={16} />
       </Button>
-      <Popover side="bottom" align="end">
-        <Menu>
-          <MenuSection title={user.username}>
-            <MenuSeparator />
-            {items.map(({ id, path, label, icon, separator }) => {
-              return (
-                <Fragment key={id}>
-                  {separator && <MenuSeparator />}
-                  <MenuItem id={id} onAction={() => router.push(path)}>
-                    <Row alignItems="center" gap>
-                      <Icon>{icon}</Icon>
-                      <Text>{label}</Text>
-                    </Row>
-                  </MenuItem>
-                </Fragment>
-              );
-            })}
-          </MenuSection>
-        </Menu>
-      </Popover>
-    </MenuTrigger>
+    </Dropdown>
   );
 }

@@ -1,4 +1,4 @@
-import { Icon, Row, Text } from '@umami/react-zen';
+import { useTheme2 } from '@grafana/ui';
 import { Favicon } from '@/components/common/Favicon';
 import { Grid2x2, Link } from '@/components/icons';
 import type { BoardEntityType } from '@/lib/boards';
@@ -12,12 +12,27 @@ export function BoardEntityBadge({
   name: string;
   domain?: string;
 }) {
+  const { colors, shape } = useTheme2();
   return (
-    <Row padding borderRadius="full" backgroundColor="surface" border gap="2">
-      <Icon>
-        {type === 'pixel' ? <Grid2x2 /> : type === 'link' ? <Link /> : <Favicon domain={domain} />}
-      </Icon>
-      <Text size="sm">{name}</Text>
-    </Row>
+    <span
+      style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: 8,
+        padding: '4px 8px',
+        border: `1px solid ${colors.border.weak}`,
+        borderRadius: shape.radius.sm,
+        overflowWrap: 'anywhere',
+      }}
+    >
+      {type === 'pixel' ? (
+        <Grid2x2 size={16} aria-hidden />
+      ) : type === 'link' ? (
+        <Link size={16} aria-hidden />
+      ) : (
+        <Favicon domain={domain} />
+      )}
+      {name}
+    </span>
   );
 }

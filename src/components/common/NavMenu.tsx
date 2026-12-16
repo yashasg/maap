@@ -1,6 +1,6 @@
-import { Column, Heading, Row, Text } from '@umami/react-zen';
 import { IconLabel } from '@/components/common/IconLabel';
 import Link from '@/components/common/Link';
+import styles from './Links.module.css';
 
 interface NavMenuData {
   id: string;
@@ -35,44 +35,35 @@ export function NavMenu({
       const isSelected = selectedKey === id;
 
       return (
-        <Link key={id} href={path} onClick={onItemClick}>
-          <Row
-            padding
-            borderRadius
-            hover={{ backgroundColor: 'surface-sunken' }}
-            backgroundColor={isSelected ? 'surface-sunken' : undefined}
-          >
-            <IconLabel icon={icon}>
-              <Text weight={isSelected ? 'bold' : 'normal'}>{label}</Text>
-            </IconLabel>
-          </Row>
+        <Link
+          key={id}
+          href={path}
+          onClick={onItemClick}
+          className={styles.item}
+          aria-current={isSelected ? 'page' : undefined}
+        >
+          <IconLabel icon={icon} label={label} />
         </Link>
       );
     });
   };
 
   return (
-    <Column gap justifyContent="space-between" position="sticky">
-      {title && (
-        <Row padding>
-          <Heading size="lg">{title}</Heading>
-        </Row>
-      )}
-      <Column gap="3" {...props}>
+    <nav aria-label={title} style={{ display: 'grid', gap: 12, position: 'sticky' }}>
+      {title && <h2 style={{ padding: '8px 12px', fontSize: 16, lineHeight: '22px' }}>{title}</h2>}
+      <div style={{ display: 'grid', gap: 12 }} {...props}>
         {items?.map(({ label, items }, index) => {
           if (label) {
             return (
-              <Column key={`${label}${index}`} gap="1" minHeight="40px">
-                <Row paddingX="3" marginTop="2">
-                  <Text weight="bold">{label}</Text>
-                </Row>
+              <div key={`${label}${index}`} style={{ display: 'grid', gap: 4, minHeight: 40 }}>
+                <strong style={{ paddingInline: 12, marginTop: 8 }}>{label}</strong>
                 {renderItems(items)}
-              </Column>
+              </div>
             );
           }
           return null;
         })}
-      </Column>
-    </Column>
+      </div>
+    </nav>
   );
 }

@@ -7,7 +7,7 @@ for (const path of globSync('.next/static/**/*.{js,mjs,css}')) {
   writeFileSync(
     `${path}.br`,
     brotliCompressSync(bytes, {
-      params: { [constants.BROTLI_PARAM_QUALITY]: 6 },
+      params: { [constants.BROTLI_PARAM_QUALITY]: path.endsWith('.css') ? 11 : 6 },
     }),
   );
 }

@@ -1,4 +1,6 @@
+import { _adapters } from 'chart.js';
 import { beforeEach, expect, test, vi } from 'vitest';
+import { Legend } from '@/components/metrics/Legend';
 import { render, screen } from '@/test/render';
 import { Chart } from './Chart';
 import { PieChart } from './PieChart';
@@ -33,6 +35,24 @@ beforeEach(() => {
   chartSpies.construct.mockClear();
   chartSpies.update.mockClear();
   chartSpies.destroy.mockClear();
+});
+
+test('time axes parse and advance calendar dates without the application providers', () => {
+  const axis = new _adapters._date();
+  const start = axis.parse('2024-02-28');
+  expect(axis.format(axis.add(start, 1, 'day'), 'yyyy-MM-dd')).toBe('2024-02-29');
+});
+
+test('legend exposes series visibility and forwards the original item on keyboard activation', async () => {
+  const item = { text: 'Views', fillStyle: '#111', hidden: true, datasetIndex: 1 };
+  const onClick = vi.fn();
+  const { user } = render(<Legend items={[item]} onClick={onClick} />);
+  const button = screen.getByRole('button', { name: 'Views', pressed: false });
+  expect(button).toHaveStyle({ textDecoration: 'line-through' });
+  await user.tab();
+  expect(button).toHaveFocus();
+  await user.keyboard('{Enter}');
+  expect(onClick).toHaveBeenCalledExactlyOnceWith(item);
 });
 
 test('avoids redundant chart.update calls on initial mount and updates when animationDuration changes', () => {

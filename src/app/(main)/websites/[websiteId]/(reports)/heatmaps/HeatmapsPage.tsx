@@ -1,7 +1,8 @@
 'use client';
-import { Button, Column, Loading, Row, SearchField } from '@umami/react-zen';
+import { Box, Button, Input, Stack } from '@grafana/ui';
 import { useState } from 'react';
 import { WebsiteControls } from '@/app/(main)/websites/[websiteId]/WebsiteControls';
+import { PageLoading } from '@/app/PageLoading';
 import { EmptyPlaceholder } from '@/components/common/EmptyPlaceholder';
 import { Panel } from '@/components/common/Panel';
 import { useMessages, useMobile, useSubscription, useWebsite } from '@/components/hooks';
@@ -28,12 +29,12 @@ export function HeatmapsPage({ websiteId }: { websiteId: string }) {
   ];
 
   if (isLoading) {
-    return <Loading placement="absolute" />;
+    return <PageLoading />;
   }
 
   if (cloudMode && !hasFeature('replays')) {
     return (
-      <Column gap="3">
+      <Stack direction="column" gap={1.5}>
         <Panel>
           <EmptyPlaceholder
             icon={<Flame />}
@@ -42,18 +43,18 @@ export function HeatmapsPage({ websiteId }: { websiteId: string }) {
           >
             <Button
               variant="primary"
-              onPress={() => window.open(`${process.env.cloudUrl}/settings/billing`, '_blank')}
+              onClick={() => window.open(`${process.env.cloudUrl}/settings/billing`, '_blank')}
             >
               {t(labels.upgrade)}
             </Button>
           </EmptyPlaceholder>
         </Panel>
-      </Column>
+      </Stack>
     );
   }
 
   return (
-    <Column gap>
+    <Stack direction="column" gap={1.5}>
       <WebsiteControls websiteId={websiteId} />
       <Panel
         minHeight="900px"
@@ -62,42 +63,48 @@ export function HeatmapsPage({ websiteId }: { websiteId: string }) {
         width="100%"
         style={{ overflow: 'hidden' }}
       >
-        <Column gap="5" minWidth="0" width="100%" paddingTop="2">
-          <Column gap="4" minWidth="0" width="100%">
+        <Box display="flex" direction="column" gap={2.5} minWidth="0" width="100%" paddingTop={1}>
+          <Stack direction="column" gap={2} minWidth="0" width="100%">
             {isPhone ? (
-              <Column gap="3">
-                <Row>
-                  <SearchField
-                    value={search}
-                    onSearch={setSearch}
-                    placeholder="Search"
-                    className="w-full max-w-md"
-                  />
-                </Row>
-                <Row justifyContent="flex-end">
+              <Stack direction="column" gap={1.5}>
+                <Stack gap={0}>
+                  <div style={{ width: '100%', maxWidth: '28rem' }}>
+                    <Input
+                      type="search"
+                      aria-label="Search"
+                      value={search}
+                      onChange={e => setSearch(e.currentTarget.value)}
+                      placeholder="Search"
+                    />
+                  </div>
+                </Stack>
+                <Stack gap={0} justifyContent="flex-end">
                   <FilterButtons
                     items={buttons}
                     value={mode}
                     onChange={value => setMode(value as HeatmapMode)}
                   />
-                </Row>
-              </Column>
+                </Stack>
+              </Stack>
             ) : (
-              <Row alignItems="center" justifyContent="space-between" gap="4">
-                <SearchField
-                  value={search}
-                  onSearch={setSearch}
-                  placeholder="Search"
-                  className="w-full max-w-md"
-                />
+              <Stack gap={2} alignItems="center" justifyContent="space-between">
+                <div style={{ width: '100%', maxWidth: '28rem' }}>
+                  <Input
+                    type="search"
+                    aria-label="Search"
+                    value={search}
+                    onChange={e => setSearch(e.currentTarget.value)}
+                    placeholder="Search"
+                  />
+                </div>
                 <FilterButtons
                   items={buttons}
                   value={mode}
                   onChange={value => setMode(value as HeatmapMode)}
                 />
-              </Row>
+              </Stack>
             )}
-          </Column>
+          </Stack>
 
           <Heatmap
             websiteId={websiteId}
@@ -106,8 +113,8 @@ export function HeatmapsPage({ websiteId }: { websiteId: string }) {
             mode={mode}
             search={search}
           />
-        </Column>
+        </Box>
       </Panel>
-    </Column>
+    </Stack>
   );
 }

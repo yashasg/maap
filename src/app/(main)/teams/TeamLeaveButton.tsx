@@ -1,7 +1,7 @@
-import { Button, Dialog, DialogTrigger, Icon, Modal, Text } from '@umami/react-zen';
+import { Button, Modal } from '@grafana/ui';
 import { useRouter } from 'next/navigation';
+import { useState } from 'react';
 import { useLoginQuery, useMessages, useModified } from '@/components/hooks';
-import { LogOut } from '@/components/icons';
 import { TeamLeaveForm } from './TeamLeaveForm';
 
 export function TeamLeaveButton({ teamId, teamName }: { teamId: string; teamName: string }) {
@@ -9,6 +9,8 @@ export function TeamLeaveButton({ teamId, teamName }: { teamId: string; teamName
   const router = useRouter();
   const { user } = useLoginQuery();
   const { touch } = useModified();
+  const [open, setOpen] = useState(false);
+  const close = () => setOpen(false);
 
   const handleLeave = async () => {
     touch('teams');
@@ -16,26 +18,19 @@ export function TeamLeaveButton({ teamId, teamName }: { teamId: string; teamName
   };
 
   return (
-    <DialogTrigger>
-      <Button>
-        <Icon>
-          <LogOut />
-        </Icon>
-        <Text>{t(labels.leave)}</Text>
+    <>
+      <Button variant="secondary" icon="signout" onClick={() => setOpen(true)}>
+        {t(labels.leave)}
       </Button>
-      <Modal>
-        <Dialog title={t(labels.leaveTeam)} style={{ width: 400 }}>
-          {({ close }) => (
-            <TeamLeaveForm
-              teamId={teamId}
-              userId={user.id}
-              teamName={teamName}
-              onSave={handleLeave}
-              onClose={close}
-            />
-          )}
-        </Dialog>
+      <Modal isOpen={open} title={t(labels.leaveTeam)} onDismiss={close}>
+        <TeamLeaveForm
+          teamId={teamId}
+          userId={user.id}
+          teamName={teamName}
+          onSave={handleLeave}
+          onClose={close}
+        />
       </Modal>
-    </DialogTrigger>
+    </>
   );
 }

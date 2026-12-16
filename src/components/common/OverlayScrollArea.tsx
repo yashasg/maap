@@ -1,5 +1,4 @@
-import { cn, type ScrollAreaProps, ScrollArea as ZenScrollArea } from '@umami/react-zen';
-import { type RefObject, useEffect, useRef, useState } from 'react';
+import { type HTMLAttributes, type RefObject, useEffect, useRef, useState } from 'react';
 import { useMessages } from '@/components/hooks';
 import { ChevronDown, ChevronUp } from '@/components/icons';
 import styles from './OverlayScrollArea.module.css';
@@ -10,7 +9,9 @@ const EDGE_THRESHOLD = 1;
 // Fraction of the visible height scrolled when an indicator is clicked.
 const SCROLL_STEP = 0.75;
 
-export interface OverlayScrollAreaProps extends ScrollAreaProps {
+export interface OverlayScrollAreaProps extends HTMLAttributes<HTMLDivElement> {
+  orientation?: 'vertical' | 'horizontal' | 'both';
+  maxHeight?: string | number;
   /** Show a gradient and chevron at an edge while there is more content to scroll to. */
   showScrollIndicators?: boolean;
 }
@@ -18,36 +19,48 @@ export interface OverlayScrollAreaProps extends ScrollAreaProps {
 export function OverlayScrollArea({
   className,
   style,
+  children,
+  maxHeight,
+  orientation = 'vertical',
   showScrollIndicators,
   ...props
 }: OverlayScrollAreaProps) {
-  const containerRef = useRef<HTMLDivElement>(null);
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const viewport = (
+    <div
+      {...props}
+      ref={viewportRef}
+      data-slot="scroll-area-viewport"
+      className={[styles.root, className].filter(Boolean).join(' ')}
+      style={{
+        maxHeight,
+        overflowX: orientation === 'vertical' ? 'hidden' : 'auto',
+        overflowY: orientation === 'horizontal' ? 'hidden' : 'auto',
+        ...(!showScrollIndicators && style),
+      }}
+    >
+      <div>{children}</div>
+    </div>
+  );
 
-  if (!showScrollIndicators) {
-    return <ZenScrollArea className={cn(styles.root, className)} style={style} {...props} />;
-  }
+  if (!showScrollIndicators) return viewport;
 
   return (
-    <div ref={containerRef} className={styles.container} style={style}>
-      <ZenScrollArea className={cn(styles.root, className)} {...props} />
-      <ScrollIndicators containerRef={containerRef} />
+    <div className={styles.container} style={style}>
+      {viewport}
+      <ScrollIndicators viewportRef={viewportRef} />
     </div>
   );
 }
 
-function ScrollIndicators({ containerRef }: { containerRef: RefObject<HTMLDivElement | null> }) {
+function ScrollIndicators({ viewportRef }: { viewportRef: RefObject<HTMLDivElement | null> }) {
   const { t, labels } = useMessages();
-  const viewportRef = useRef<HTMLElement | null>(null);
   const [overflow, setOverflow] = useState({ up: false, down: false });
 
   useEffect(() => {
-    const viewport = containerRef.current?.querySelector<HTMLElement>(
-      '[data-slot="scroll-area-viewport"]',
-    );
+    const viewport = viewportRef.current;
 
     if (!viewport) return;
-
-    viewportRef.current = viewport;
 
     const update = () => {
       const { scrollTop, scrollHeight, clientHeight } = viewport;
@@ -69,9 +82,8 @@ function ScrollIndicators({ containerRef }: { containerRef: RefObject<HTMLDivEle
     return () => {
       viewport.removeEventListener('scroll', update);
       observer.disconnect();
-      viewportRef.current = null;
     };
-  }, [containerRef]);
+  }, [viewportRef]);
 
   const scroll = (direction: 1 | -1) => {
     const viewport = viewportRef.current;
@@ -88,7 +100,7 @@ function ScrollIndicators({ containerRef }: { containerRef: RefObject<HTMLDivEle
 
   return (
     <>
-      <div className={cn(styles.indicator, styles.top)} data-visible={overflow.up || undefined}>
+      <div className={`${styles.indicator} ${styles.top}`} data-visible={overflow.up || undefined}>
         <button
           type="button"
           className={styles.indicatorButton}
@@ -99,7 +111,7 @@ function ScrollIndicators({ containerRef }: { containerRef: RefObject<HTMLDivEle
         </button>
       </div>
       <div
-        className={cn(styles.indicator, styles.bottom)}
+        className={`${styles.indicator} ${styles.bottom}`}
         data-visible={overflow.down || undefined}
       >
         <button

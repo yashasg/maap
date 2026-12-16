@@ -1,6 +1,7 @@
-import { Button, Dialog, DialogTrigger, Icon, Modal, Text, useToast } from '@umami/react-zen';
 import { useMessages, useModified } from '@/components/hooks';
+import { useToast } from '@/components/hooks/useToast';
 import { UserPlus } from '@/components/icons';
+import { DialogButton } from '@/components/input/DialogButton';
 import { TeamJoinForm } from './TeamJoinForm';
 
 export function TeamsJoinButton() {
@@ -14,18 +15,8 @@ export function TeamsJoinButton() {
   };
 
   return (
-    <DialogTrigger>
-      <Button>
-        <Icon>
-          <UserPlus />
-        </Icon>
-        <Text>{t(labels.joinTeam)}</Text>
-      </Button>
-      <Modal>
-        <Dialog title={t(labels.joinTeam)} style={{ width: 400 }}>
-          {({ close }) => <TeamJoinForm onSave={handleJoin} onClose={close} />}
-        </Dialog>
-      </Modal>
-    </DialogTrigger>
+    <DialogButton icon={<UserPlus />} label={t(labels.joinTeam)} width="400px">
+      {({ close }) => <TeamJoinForm onSave={handleJoin} onClose={close} />}
+    </DialogButton>
   );
 }

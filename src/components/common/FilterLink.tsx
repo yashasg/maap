@@ -1,8 +1,8 @@
-import { Icon, Row, Text } from '@umami/react-zen';
-import { type HTMLAttributes, type ReactNode, useState } from 'react';
+import type { HTMLAttributes, ReactNode } from 'react';
 import Link from '@/components/common/Link';
 import { useMessages, useNavigation } from '@/components/hooks';
 import { ExternalLink } from '@/components/icons';
+import styles from './Links.module.css';
 
 export interface FilterLinkProps extends HTMLAttributes<HTMLDivElement> {
   type: string;
@@ -21,40 +21,44 @@ export function FilterLink({
   icon,
   wrapEmptyLabel = true,
 }: FilterLinkProps) {
-  const [showLink, setShowLink] = useState(false);
   const { t, labels } = useMessages();
   const { updateParams, query } = useNavigation();
   const active = query[type] !== undefined;
   const selected = query[type] === value;
 
   return (
-    <Row
-      alignItems="center"
-      gap
-      color={active && !selected ? 'muted' : undefined}
-      onMouseOver={() => setShowLink(true)}
-      onMouseOut={() => setShowLink(false)}
+    <div
+      className={styles.row}
+      style={{ color: active && !selected ? 'var(--gf-text-secondary)' : undefined }}
     >
       {icon}
       {!value && (
-        <Text weight={active && selected ? 'bold' : undefined}>
+        <span style={{ fontWeight: active && selected ? 'bold' : undefined }}>
           {wrapEmptyLabel ? `(${label || t(labels.unknown)})` : label || t(labels.unknown)}
-        </Text>
+        </span>
       )}
       {value && (
-        <Text title={label || value} truncate weight={active && selected ? 'bold' : undefined}>
+        <span
+          title={label || value}
+          className={styles.truncate}
+          style={{ fontWeight: active && selected ? 'bold' : undefined }}
+        >
           <Link href={updateParams({ [type]: `eq.${value}` })} replace>
             {label || value}
           </Link>
-        </Text>
+        </span>
       )}
-      {externalUrl && showLink && (
-        <a href={externalUrl} target="_blank" rel="noreferrer noopener">
-          <Icon color="muted">
-            <ExternalLink />
-          </Icon>
+      {externalUrl && (
+        <a
+          className={styles.external}
+          aria-label={externalUrl}
+          href={externalUrl}
+          target="_blank"
+          rel="noreferrer noopener"
+        >
+          <ExternalLink size={16} />
         </a>
       )}
-    </Row>
+    </div>
   );
 }

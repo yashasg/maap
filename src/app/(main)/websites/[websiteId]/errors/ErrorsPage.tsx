@@ -1,5 +1,6 @@
 'use client';
-import { Column, DataColumn, DataTable, Text } from '@umami/react-zen';
+
+import { Stack, Text } from '@grafana/ui';
 import { useTranslations } from 'next-intl';
 import { Badge } from '@/components/common/Badge';
 import { DataGrid } from '@/components/common/DataGrid';
@@ -7,9 +8,20 @@ import { DateDistance } from '@/components/common/DateDistance';
 import Link from '@/components/common/Link';
 import { LoadingPanel } from '@/components/common/LoadingPanel';
 import { Panel } from '@/components/common/Panel';
+import { RecordsTable } from '@/components/common/RecordsTable';
 import { useNavigation } from '@/components/hooks/useNavigation';
 import { WebsiteControls } from '../WebsiteControls';
 import { ErrorFilters, ErrorStats, useErrorFilters, useErrorQuery } from './ErrorShared';
+
+interface IssueRow {
+  id: string;
+  title: string;
+  status: string;
+  visits: number;
+  occurrences: number;
+  firstSeen: string;
+  lastSeen: string;
+}
 
 export function ErrorsPage({ websiteId }: { websiteId: string }) {
   const t = useTranslations('errorTracking');
@@ -19,7 +31,7 @@ export function ErrorsPage({ websiteId }: { websiteId: string }) {
   const { renderUrl } = useNavigation();
 
   return (
-    <Column gap>
+    <Stack direction="column" gap={1.5}>
       <WebsiteControls websiteId={websiteId} allowFilter={false} />
       <LoadingPanel
         data={stats.data}
@@ -33,53 +45,72 @@ export function ErrorsPage({ websiteId }: { websiteId: string }) {
         <ErrorFilters websiteId={websiteId} />
         <DataGrid query={issues} allowSearch searchWidth={280} autoFocus={false}>
           {({ data }) => (
-            <DataTable data={data}>
-              <DataColumn id="title" label={t('issue')} width="2fr">
-                {row => (
-                  <Link
-                    href={renderUrl(`/websites/${websiteId}/errors/${row.id}`, {
-                      page: undefined,
-                      occurrence: undefined,
-                      status: undefined,
-                    })}
-                  >
-                    <Text weight="bold" style={{ overflowWrap: 'anywhere' }}>
-                      {row.title}
-                    </Text>
-                  </Link>
-                )}
-              </DataColumn>
-              <DataColumn id="status" label={t('status')}>
-                {row => (
-                  <Badge
-                    variant={
-                      row.status === 'resolved'
-                        ? 'good'
-                        : row.status === 'ignored'
-                          ? 'gray'
-                          : 'warning'
-                    }
-                  >
-                    {t(row.status)}
-                  </Badge>
-                )}
-              </DataColumn>
-              <DataColumn id="occurrences" label={t('occurrences')} align="end">
-                {row => row.occurrences.toLocaleString()}
-              </DataColumn>
-              <DataColumn id="visits" label={t('visits')} align="end">
-                {row => row.visits.toLocaleString()}
-              </DataColumn>
-              <DataColumn id="firstSeen" label={t('firstSeen')}>
-                {row => <DateDistance date={new Date(row.firstSeen)} />}
-              </DataColumn>
-              <DataColumn id="lastSeen" label={t('lastSeen')}>
-                {row => <DateDistance date={new Date(row.lastSeen)} />}
-              </DataColumn>
-            </DataTable>
+            <RecordsTable<IssueRow>
+              data={data}
+              getRowId={row => row.id}
+              columns={[
+                {
+                  id: 'title',
+                  label: t('issue'),
+                  width: '2fr',
+                  render: row => (
+                    <Link
+                      href={renderUrl(`/websites/${websiteId}/errors/${row.id}`, {
+                        page: undefined,
+                        occurrence: undefined,
+                        status: undefined,
+                      })}
+                    >
+                      <span style={{ overflowWrap: 'anywhere' }}>
+                        <Text weight="bold">{row.title}</Text>
+                      </span>
+                    </Link>
+                  ),
+                },
+                {
+                  id: 'status',
+                  label: t('status'),
+                  render: row => (
+                    <Badge
+                      variant={
+                        row.status === 'resolved'
+                          ? 'good'
+                          : row.status === 'ignored'
+                            ? 'gray'
+                            : 'warning'
+                      }
+                    >
+                      {t(row.status)}
+                    </Badge>
+                  ),
+                },
+                {
+                  id: 'occurrences',
+                  label: t('occurrences'),
+                  align: 'end',
+                  render: row => row.occurrences.toLocaleString(),
+                },
+                {
+                  id: 'visits',
+                  label: t('visits'),
+                  align: 'end',
+                  render: row => row.visits.toLocaleString(),
+                },
+                {
+                  id: 'firstSeen',
+                  label: t('firstSeen'),
+                  render: row => <DateDistance date={new Date(row.firstSeen)} />,
+                },
+                {
+                  id: 'lastSeen',
+                  label: t('lastSeen'),
+                  render: row => <DateDistance date={new Date(row.lastSeen)} />,
+                },
+              ]}
+            />
           )}
         </DataGrid>
       </Panel>
-    </Column>
+    </Stack>
   );
 }

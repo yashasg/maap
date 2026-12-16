@@ -1,4 +1,4 @@
-import { Column, Text } from '@umami/react-zen';
+import { Stack, Text } from '@grafana/ui';
 import { LoadingPanel } from '@/components/common/LoadingPanel';
 import { useActiveUsersQuery, useMessages } from '@/components/hooks';
 import { REALTIME_INTERVAL } from '@/lib/constants';
@@ -12,14 +12,14 @@ export function BoardRealtimeActiveUsers({ websiteId }: { websiteId: string }) {
 
   return (
     <LoadingPanel data={data} isLoading={isLoading} error={error} minHeight="136px">
-      <Column alignItems="center" justifyContent="center" height="100%" gap="2">
-        <Text size="6xl" weight="bold">
+      <Stack direction="column" alignItems="center" justifyContent="center" height="100%">
+        <Text variant="h1" weight="bold">
           {count}
         </Text>
-        <Text size="sm" color="muted">
+        <Text variant="bodySmall" color="secondary">
           {t(labels.online)}
         </Text>
-      </Column>
+      </Stack>
     </LoadingPanel>
   );
 }

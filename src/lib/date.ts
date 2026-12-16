@@ -24,6 +24,7 @@ import {
   isEqual,
   isSameDay,
   isValid,
+  type Locale,
   max,
   min,
   startOfDay,
@@ -427,10 +428,10 @@ export function getDayOfWeekAsDate(dayOfWeek: number) {
 export function formatDate(
   date: string | number | Date,
   dateFormat: string = 'PPpp',
-  locale = 'en-US',
+  locale: string | Locale = 'en-US',
 ) {
   return format(typeof date === 'string' ? new Date(date) : date, dateFormat, {
-    locale: getDateLocale(locale),
+    locale: typeof locale === 'string' ? getDateLocale(locale) : locale,
   });
 }
 
@@ -448,7 +449,7 @@ export function generateTimeSeries(
   minDate: Date,
   maxDate: Date,
   unit: string,
-  locale: string,
+  locale: string | Locale,
 ) {
   const add = DATE_FUNCTIONS[unit].add;
   const start = DATE_FUNCTIONS[unit].start;

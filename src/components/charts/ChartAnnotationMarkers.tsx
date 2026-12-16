@@ -1,10 +1,8 @@
-import { Button, Column, Text, Tooltip, TooltipTrigger, useTheme } from '@umami/react-zen';
+import { Button, Tooltip, useTheme2 } from '@grafana/ui';
 import { isSameDay } from 'date-fns';
-import { useMemo } from 'react';
 import { IconLabel } from '@/components/common/IconLabel';
 import { useLocale, useMessages } from '@/components/hooks';
 import { Maximize } from '@/components/icons';
-import { getThemeColors } from '@/lib/colors';
 import { formatDate } from '@/lib/date';
 import styles from './ChartAnnotationMarkers.module.css';
 
@@ -39,10 +37,9 @@ export function ChartAnnotationMarkers({
   onClick?: (annotations: ChartAnnotation[]) => void;
   onMoreClick?: (annotations: ChartAnnotation[]) => void;
 }) {
-  const { theme } = useTheme();
+  const theme = useTheme2();
   const { locale } = useLocale();
   const { t, labels } = useMessages();
-  const { colors } = useMemo(() => getThemeColors(theme), [theme]);
 
   return (
     <>
@@ -57,7 +54,40 @@ export function ChartAnnotationMarkers({
         const visibleAnnotations = annotations.slice(0, MAX_TOOLTIP_ANNOTATIONS);
 
         return (
-          <TooltipTrigger key={first.id} delay={0}>
+          <Tooltip
+            key={first.id}
+            placement="top"
+            interactive={!!onMoreClick}
+            content={
+              <div className={styles.note} style={{ display: 'grid', gap: theme.spacing(1) }}>
+                {visibleAnnotations.map(annotation => (
+                  <div
+                    key={annotation.id}
+                    style={{
+                      display: 'grid',
+                      gap: theme.spacing(0.5),
+                      ...theme.typography.bodySmall,
+                    }}
+                  >
+                    <strong>{formatAnnotationDate(annotation, locale)}</strong>
+                    <span className={annotations.length === 1 ? styles.noteFull : styles.noteText}>
+                      {annotation.label}
+                    </span>
+                  </div>
+                ))}
+                {onMoreClick && (
+                  <Button
+                    variant="secondary"
+                    fill="text"
+                    size="sm"
+                    onClick={() => onMoreClick(annotations)}
+                  >
+                    <IconLabel icon={<Maximize />}>{t(labels.view)}</IconLabel>
+                  </Button>
+                )}
+              </div>
+            }
+          >
             <button
               type="button"
               className={styles.marker}
@@ -65,53 +95,15 @@ export function ChartAnnotationMarkers({
                 left: x,
                 top: y,
                 cursor: isClickable ? 'pointer' : 'default',
-                backgroundColor: colors.chart.views.hoverBorderColor,
+                backgroundColor: theme.colors.primary.main,
+                boxShadow: theme.shadows.z1,
               }}
               aria-label={annotations.map(({ label }) => label).join(', ')}
               onClick={isClickable ? () => onClick?.(annotations) : undefined}
             >
               {annotations.length > 1 && <span className={styles.count}>{annotations.length}</span>}
             </button>
-            <Tooltip placement="top" className="bg-transparent p-0">
-              <Column
-                gap="3"
-                padding="1"
-                borderRadius="md"
-                className={styles.note}
-                style={{
-                  backgroundColor: 'var(--zen-surface-inverted, rgba(0, 0, 0, 0.85))',
-                  borderRadius: 'var(--zen-radius-md, 6px)',
-                  color: 'var(--zen-surface, #ffffff)',
-                  gap: '0.5rem',
-                  padding: '0.75rem',
-                }}
-              >
-                {visibleAnnotations.map(annotation => (
-                  <Column key={annotation.id} gap="1">
-                    <Text size="sm" weight="bold" style={{ fontSize: '0.75rem', lineHeight: 1.4 }}>
-                      {formatAnnotationDate(annotation, locale)}
-                    </Text>
-                    <Text
-                      size="sm"
-                      className={annotations.length === 1 ? styles.noteFull : styles.noteText}
-                      style={{ fontSize: '0.75rem', lineHeight: 1.4 }}
-                    >
-                      {annotation.label}
-                    </Text>
-                  </Column>
-                ))}
-                {onMoreClick && (
-                  <Button
-                    variant="quiet"
-                    className={styles.moreButton}
-                    onPress={() => onMoreClick(annotations)}
-                  >
-                    <IconLabel icon={<Maximize />}>{t(labels.view)}</IconLabel>
-                  </Button>
-                )}
-              </Column>
-            </Tooltip>
-          </TooltipTrigger>
+          </Tooltip>
         );
       })}
     </>

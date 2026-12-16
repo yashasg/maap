@@ -1,10 +1,12 @@
 'use client';
-import { Button, Column, Loading, Tab, TabList, TabPanel, Tabs } from '@umami/react-zen';
+import { Button, Stack } from '@grafana/ui';
 import { type Key, useState } from 'react';
 import { SessionModal } from '@/app/(main)/websites/[websiteId]/sessions/SessionModal';
 import { WebsiteControls } from '@/app/(main)/websites/[websiteId]/WebsiteControls';
+import { PageLoading } from '@/app/PageLoading';
 import { EmptyPlaceholder } from '@/components/common/EmptyPlaceholder';
 import { Panel } from '@/components/common/Panel';
+import { ReportTabs } from '@/components/common/ReportTabs';
 import { useMessages, useSubscription, useWebsite } from '@/components/hooks';
 import { Video } from '@/components/icons';
 import { getItem, setItem } from '@/lib/storage';
@@ -16,7 +18,9 @@ import { SavedReplaysDataTable } from './SavedReplaysDataTable';
 const KEY_NAME = 'umami.replays.tab';
 
 export function ReplaysPage({ websiteId }: { websiteId: string }) {
-  const [tab, setTab] = useState<ReplaySource>(() => (getItem(KEY_NAME) === 'saved' ? 'saved' : 'replays'));
+  const [tab, setTab] = useState<ReplaySource>(() =>
+    getItem(KEY_NAME) === 'saved' ? 'saved' : 'replays',
+  );
   const website = useWebsite();
   const { t, labels, messages } = useMessages();
   const { hasFeature, cloudMode, isLoading } = useSubscription(website?.teamId);
@@ -28,12 +32,12 @@ export function ReplaysPage({ websiteId }: { websiteId: string }) {
   };
 
   if (isLoading) {
-    return <Loading placement="absolute" />;
+    return <PageLoading />;
   }
 
   if (cloudMode && !hasFeature('replays')) {
     return (
-      <Column gap="3">
+      <Stack direction="column" gap={1.5}>
         <Panel>
           <EmptyPlaceholder
             icon={<Video />}
@@ -42,35 +46,40 @@ export function ReplaysPage({ websiteId }: { websiteId: string }) {
           >
             <Button
               variant="primary"
-              onPress={() => window.open(`${process.env.cloudUrl}/settings/billing`, '_blank')}
+              onClick={() => window.open(`${process.env.cloudUrl}/settings/billing`, '_blank')}
             >
               {t(labels.upgrade)}
             </Button>
           </EmptyPlaceholder>
         </Panel>
-      </Column>
+      </Stack>
     );
   }
 
   return (
-    <Column gap="3">
+    <Stack direction="column" gap={1.5}>
       <WebsiteControls websiteId={websiteId} />
       <Panel>
-        <Tabs selectedKey={tab} onSelectionChange={handleSelect}>
-          <TabList>
-            <Tab id="replays">{t(labels.replays)}</Tab>
-            <Tab id="saved">{t(labels.saved)}</Tab>
-          </TabList>
-          <TabPanel id="replays">
-            <ReplaysDataTable websiteId={websiteId} />
-          </TabPanel>
-          <TabPanel id="saved">
-            <SavedReplaysDataTable websiteId={websiteId} />
-          </TabPanel>
-        </Tabs>
+        <ReportTabs
+          aria-label={t(labels.replays)}
+          value={tab}
+          onChange={handleSelect}
+          items={[
+            {
+              id: 'replays',
+              label: t(labels.replays),
+              content: <ReplaysDataTable websiteId={websiteId} />,
+            },
+            {
+              id: 'saved',
+              label: t(labels.saved),
+              content: <SavedReplaysDataTable websiteId={websiteId} />,
+            },
+          ]}
+        />
       </Panel>
       <SessionModal websiteId={websiteId} />
       <ReplayModal websiteId={websiteId} replaySource={tab} />
-    </Column>
+    </Stack>
   );
 }

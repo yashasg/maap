@@ -1,4 +1,4 @@
-import { Text } from '@umami/react-zen';
+import { Text } from '@grafana/ui';
 import { LoadingPanel } from '@/components/common/LoadingPanel';
 import { useDateRange, useMessages, useTimezone } from '@/components/hooks';
 import { useWebsiteStatsQuery } from '@/components/hooks/queries/useWebsiteStatsQuery';
@@ -106,7 +106,7 @@ export function WebsiteMetricsBar({
               reverseColors={reverseColors}
               showChange={!isAllTime && hasComparison}
               footer={
-                <Text size="xs" color="muted">
+                <Text variant="bodySmall" color="secondary">
                   {unitHint}
                 </Text>
               }
