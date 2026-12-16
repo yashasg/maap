@@ -11,7 +11,6 @@ export function PageLoading() {
         placeContent: 'center',
         placeItems: 'center',
         gap: 4,
-        fontFamily: 'system-ui, sans-serif',
         pointerEvents: 'none',
       }}
     >
