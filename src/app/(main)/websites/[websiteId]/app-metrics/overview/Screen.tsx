@@ -616,23 +616,26 @@ function DailyUsersChart({
           </Text>
         )}
       </div>
-      {matchedAnnotations.length > 0 && (
-        <ul className={styles.annotationList} aria-label={t('timeline-markers')}>
-          {matchedAnnotations.map(item => (
-            <li key={item.id}>
-              <strong>{formatDate(item.dateKey)}</strong> — <bdi>{item.note}</bdi>
-            </li>
-          ))}
-        </ul>
-      )}
-      {(hasCompare || matchedAnnotations.length > 0) && (
-        <p className={styles.causalityNote}>
-          A change after a release or across periods shows timing, not proof the release caused it.
-        </p>
-      )}
-      <Button variant="secondary" fill="text" icon="table" onClick={() => setDialog('inspect')}>
-        {t('daily-table')}
-      </Button>
+      <div className={styles.chartFooter}>
+        <Button variant="secondary" fill="text" icon="table" onClick={() => setDialog('inspect')}>
+          {t('daily-table')}
+        </Button>
+        {matchedAnnotations.length > 0 && (
+          <ul className={styles.annotationList} aria-label={t('timeline-markers')}>
+            {matchedAnnotations.map(item => (
+              <li key={item.id}>
+                <strong>{formatDate(item.dateKey)}</strong> — <bdi>{item.note}</bdi>
+              </li>
+            ))}
+          </ul>
+        )}
+        {(hasCompare || matchedAnnotations.length > 0) && (
+          <p className={styles.causalityNote}>
+            A change after a release or across periods shows timing, not proof the release caused
+            it.
+          </p>
+        )}
+      </div>
     </div>
   );
 
