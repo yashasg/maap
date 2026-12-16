@@ -41,9 +41,9 @@ export function MetricsBar({
   return joined ? (
     <div
       style={{
-        border: '1px solid var(--zen-border)',
-        borderRadius: 'var(--zen-radius)',
-        background: 'var(--zen-surface)',
+        border: '1px solid var(--gf-border-weak)',
+        borderRadius: 'var(--gf-radius-default)',
+        background: 'var(--gf-background-primary)',
         overflow: 'hidden',
       }}
     >

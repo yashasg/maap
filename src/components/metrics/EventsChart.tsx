@@ -1,3 +1,4 @@
+import { useTheme2 } from '@grafana/ui';
 import { colord } from 'colord';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import styles from '@/app/(main)/boards/widgets/BoardTelemetryWidgets.module.css';
@@ -14,8 +15,7 @@ import {
   useWebsiteEventsSeriesQuery,
 } from '@/components/hooks';
 import { renderDateLabels } from '@/lib/charts';
-import { hex6 } from '@/lib/colors';
-import { CHART_COLORS } from '@/lib/constants';
+import { getSeriesColors, hex6 } from '@/lib/colors';
 import { generateTimeSeries } from '@/lib/date';
 import type { EventFilterSpec } from '@/lib/types';
 
@@ -40,6 +40,7 @@ export function EventsChart({
   filters,
   groupByProperty,
 }: EventsChartProps) {
+  const theme = useTheme2();
   const { timezone } = useTimezone();
   const {
     dateRange: { startDate, endDate, unit },
@@ -106,6 +107,7 @@ export function EventsChart({
         ],
       };
     } else {
+      const series = getSeriesColors(theme);
       const colorByKey: Record<string, string> = {};
       const used = new Set<string>();
       const hashOf = Object.fromEntries(
@@ -113,10 +115,10 @@ export function EventsChart({
       );
       const orderedKeys = [...Object.keys(map)].sort((a, b) => hashOf[a] - hashOf[b]);
       for (const key of orderedKeys) {
-        const start = (hashOf[key] >>> 4) % CHART_COLORS.length;
-        let chosen = CHART_COLORS[start];
-        for (let i = 0; i < CHART_COLORS.length; i++) {
-          const candidate = CHART_COLORS[(start + i) % CHART_COLORS.length];
+        const start = (hashOf[key] >>> 4) % series.length;
+        let chosen = series[start];
+        for (let i = 0; i < series.length; i++) {
+          const candidate = series[(start + i) % series.length];
           if (!used.has(candidate)) {
             chosen = candidate;
             break;
@@ -141,7 +143,7 @@ export function EventsChart({
         focusLabel,
       };
     }
-  }, [data, startDate, endDate, unit, focusLabel]);
+  }, [data, startDate, endDate, unit, dateLocale, focusLabel, theme]);
 
   useEffect(() => {
     if (label !== focusLabel) {

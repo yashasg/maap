@@ -1,21 +1,6 @@
 import type { HTMLAttributes, ReactNode } from 'react';
 import { ArrowRight } from '@/components/icons';
 
-const STYLES = {
-  positive: {
-    color: `var(--zen-status-success)`,
-    background: `var(--zen-status-success-bg)`,
-  },
-  negative: {
-    color: `var(--zen-status-error)`,
-    background: `var(--zen-status-error-bg)`,
-  },
-  neutral: {
-    color: `var(--zen-fg-muted)`,
-    background: `var(--zen-surface-raised)`,
-  },
-};
-
 export function ChangeLabel({
   value,
   size = 'sm',
@@ -33,12 +18,8 @@ export function ChangeLabel({
   children?: ReactNode;
 } & HTMLAttributes<HTMLDivElement>) {
   const positive = value >= 0;
-  const negative = value < 0;
   const neutral = value === 0 || Number.isNaN(value);
-  const good = reverseColors ? negative : positive;
-
-  const colors =
-    STYLES[good && 'positive'] || STYLES[!good && 'negative'] || STYLES[neutral && 'neutral'];
+  const good = reverseColors ? !positive : positive;
 
   return (
     <div
@@ -47,16 +28,23 @@ export function ChangeLabel({
         display: 'flex',
         alignItems: 'center',
         alignSelf: 'flex-start',
-        fontSize: '0.875rem',
-        lineHeight: '1.25rem',
+        fontSize: '1rem',
+        lineHeight: '20px',
+        borderRadius: 'var(--gf-radius-sm)',
         padding: '4px 8px',
         gap: 8,
-        ...colors,
+        color: 'var(--gf-text-primary)',
+        background: neutral
+          ? 'var(--gf-background-secondary)'
+          : good
+            ? 'var(--gf-success-transparent)'
+            : 'var(--gf-error-transparent)',
         ...style,
       }}
     >
       {!neutral && (
         <ArrowRight
+          color={good ? 'var(--gf-success-text)' : 'var(--gf-error-text)'}
           size={{ xs: 12, sm: 16, md: 20, lg: 24 }[size]}
           style={{ transform: `rotate(${positive ? -90 : 90}deg)` }}
         />

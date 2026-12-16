@@ -39,7 +39,7 @@ export function WeeklyTraffic({ websiteId }: { websiteId: string }) {
                   scope="row"
                   style={{
                     textAlign: 'end',
-                    color: 'var(--zen-fg-muted)',
+                    color: 'var(--gf-text-secondary)',
                     fontWeight: 400,
                     lineHeight: '20px',
                   }}
@@ -61,7 +61,7 @@ export function WeeklyTraffic({ websiteId }: { websiteId: string }) {
                       style={{
                         display: 'block',
                         margin: 'auto',
-                        background: 'var(--zen-surface-raised)',
+                        background: 'var(--gf-background-secondary)',
                         width: 16,
                         height: 16,
                         borderRadius: '50%',
@@ -73,7 +73,7 @@ export function WeeklyTraffic({ websiteId }: { websiteId: string }) {
                           width: '100%',
                           height: '100%',
                           borderRadius: 'inherit',
-                          background: 'var(--zen-primary)',
+                          background: 'var(--gf-primary-main)',
                           opacity: pct,
                           transform: `scale(${pct})`,
                         }}
