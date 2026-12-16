@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, Suspense } from 'react';
 import { useFilterParameters } from '@/components/hooks/useFilterParameters';
 import type { BoardComponentConfig } from '@/lib/types';
 import { getComponentDefinition } from '../boardComponentRegistry';
@@ -38,12 +38,14 @@ function BoardComponentRendererComponent({
 
   // Reset query placeholders and chart state before showing a different audience.
   return (
-    <Component
-      key={JSON.stringify(filters)}
-      {...(websiteId ? { websiteId } : {})}
-      {...(isPreview ? { isPreview } : {})}
-      {...config.props}
-    />
+    <Suspense fallback={<progress aria-label={`Loading ${definition.name}`} />}>
+      <Component
+        key={JSON.stringify(filters)}
+        {...(websiteId ? { websiteId } : {})}
+        {...(isPreview ? { isPreview } : {})}
+        {...config.props}
+      />
+    </Suspense>
   );
 }
 

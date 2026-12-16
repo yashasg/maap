@@ -1,6 +1,6 @@
 'use client';
 
-import { Button, Spinner } from '@grafana/ui';
+import { Button } from '@grafana/ui';
 import { EmptyPlaceholder } from '@/components/common/EmptyPlaceholder';
 import { useApi } from '@/components/hooks/useApi';
 import { useDateParameters } from '@/components/hooks/useDateParameters';
@@ -71,7 +71,7 @@ export function EventStatCard({
   if (numerator.isLoading || (mode === 'ratio' && denominator.isLoading)) {
     return (
       <div className={styles.state} role="status" aria-label="Loading event statistic">
-        <Spinner />
+        <progress aria-hidden="true" />
       </div>
     );
   }

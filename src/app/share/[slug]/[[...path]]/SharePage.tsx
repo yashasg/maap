@@ -1,25 +1,16 @@
 'use client';
 import { Column, Grid, Row, useTheme } from '@umami/react-zen';
 import { usePathname, useRouter } from 'next/navigation';
-import { lazy, Suspense, useEffect, useState } from 'react';
-import { LinkPage } from '@/app/(main)/links/[linkId]/LinkPage';
-import { PixelPage } from '@/app/(main)/pixels/[pixelId]/PixelPage';
-import { AttributionPage } from '@/app/(main)/websites/[websiteId]/(reports)/attribution/AttributionPage';
-import { BreakdownPage } from '@/app/(main)/websites/[websiteId]/(reports)/breakdown/BreakdownPage';
-import { FunnelsPage } from '@/app/(main)/websites/[websiteId]/(reports)/funnels/FunnelsPage';
-import { GoalsPage } from '@/app/(main)/websites/[websiteId]/(reports)/goals/GoalsPage';
-import { JourneysPage } from '@/app/(main)/websites/[websiteId]/(reports)/journeys/JourneysPage';
-import { PerformancePage } from '@/app/(main)/websites/[websiteId]/(reports)/performance/PerformancePage';
-import { RetentionPage } from '@/app/(main)/websites/[websiteId]/(reports)/retention/RetentionPage';
-import { RevenuePage } from '@/app/(main)/websites/[websiteId]/(reports)/revenue/RevenuePage';
-import { UTMPage } from '@/app/(main)/websites/[websiteId]/(reports)/utm/UTMPage';
-import { ComparePage } from '@/app/(main)/websites/[websiteId]/compare/ComparePage';
-import { EventsPage } from '@/app/(main)/websites/[websiteId]/events/EventsPage';
-import { RealtimePage } from '@/app/(main)/websites/[websiteId]/realtime/RealtimePage';
-import { SessionsPage } from '@/app/(main)/websites/[websiteId]/sessions/SessionsPage';
+import { Suspense, useEffect, useState } from 'react';
 import { WebsiteHeader } from '@/app/(main)/websites/[websiteId]/WebsiteHeader';
-import { WebsitePage } from '@/app/(main)/websites/[websiteId]/WebsitePage';
 import { WebsiteProvider } from '@/app/(main)/websites/WebsiteProvider';
+import {
+  BoardViewPage,
+  LinkPage,
+  PixelPage,
+  sharedReports,
+  WebsitePage,
+} from '@/app/analyticsPages';
 import { GrafanaTheme } from '@/app/GrafanaTheme';
 import { PageLoading } from '@/app/PageLoading';
 import { PageBody } from '@/components/common/PageBody';
@@ -30,26 +21,10 @@ import { getShareTheme } from '@/lib/share';
 import { ShareFooter } from './ShareFooter';
 import { ShareNav } from './ShareNav';
 
-const BoardViewPage = lazy(async () => ({
-  default: (await import('@/app/(main)/boards/[boardId]/BoardViewPage')).BoardViewPage,
-}));
-
-const PAGE_COMPONENTS: Record<string, React.ComponentType<{ websiteId: string }>> = {
+const PAGE_COMPONENTS: Record<string, typeof WebsitePage> = {
   '': WebsitePage,
   overview: WebsitePage,
-  events: EventsPage,
-  sessions: SessionsPage,
-  realtime: RealtimePage,
-  performance: PerformancePage,
-  compare: ComparePage,
-  breakdown: BreakdownPage,
-  goals: GoalsPage,
-  funnels: FunnelsPage,
-  journeys: JourneysPage,
-  retention: RetentionPage,
-  utm: UTMPage,
-  revenue: RevenuePage,
-  attribution: AttributionPage,
+  ...sharedReports,
 };
 
 function getSharePath(pathname: string) {
@@ -101,6 +76,7 @@ function ShareContent() {
   const pageKey = path || '';
   const isAllowed =
     pageKey === '' || (Object.hasOwn(PAGE_COMPONENTS, pageKey) && parameters[pageKey] === true);
+  const PageComponent = PAGE_COMPONENTS[pageKey];
 
   const entityPage =
     shareType === ENTITY_TYPE.board && boardId ? (
@@ -114,8 +90,11 @@ function ShareContent() {
   useEffect(() => {
     if (!isAllowed) {
       router.replace(`/share/${slug}`);
+    } else if (shareType === ENTITY_TYPE.website) {
+      // Start the permitted report chunk alongside WebsiteProvider's property request.
+      PageComponent.preload().catch(error => console.error('Unable to load shared report', error));
     }
-  }, [isAllowed, slug, router]);
+  }, [isAllowed, slug, router, shareType, PageComponent]);
 
   if (entityPage) {
     return (
@@ -129,8 +108,6 @@ function ShareContent() {
   if (!isAllowed) {
     return null;
   }
-
-  const PageComponent = PAGE_COMPONENTS[pageKey] || WebsitePage;
 
   return (
     <Grid columns={{ base: '1fr', lg: `${navCollapsed ? '60px' : '240px'} 1fr` }} width="100%">
@@ -148,7 +125,9 @@ function ShareContent() {
         <WebsiteProvider websiteId={websiteId}>
           <Column>
             <WebsiteHeader showActions={false} allowLink={false} />
-            <PageComponent websiteId={websiteId} />
+            <Suspense fallback={<PageLoading />}>
+              <PageComponent websiteId={websiteId} />
+            </Suspense>
           </Column>
         </WebsiteProvider>
       </PageBody>

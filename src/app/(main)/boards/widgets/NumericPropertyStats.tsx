@@ -1,6 +1,6 @@
 'use client';
 
-import { Button, Spinner } from '@grafana/ui';
+import { Button } from '@grafana/ui';
 import { useMemo } from 'react';
 import { EmptyPlaceholder } from '@/components/common/EmptyPlaceholder';
 import { usePropertyNumericStatsQuery } from '@/components/hooks/queries/usePropertyNumericStatsQuery';
@@ -56,7 +56,7 @@ export function NumericPropertyStats({
   if (query.isLoading) {
     return (
       <div className={styles.state} role="status" aria-label="Loading numeric property statistics">
-        <Spinner />
+        <progress aria-hidden="true" />
       </div>
     );
   }
