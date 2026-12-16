@@ -1,11 +1,17 @@
 import { Stack } from '@grafana/ui';
+import { clientComponent } from '@/app/clientComponent';
 import { useFilterScope } from '@/components/hooks/useFilterScope';
 import { ExportButton } from '@/components/input/ExportButton';
 import { FilterBar } from '@/components/input/FilterBar';
-import { MonthFilter } from '@/components/input/MonthFilter';
 import { WebsiteDateFilter } from '@/components/input/WebsiteDateFilter';
 import { PlatformFilter, WebsiteFilterButton } from '@/components/input/WebsiteFilterButton';
 import { isPropertyPath } from './app-metrics/report-layout';
+import styles from './WebsiteControls.module.css';
+
+const MonthFilter = clientComponent(
+  async () => (await import('@/components/input/MonthFilter')).MonthFilter,
+  <progress aria-label="Loading" style={{ height: 32 }} />,
+);
 
 export function WebsiteControls({
   websiteId,
@@ -31,6 +37,7 @@ export function WebsiteControls({
     allowFilter: canFilter,
   } = useFilterScope();
   const showFilter = allowFilter && canFilter;
+  const showPlatform = showFilter && isDashboard && !!websiteId;
   const showDateFilter =
     allowDateFilter && !isPropertyPath(pathname, websiteId ?? currentWebsiteId);
 
@@ -39,13 +46,13 @@ export function WebsiteControls({
 
   return (
     <Stack direction="column" gap={1.5}>
-      <Stack direction={{ xs: 'column', md: 'row' }} gap={1.5}>
-        <Stack gap={2} alignItems="center" wrap grow={1} minWidth={0}>
-          {showFilter && (
+      <Stack direction={{ xs: 'column', md: 'row' }} gap={1.5} justifyContent="flex-end">
+        {showFilter && (
+          <div className={showPlatform ? styles.dashboard : styles.filters}>
             <WebsiteFilterButton websiteId={websiteId} allowBounceFilter={allowBounceFilter} />
-          )}
-          {showFilter && isDashboard && websiteId && <PlatformFilter websiteId={websiteId} />}
-        </Stack>
+            {showPlatform && <PlatformFilter websiteId={websiteId} />}
+          </div>
+        )}
         {showActions && (
           <Stack gap={0} alignItems="center" shrink={0}>
             {showDateFilter && (
