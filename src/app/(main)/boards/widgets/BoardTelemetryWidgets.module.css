@@ -398,6 +398,17 @@
   align-items: center;
 }
 
+.pickerGroups,
+.pickerGroups > div,
+.pickerItem > span {
+  display: grid;
+  gap: 4px;
+}
+
+.pickerItem[aria-pressed="true"] > span > span {
+  font-weight: bold;
+}
+
 .pickerItem {
   display: grid;
   grid-template-columns: auto 1fr;
