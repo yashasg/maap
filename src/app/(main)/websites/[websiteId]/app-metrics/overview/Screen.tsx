@@ -28,7 +28,6 @@ import {
   useState,
 } from 'react';
 import Link from '@/components/common/Link';
-import { MaapGrafanaProvider } from '@/components/grafana/MaapGrafanaProvider';
 import { useNavigation } from '@/components/hooks';
 import {
   readCachedAppSettings,
@@ -36,7 +35,8 @@ import {
 } from '@/components/hooks/queries/useAppSettingsQuery';
 import { useWebsiteAnnotationsQuery } from '@/components/hooks/queries/useWebsiteAnnotationsQuery';
 import { useWindowEvent } from '@/components/hooks/useWindowEvent';
-import { APP_COLOR_PALETTES, DEFAULT_APP_SETTINGS, overviewColors } from '@/lib/app-settings';
+import { DEFAULT_APP_SETTINGS } from '@/lib/app-settings';
+import { getSeriesColors } from '@/lib/colors';
 import { getDateRangeValue } from '@/lib/date';
 import { formatLongNumber } from '@/lib/format';
 import { OverviewSkeleton } from '../ReportSkeleton';
@@ -121,20 +121,20 @@ const panel = {
   borderRadius: 'default',
   display: 'flex',
   direction: 'column',
-  gap: 2,
+  gap: 1,
   minWidth: 0,
-  padding: { xs: 1.5, md: 2.5 },
+  padding: 1.5,
 } as const;
 
 function PanelTitle({ title, testMode }: { title: string; testMode: boolean }) {
   const t = useTranslations('appReportsNav');
   return (
     <Stack alignItems="center" wrap="wrap">
-      <Text element="h2" variant="h5" weight="bold">
+      <Text element="h2" variant="h6" weight="medium">
         {title}
       </Text>
       <Badge
-        color={testMode ? 'brand' : 'darkgrey'}
+        color={testMode ? 'orange' : 'darkgrey'}
         data-scope={testMode ? 'test' : 'release'}
         text={t(testMode ? 'scope-test' : 'scope-release')}
       />
@@ -171,7 +171,6 @@ function RetryNotice({
 function DailyUsersChart({
   testMode,
   timezone,
-  themeStyle,
   values,
   compareValues,
   formatDate,
@@ -181,7 +180,6 @@ function DailyUsersChart({
 }: {
   testMode: boolean;
   timezone: string;
-  themeStyle: CSSProperties;
   values: AppOverviewData['dailyUsers'];
   compareValues?: AppOverviewData['dailyUsers'];
   formatDate: ReturnType<typeof useDayFormat>;
@@ -190,6 +188,14 @@ function DailyUsersChart({
   annotations: TimelineAnnotation[];
 }) {
   const chartId = useId();
+  const theme = useTheme2();
+  const [currentColor, comparisonColor] = useMemo(() => {
+    // Grafana's standard green and yellow fall below 3:1 on light panels.
+    const [green, , blue] = getSeriesColors(theme);
+    return theme.isDark
+      ? [green, blue]
+      : ['dark-green', 'dark-blue'].map(theme.visualization.getColorByName);
+  }, [theme]);
   const t = useTranslations('appReportsNav');
   const label = useTranslations('label');
   const { router, updateParams } = useNavigation();
@@ -457,7 +463,15 @@ function DailyUsersChart({
   };
 
   const chart = (
-    <div className={styles.chart}>
+    <div
+      className={styles.chart}
+      style={
+        {
+          '--series-current': currentColor,
+          '--series-comparison': comparisonColor,
+        } as CSSProperties
+      }
+    >
       <div className={styles.chartLegend} role="group" aria-label={t('chart-series')}>
         {hasCompare ? (
           <Button
@@ -467,11 +481,11 @@ function DailyUsersChart({
             aria-pressed={showCurrent}
             onClick={() => setHidden(showCurrent ? 'current' : null)}
           >
-            <SeriesIcon color="var(--overview-accent)" /> {currentPeriodLabel}
+            <SeriesIcon color="var(--series-current)" /> {currentPeriodLabel}
           </Button>
         ) : (
           <span className={styles.legendItem}>
-            <SeriesIcon color="var(--overview-accent)" /> {currentPeriodLabel}
+            <SeriesIcon color="var(--series-current)" /> {currentPeriodLabel}
           </span>
         )}
         {hasCompare && (
@@ -482,7 +496,7 @@ function DailyUsersChart({
             aria-pressed={showComparison}
             onClick={() => setHidden(showComparison ? 'comparison' : null)}
           >
-            <SeriesIcon color="var(--overview-comparison)" lineStyle={{ fill: 'dash' }} />{' '}
+            <SeriesIcon color="var(--series-comparison)" lineStyle={{ fill: 'dash' }} />{' '}
             {comparePeriodLabel}
           </Button>
         )}
@@ -553,8 +567,9 @@ function DailyUsersChart({
                 x={Math.min(startPoint.xPct, activePoint.xPct)}
                 width={Math.abs(startPoint.xPct - activePoint.xPct)}
                 height={100}
-                fill="var(--primary)"
-                opacity={0.2}
+                fill="var(--gf-primary-transparent)"
+                stroke="var(--gf-primary-border)"
+                vectorEffect="non-scaling-stroke"
               />
             )}
           </svg>
@@ -642,10 +657,15 @@ function DailyUsersChart({
               </Menu>
             }
           >
-            <Button variant="secondary" icon="ellipsis-v" aria-label={t('panel-actions')} />
+            <Button
+              variant="secondary"
+              size="sm"
+              icon="ellipsis-v"
+              aria-label={t('panel-actions')}
+            />
           </Dropdown>
         )}
-        <Text color="secondary" variant="body">
+        <Text color="secondary" variant="bodySmall">
           {t('daily-description', { timezone })}
         </Text>
       </div>
@@ -661,7 +681,7 @@ function DailyUsersChart({
           title={dialog === 'view' ? t('daily-title') : t('inspect-data')}
           onDismiss={() => setDialog(null)}
         >
-          <div className={styles.screen} style={themeStyle}>
+          <div className={styles.screen}>
             <Text color="secondary">
               {t(testMode ? 'scope-test' : 'scope-release')} · {timezone} · {currentPeriodLabel}
             </Text>
@@ -739,11 +759,11 @@ function Fact({
       <Text variant="body" weight="medium">
         {label}
       </Text>
-      <Text variant={text ? 'h4' : 'h1'} weight="bold" tabular={!text}>
+      <Text variant={text ? 'h5' : 'h1'} weight="medium" tabular={!text}>
         {value}
       </Text>
       {delta && (
-        <Text variant="bodySmall" weight="bold" tabular dir="auto">
+        <Text variant="bodySmall" weight="medium" tabular dir="auto">
           {delta}
         </Text>
       )}
@@ -773,8 +793,8 @@ function SegmentedControl<T extends string>({
         <Button
           key={option.value}
           type="button"
-          variant="primary"
-          fill={value === option.value ? 'solid' : 'outline'}
+          size="sm"
+          variant={value === option.value ? 'primary' : 'secondary'}
           aria-pressed={value === option.value}
           onClick={() => onChange(option.value)}
         >
@@ -842,16 +862,7 @@ interface OverviewProps {
   report: ReturnType<typeof useOverview>;
 }
 
-export default function Screen(props: OverviewProps) {
-  return (
-    <MaapGrafanaProvider>
-      <Overview {...props} />
-    </MaapGrafanaProvider>
-  );
-}
-
-function Overview({ websiteId, report }: OverviewProps) {
-  const theme = useTheme2();
+export default function Screen({ websiteId, report }: OverviewProps) {
   const t = useTranslations();
   const { query: navQuery, renderUrl } = useNavigation();
   const { startAt, endAt, startDate, endDate, timezone } = report.dates;
@@ -867,26 +878,16 @@ function Overview({ websiteId, report }: OverviewProps) {
   const [appMode, setAppMode] = useState<'versions' | 'builds'>('versions');
   const [systemMode, setSystemMode] = useState<'major' | 'minor'>('major');
 
-  const cachedSettings = useMemo(() => readCachedAppSettings(websiteId), [websiteId]);
+  const cachedLayout = useMemo(() => readCachedAppSettings(websiteId)?.overviewLayout, [websiteId]);
 
   const data = query.data;
   // A failed refetch retains cached data. Don't compare two different refreshes.
   const compareData =
     isComparing && !query.error && !compareQuery.error ? compareQuery.data : undefined;
-  // ponytail: reuse last persisted display settings while loading to prevent layout/accent shift
-  const settings = settingsQuery.data
-    ? settingsQuery.data
-    : settingsQuery.error
-      ? DEFAULT_APP_SETTINGS
-      : (cachedSettings ?? DEFAULT_APP_SETTINGS);
-  const colors = overviewColors(theme.isDark);
-  const accent = APP_COLOR_PALETTES[settings.colorScheme][0];
-  const customSeries = theme.isDark
-    ? settings.colorScheme === 'emo'
-      ? '#d4d4dc'
-      : accent
-    : `color-mix(in srgb, ${accent} 78%, ${theme.colors.text.primary})`;
-  const defaultPalette = settings.colorScheme === 'default';
+  const layout =
+    settingsQuery.data?.overviewLayout ??
+    (settingsQuery.error ? undefined : cachedLayout) ??
+    DEFAULT_APP_SETTINGS.overviewLayout;
   const systemVersions = useMemo(
     () => aggregateSystemVersions(data?.dimensions.systemVersion ?? [], systemMode),
     [data?.dimensions.systemVersion, systemMode],
@@ -990,27 +991,11 @@ function Overview({ websiteId, report }: OverviewProps) {
     return items;
   }, [data, compareData, comparePeriodLabel, currentPeriodLabel, testMode, websiteId, renderUrl]);
 
-  const themeStyle = {
-    '--overview-accent': defaultPalette ? colors.primary : customSeries,
-    '--overview-comparison': defaultPalette ? colors.comparison : colors.muted,
-    '--surface': theme.colors.background.primary,
-    '--secondary': theme.colors.background.secondary,
-    '--muted': theme.colors.text.secondary,
-    '--border': theme.colors.border.weak,
-    '--primary': theme.colors.primary.main,
-    '--radius': theme.shape.radius.default,
-    color: theme.colors.text.primary,
-    gap: theme.spacing(2),
-  } as CSSProperties;
   return (
     <section
-      className={`${styles.screen} ${
-        settings.overviewLayout === 'website' ? styles.websiteLayout : ''
-      }`}
-      style={themeStyle}
-      data-overview-layout={settings.overviewLayout}
+      className={styles.screen}
+      data-overview-layout={layout}
       data-comparing={isComparing}
-      data-color-scheme={settings.colorScheme}
       data-scope={testMode ? 'test' : 'release'}
       aria-label="Overview"
     >
@@ -1072,7 +1057,7 @@ function Overview({ websiteId, report }: OverviewProps) {
       ) : (
         <Stack
           direction="column"
-          gap={2}
+          gap={1}
           minWidth={0}
           minHeight="32rem"
           aria-busy={refreshing || query.isLoading}
@@ -1133,7 +1118,6 @@ function Overview({ websiteId, report }: OverviewProps) {
 
               <DailyUsersChart
                 key={`${websiteId}:${testMode}:${startAt}:${endAt}:${timezone}:${compareMode}`}
-                themeStyle={themeStyle}
                 testMode={testMode}
                 timezone={data.range.timezone}
                 values={data.dailyUsers}
@@ -1150,7 +1134,7 @@ function Overview({ websiteId, report }: OverviewProps) {
                 <Box {...panel}>
                   <div>
                     <PanelTitle title="App Identity Retention" testMode={testMode} />
-                    <Text color="secondary" variant="body">
+                    <Text color="secondary" variant="bodySmall">
                       New app identities returning on the exact day; cohorts are eligible only when
                       first-seen day + N falls inside the selected range.
                     </Text>
@@ -1177,7 +1161,7 @@ function Overview({ websiteId, report }: OverviewProps) {
                     ))}
                   </div>
                   {!data.retention.some(item => item.eligibleUsers > 0) && (
-                    <Text color="secondary" variant="body">
+                    <Text color="secondary" variant="bodySmall">
                       The selected range has no app identity cohort old enough to measure.
                     </Text>
                   )}

@@ -1,38 +1,42 @@
 .shell {
-  --report-max-width: 90rem;
-  --report-gutter: max(1.25rem, calc((100% - var(--report-max-width)) / 2));
+  --report-gutter: max(16px, calc((100% - 1440px) / 2));
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-content: start;
   width: 100%;
   min-width: 0;
   min-height: calc(100vh - 4rem);
-  background: var(--zen-surface-sunken);
+  background: var(--gf-background-canvas);
 }
+
 .topBar {
   min-height: 4rem;
-  gap: 0.75rem;
-  border-bottom: 1px solid var(--zen-border);
+  gap: 12px;
+  border-bottom: 1px solid var(--gf-border-weak);
 }
+
 .brand {
   display: inline-flex;
   align-items: center;
-  padding: 0.25rem;
+  padding: 4px;
   flex-shrink: 0;
 }
+
 .brand svg {
   width: 2rem;
   height: 2rem;
 }
+
 .pickers {
   flex: 1;
   min-width: 0;
 }
+
 .account {
   flex-shrink: 0;
-  width: 2.5rem;
   margin-inline-start: auto;
 }
+
 .testBanner {
   position: sticky;
   top: 4rem;
@@ -41,133 +45,94 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 0.5rem 0.75rem;
-  width: 100%;
-  padding: 0.5rem var(--report-gutter, 1.25rem);
-  background: var(--report-test-bg, var(--zen-status-error));
-  color: var(--report-test-fg, #fff);
-  font-size: 0.8125rem;
-  line-height: 1.4;
-  box-sizing: border-box;
+  gap: 8px 12px;
+  padding: 8px var(--report-gutter, 16px);
+  background: var(--gf-warning-main);
+  color: var(--gf-warning-contrastText);
 }
-.testBannerButton {
-  min-height: 1.75rem;
-  padding: 0.125rem 0.625rem;
-  border: 1px solid var(--report-test-fg, rgba(255, 255, 255, 0.75));
-  border-radius: 999px;
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-  font: inherit;
-  font-weight: 600;
-}
-.testBannerButton:hover {
-  background: rgba(255, 255, 255, 0.14);
-}
-.testBannerButton:focus-visible {
-  outline: 2px solid currentColor;
-  outline-offset: 2px;
-}
-.summaryError {
+
+.summaryError,
+.controls {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.75rem;
-  margin-top: 0.75rem;
-  font-size: 0.875rem;
-  color: var(--zen-fg-muted);
+  gap: 8px;
 }
-.summaryRetry {
-  min-height: 2rem;
-  padding: 0.25rem 0.75rem;
-  border: 1px solid var(--zen-border-strong);
-  border-radius: 0.375rem;
-  background: var(--zen-surface);
-  color: var(--zen-fg);
-  cursor: pointer;
-  font: inherit;
-  font-weight: 600;
+
+.summaryError {
+  margin-top: 8px;
+  color: var(--gf-text-secondary);
 }
-.summaryRetry:hover:not(:disabled) {
-  background: var(--zen-surface-sunken);
-}
-.summaryRetry:disabled {
-  opacity: 0.6;
-  cursor: default;
-}
-.summaryRetry:focus-visible {
-  outline: 2px solid var(--zen-focus-ring, var(--zen-primary));
-  outline-offset: 2px;
-}
+
 .masthead {
-  background: var(--zen-surface-raised);
-  padding: clamp(1.25rem, 2.25vw, 2rem) var(--report-gutter) 1.25rem;
+  background: var(--gf-background-primary);
+  padding: 12px var(--report-gutter);
 }
+
 .masthead h1 {
   margin: 0;
-  font-size: clamp(1.5rem, 2.25vw, 2.125rem);
-  line-height: 1.15;
-  font-weight: 650;
-  letter-spacing: -0.025em;
   overflow-wrap: anywhere;
 }
+
 .masthead dl {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.75rem 2.25rem;
-  margin: 1rem 0 0;
+  gap: 8px 24px;
+  margin: 8px 0 0;
 }
+
 .masthead dt {
-  font-size: 0.8125rem;
-  color: var(--zen-fg-muted);
+  font-size: 0.857rem;
+  color: var(--gf-text-secondary);
 }
+
 .masthead dd {
-  margin: 0.125rem 0 0;
+  margin: 0;
   overflow-wrap: anywhere;
-  font-weight: 600;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
+
 .reportBody {
   box-sizing: border-box;
   width: 100%;
-  padding: 0.75rem var(--report-gutter) 3rem;
+  padding: 12px var(--report-gutter) 32px;
 }
-.tabsTrack,
-.side {
-  display: flex;
-  gap: 0.25rem;
-}
+
 .tabs {
   position: sticky;
   top: 4rem;
   z-index: 50;
-  background: var(--zen-surface-raised);
-  border-bottom: 1px solid var(--zen-border);
+  background: var(--gf-background-primary);
+  border-bottom: 1px solid var(--gf-border-weak);
 }
+
+.tabsTrack,
+.side {
+  display: flex;
+  gap: 4px;
+}
+
 .tabsTrack {
   align-items: center;
   overflow-x: auto;
-  padding: 0.5rem var(--report-gutter);
+  padding-inline: var(--report-gutter);
   scrollbar-width: none;
 }
+
 .tabsTrack a,
 .manageTrigger,
 .side a {
   display: flex;
-  gap: 0.5rem;
+  gap: 8px;
   align-items: center;
-  min-height: 2.25rem;
-  padding: 0.375rem 0.75rem;
+  min-height: 36px;
+  padding: 4px 12px;
   white-space: nowrap;
-  border-radius: 0.375rem;
-  color: var(--zen-fg);
+  color: var(--gf-text-secondary);
   text-decoration: none;
 }
-.side a {
-  white-space: normal;
-  overflow-wrap: anywhere;
-  line-height: 1.3;
-}
+
 .manageTrigger {
   margin-inline-start: auto;
   border: 0;
@@ -175,130 +140,85 @@
   cursor: pointer;
   font: inherit;
 }
+
 .chevron {
-  width: 0.875rem;
-  height: 0.875rem;
-  opacity: 0.75;
   flex-shrink: 0;
 }
-.tabsTrack svg {
-  width: 1rem;
-  height: 1rem;
-  flex-shrink: 0;
-}
+
 .tabsTrack a:hover,
-.manageTrigger:hover {
-  background: var(--zen-surface-sunken);
+.manageTrigger:hover,
+.side a:hover {
+  background: var(--gf-action-hover);
+  color: var(--gf-text-primary);
 }
-.side a:not([aria-current]):hover {
-  background: var(--zen-interactive-bg-hover);
-}
+
 .tabsTrack a[aria-current],
 .manageTrigger[aria-current] {
-  background: var(--zen-primary);
-  color: var(--zen-primary-fg);
+  color: var(--gf-text-primary);
+  box-shadow: inset 0 -2px var(--gf-action-selectedBorder);
 }
+
+.side a {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  border-radius: var(--gf-radius-default);
+}
+
 .side a[aria-current] {
-  background: var(--zen-surface);
-  box-shadow: inset 0 0 0 1px var(--zen-border);
-  font-weight: 600;
+  color: var(--gf-text-primary);
+  background: var(--gf-action-selected);
+  font-weight: 500;
 }
+
 .tabsTrack a:focus-visible,
 .manageTrigger:focus-visible,
 .side a:focus-visible {
-  outline: 2px solid var(--zen-focus-ring, var(--zen-primary));
-  outline-offset: 1px;
+  outline: 2px solid var(--gf-action-focus);
+  outline-offset: -2px;
 }
+
 .columns {
   display: grid;
-  grid-template-columns: minmax(9.5rem, 11.25rem) minmax(0, 1fr);
-  gap: clamp(1rem, 2vw, 1.75rem);
+  grid-template-columns: minmax(9.5rem, 12rem) minmax(0, 1fr);
+  gap: 16px;
   align-items: start;
 }
+
 .side {
   position: sticky;
-  top: 8.25rem;
+  top: calc(4rem + 56px);
   flex-direction: column;
   align-self: start;
-  padding: 0.125rem;
 }
+
 .content {
   min-width: 0;
 }
-/* Base UI retains the outgoing panel until its transition completes. */
-.content [data-slot="tabs-panel"][data-ending-style] {
-  display: none;
-}
+
 .controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 1rem var(--report-gutter) 0.5rem;
+  padding: 12px var(--report-gutter) 0;
 }
-.controls button[aria-pressed] {
-  min-height: 2.25rem;
-  border: 1px dashed var(--zen-border-strong);
-  border-radius: 999px;
-  background: var(--zen-surface);
-  color: var(--zen-fg);
-  padding: 0.375rem 0.875rem;
-  cursor: pointer;
-  font: inherit;
-}
-.controls button[aria-pressed="true"] {
-  border-style: solid;
-  background: var(--zen-primary);
-  color: var(--zen-primary-fg);
-}
-.controls button[aria-pressed]:focus-visible {
-  outline: 2px solid var(--zen-focus-ring, var(--zen-primary));
-  outline-offset: 2px;
-}
+
 @media (max-width: 800px) {
   .shell {
-    --report-gutter: 0.75rem;
+    --report-gutter: 12px;
   }
   .topBar {
-    gap: 0.25rem;
-    padding-inline: 0.5rem;
-  }
-  .tabsTrack {
-    padding-inline-end: 2rem;
-    -webkit-mask-image: linear-gradient(
-      to right,
-      #000 0%,
-      #000 calc(100% - 2rem),
-      transparent 100%
-    );
-    mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 2rem), transparent 100%);
+    gap: 4px;
+    padding-inline: 8px;
   }
   .columns {
     grid-template-columns: minmax(0, 1fr);
-    gap: 1rem;
+    gap: 12px;
   }
   .side {
     position: static;
     flex-direction: row;
     overflow-x: auto;
-    padding-bottom: 0.25rem;
-    padding-inline-end: 2rem;
     scrollbar-width: none;
-    -webkit-mask-image: linear-gradient(
-      to right,
-      #000 0%,
-      #000 calc(100% - 2rem),
-      transparent 100%
-    );
-    mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 2rem), transparent 100%);
   }
   .side a {
     white-space: nowrap;
-  }
-  :global([dir="rtl"]) .tabsTrack,
-  :global([dir="rtl"]) .side {
-    -webkit-mask-image: linear-gradient(to left, #000 0%, #000 calc(100% - 2rem), transparent 100%);
-    mask-image: linear-gradient(to left, #000 0%, #000 calc(100% - 2rem), transparent 100%);
   }
 }
 
@@ -306,9 +226,9 @@
   .tabsTrack a,
   .manageTrigger,
   .side a,
-  .controls button[aria-pressed],
-  .testBannerButton,
-  .summaryRetry {
-    min-height: 2.75rem;
+  .testBanner button,
+  .summaryError button,
+  .controls button {
+    min-height: 44px;
   }
 }

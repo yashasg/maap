@@ -1,5 +1,5 @@
 'use client';
-import { Button } from '@grafana/ui';
+import { Button, Stack, Text } from '@grafana/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'next-intl';
 import {
@@ -111,47 +111,23 @@ export function AppReportHeader({
         </div>
       )}
       <div className={styles.masthead}>
-        <div
-          style={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            alignItems: 'baseline',
-            justifyContent: 'space-between',
-            gap: '0.5rem 1.25rem',
-          }}
-        >
-          <div
-            style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: '0.625rem' }}
-          >
-            <h1>{name}</h1>
-            {isOverview && (
-              <span
-                style={{
-                  fontSize: '0.9375rem',
-                  fontWeight: 600,
-                  color: 'var(--zen-fg-muted)',
-                }}
-              >
-                {t('Overview')}
-              </span>
-            )}
-          </div>
-          <p
+        <Stack wrap="wrap" alignItems="baseline" justifyContent="space-between" rowGap={0.5}>
+          <Stack wrap="wrap" alignItems="baseline" minWidth={0} rowGap={0}>
+            <Text element="h1" variant="h4" weight="medium">
+              {name}
+            </Text>
+            {isOverview && <Text color="secondary">{t('Overview')}</Text>}
+          </Stack>
+          <Text
+            element="p"
             data-test="masthead-scope"
-            style={{
-              margin: 0,
-              minWidth: 0,
-              overflowWrap: 'anywhere',
-              fontSize: '0.8125rem',
-              fontWeight: testMode ? 600 : 500,
-              color: testMode
-                ? 'var(--report-test-label, var(--zen-status-error))'
-                : 'var(--zen-fg-muted)',
-            }}
+            variant="bodySmall"
+            color={testMode ? 'warning' : 'secondary'}
+            weight={testMode ? 'medium' : 'regular'}
           >
             {scopeParts.join(' · ')}
-          </p>
-        </div>
+          </Text>
+        </Stack>
         {showSummary &&
           (nativeApp ? (
             <AppSummary websiteId={websiteId} summaryOnly={summaryOnly} />
@@ -246,16 +222,9 @@ function AppSummary({ websiteId, summaryOnly }: { websiteId: string; summaryOnly
       <div>
         <dt title={t('users-definition')}>
           {t('users')}
-          <span
-            style={{
-              display: 'block',
-              fontSize: '0.75rem',
-              fontWeight: 400,
-              color: 'var(--zen-fg-muted)',
-            }}
-          >
+          <Text element="p" variant="bodySmall" color="secondary">
             {t('users-definition')}
-          </span>
+          </Text>
         </dt>
         <dd>{summary ? formatLongNumber(summary.users) : '—'}</dd>
       </div>

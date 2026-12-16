@@ -216,15 +216,26 @@ export function OverviewSkeleton({ comparing = false }: { comparing?: boolean })
         {[0, 1, 2, 3, 4].map(index => (
           <div className={overview.fact} key={index}>
             <Box {...placeholder} width="70%" height="1rem" />
-            <Box {...placeholder} width="40%" height="35px" />
+            <Box {...placeholder} width="4rem" height={index < 3 ? '32px' : '22px'} />
             {index < 3 && <Box {...placeholder} width="50%" height="1rem" />}
           </div>
         ))}
       </div>
-      <Panel className={overview.dailyPanel} aria-hidden>
+      <Box
+        backgroundColor="primary"
+        borderColor="weak"
+        borderStyle="solid"
+        borderRadius="default"
+        display="flex"
+        direction="column"
+        padding={1.5}
+        gap={1}
+        minHeight="var(--daily-height)"
+        aria-hidden
+      >
         {titlePlaceholder}
-        <Box {...placeholder} width="100%" height="13rem" />
-      </Panel>
+        <Box {...placeholder} width="100%" height="14rem" />
+      </Box>
       <div className={overview.detailGrid} aria-hidden>
         {[0, 1, 2].map(index => (
           <Panel className={overview.detailPanel} key={index}>
