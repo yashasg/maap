@@ -1,7 +1,7 @@
 'use client';
 import { Column, Grid, Row, useTheme } from '@umami/react-zen';
 import { usePathname, useRouter } from 'next/navigation';
-import { Suspense, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { WebsiteHeader } from '@/app/(main)/websites/[websiteId]/WebsiteHeader';
 import { WebsiteProvider } from '@/app/(main)/websites/WebsiteProvider';
 import {
@@ -12,7 +12,6 @@ import {
   WebsitePage,
 } from '@/app/analyticsPages';
 import { GrafanaTheme } from '@/app/GrafanaTheme';
-import { PageLoading } from '@/app/PageLoading';
 import { PageBody } from '@/components/common/PageBody';
 import { useShare } from '@/components/hooks';
 import { MobileMenuButton } from '@/components/input/MobileMenuButton';
@@ -80,7 +79,7 @@ function ShareContent() {
 
   const entityPage =
     shareType === ENTITY_TYPE.board && boardId ? (
-      <BoardViewPage boardId={boardId} showActions={false} />
+      <BoardViewPage key={boardId} boardId={boardId} showActions={false} />
     ) : shareType === ENTITY_TYPE.pixel && pixelId ? (
       <PixelPage pixelId={pixelId} showHeaderActions={false} />
     ) : shareType === ENTITY_TYPE.link && linkId ? (
@@ -99,7 +98,7 @@ function ShareContent() {
   if (entityPage) {
     return (
       <Column>
-        <Suspense fallback={<PageLoading />}>{entityPage}</Suspense>
+        {entityPage}
         <ShareFooter />
       </Column>
     );
@@ -125,9 +124,7 @@ function ShareContent() {
         <WebsiteProvider websiteId={websiteId}>
           <Column>
             <WebsiteHeader showActions={false} allowLink={false} />
-            <Suspense fallback={<PageLoading />}>
-              <PageComponent websiteId={websiteId} />
-            </Suspense>
+            <PageComponent key={websiteId} websiteId={websiteId} />
           </Column>
         </WebsiteProvider>
       </PageBody>
