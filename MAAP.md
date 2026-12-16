@@ -52,6 +52,8 @@ Open any app or website at `/websites/<appID>` to see its Overview. All properti
 
 Within a property, the Rust-served shell uses browser history for report and filter changes without reloading the document. Loaded tables remain visible during refreshes; loading indicators replace content only on the initial load. Next-rendered pages retain their normal routing and modal slots.
 
+On a native app’s Overview, use **Compare** to see the previous period or year. Drag across days on the chart to zoom, or focus the chart, hold Shift while pressing the arrow keys, then press Enter. Use Back to restore the previous range. **Panel actions → Inspect data** opens the exact daily counts and timeline notes.
+
 Versions uses metadata on **each event**, not the browser value saved when a session began. “Not reported” means the SDK did not send the dimension or the collector did not retain it; older events are not backfilled. Use an isolated app and an explicit allowlist to evaluate additional SDK dimensions before enabling them for users.
 
 In **Dashboards**, choose **New Dashboard**, enter a name, and choose **Create**. The saved dashboard appears in the saved dashboards bar above the canvas and has a URL you can reopen. **Design dashboard** opens the component editor. **Import Dashboard** accepts version 1 Maap Board JSON, not TelemetryDeck export files.

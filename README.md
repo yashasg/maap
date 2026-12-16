@@ -73,7 +73,7 @@ By default, this will launch the application on `http://localhost:3000`. You wil
 
 To bind to the `HOSTNAME` and `PORT` set in your `.env` file, start with `pnpm run start:env` instead.
 
-With `pnpm dev`, open `/dev/grafana` to try the pilot controls and report states in both themes. The gallery is excluded from production builds.
+The dashboard uses Grafana UI components without a Grafana server. With `pnpm dev`, open `/dev/grafana` to preview controls and report states in both themes. The gallery is excluded from production builds.
 
 ---
 
