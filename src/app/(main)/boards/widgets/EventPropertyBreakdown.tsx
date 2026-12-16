@@ -1,6 +1,6 @@
 'use client';
 
-import { Button, Spinner } from '@grafana/ui';
+import { Button } from '@grafana/ui';
 import { useCallback, useMemo } from 'react';
 import { DistributionBarChart } from '@/components/charts/DistributionBarChart';
 import { PieChart } from '@/components/charts/PieChart';
@@ -113,7 +113,7 @@ export function EventPropertyBreakdown({
   if (query.isLoading) {
     return (
       <div className={styles.state} role="status" aria-label="Loading event property breakdown">
-        <Spinner />
+        <progress aria-hidden="true" />
       </div>
     );
   }

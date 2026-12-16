@@ -4,7 +4,7 @@ import { ShareProvider } from '@/app/share/ShareProvider';
 import { ENTITY_TYPE } from '@/lib/constants';
 import { setShareData } from '@/store/app';
 import { resetTestNavigation } from '@/test/navigation';
-import { render, screen } from '@/test/render';
+import { render, screen, waitFor } from '@/test/render';
 import { SharePage } from './SharePage';
 
 const mockShare = vi.hoisted(() => ({
@@ -16,10 +16,12 @@ const mockShare = vi.hoisted(() => ({
   token: 'share-token',
   parameters: {
     events: true,
+    sessions: true,
   },
 }));
 
 const initTheme = vi.fn();
+const reports = vi.hoisted(() => ({ websitePending: false, sessions: vi.fn(), realtime: vi.fn() }));
 
 vi.mock('@umami/react-zen', async importOriginal => {
   const actual = await importOriginal<typeof import('@umami/react-zen')>();
@@ -103,13 +105,15 @@ vi.mock('@/app/(main)/websites/[websiteId]/events/EventsPage', () => ({
   EventsPage: () => <div>events page</div>,
 }));
 
-vi.mock('@/app/(main)/websites/[websiteId]/realtime/RealtimePage', () => ({
-  RealtimePage: () => <div>realtime page</div>,
-}));
+vi.mock('@/app/(main)/websites/[websiteId]/realtime/RealtimePage', () => {
+  reports.realtime();
+  return { RealtimePage: () => <div>realtime page</div> };
+});
 
-vi.mock('@/app/(main)/websites/[websiteId]/sessions/SessionsPage', () => ({
-  SessionsPage: () => <div>sessions page</div>,
-}));
+vi.mock('@/app/(main)/websites/[websiteId]/sessions/SessionsPage', () => {
+  reports.sessions();
+  return { SessionsPage: () => <div>sessions page</div> };
+});
 
 vi.mock('@/app/(main)/websites/[websiteId]/WebsiteHeader', () => ({
   WebsiteHeader: () => <div>website header</div>,
@@ -120,7 +124,8 @@ vi.mock('@/app/(main)/websites/[websiteId]/WebsitePage', () => ({
 }));
 
 vi.mock('@/app/(main)/websites/WebsiteProvider', () => ({
-  WebsiteProvider: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+  WebsiteProvider: ({ children }: { children: ReactNode }) =>
+    reports.websitePending ? null : <div>{children}</div>,
 }));
 
 vi.mock('@/components/common/PageBody', () => ({
@@ -147,8 +152,30 @@ describe('SharePage', () => {
   beforeEach(() => {
     resetTestNavigation();
     mockShare.shareType = ENTITY_TYPE.website;
+    reports.websitePending = false;
     initTheme.mockReset();
     setShareData(mockShare, { token: mockShare.token });
+  });
+
+  test('starts only the selected report chunk while the shared website is loading', async () => {
+    reports.websitePending = true;
+    const { rerender } = render(
+      <ShareProvider slug="slug">
+        <SharePage />
+      </ShareProvider>,
+      { route: '/share/slug/sessions' },
+    );
+    await waitFor(() => expect(reports.sessions).toHaveBeenCalledTimes(1));
+    expect(reports.realtime).not.toHaveBeenCalled();
+    expect(screen.queryByText('sessions page')).not.toBeInTheDocument();
+    reports.websitePending = false;
+    rerender(
+      <ShareProvider slug="slug">
+        <SharePage />
+      </ShareProvider>,
+    );
+    expect(await screen.findByText('sessions page')).toBeVisible();
+    expect(reports.sessions).toHaveBeenCalledTimes(1);
   });
 
   test('loads shared boards without signed-in actions or website navigation', async () => {
@@ -163,7 +190,7 @@ describe('SharePage', () => {
     expect(screen.queryByText('share nav')).not.toBeInTheDocument();
   });
 
-  test('renders an allowed website share route', () => {
+  test('keeps navigation and the website header visible while loading an allowed report', async () => {
     render(
       <ShareProvider slug="slug">
         <SharePage />
@@ -173,7 +200,8 @@ describe('SharePage', () => {
 
     expect(screen.getAllByText('share nav')).toHaveLength(2);
     expect(screen.getByText('website header')).toBeInTheDocument();
-    expect(screen.getByText('events page')).toBeInTheDocument();
+    expect(screen.getByRole('status', { name: 'Loading' })).toBeVisible();
+    expect(await screen.findByText('events page')).toBeVisible();
     expect(initTheme).toHaveBeenCalled();
   });
 });

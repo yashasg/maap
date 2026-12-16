@@ -1,8 +1,9 @@
 'use client';
 import { type ComponentType, lazy, Suspense } from 'react';
+import { WebsitePage } from '@/app/analyticsPages';
 import NotFound from '@/app/not-found';
+import { PageLoading } from '@/app/PageLoading';
 import { useWebsite } from '@/components/hooks';
-import { WebsitePage } from '../WebsitePage';
 import { AppReportControls } from './AppReportControls';
 import { AppReportHeader } from './AppReportHeader';
 import { AppReportNav } from './AppReportNav';
@@ -36,7 +37,9 @@ export function PropertyHome({ websiteId }: { websiteId: string }) {
   return isNativeApp(domain) ? (
     <AppReportPage websiteId={websiteId} screen="overview" />
   ) : (
-    <WebsitePage websiteId={websiteId} />
+    <Suspense fallback={<PageLoading />}>
+      <WebsitePage websiteId={websiteId} />
+    </Suspense>
   );
 }
 

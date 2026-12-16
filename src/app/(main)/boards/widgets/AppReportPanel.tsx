@@ -1,6 +1,6 @@
 'use client';
 
-import { Button, Spinner } from '@grafana/ui';
+import { Button } from '@grafana/ui';
 import { useMemo } from 'react';
 import { EmptyPlaceholder } from '@/components/common/EmptyPlaceholder';
 import { useAnalyticsQuery } from '@/components/hooks/queries/useAnalyticsQuery';
@@ -53,7 +53,7 @@ export function AppReportPanel({
   if (query.isLoading) {
     return (
       <div className={styles.state} role="status" aria-label={`Loading ${report} app report`}>
-        <Spinner />
+        <progress aria-hidden="true" />
       </div>
     );
   }

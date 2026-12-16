@@ -100,9 +100,9 @@ test.each([
   ['errors/issue-1', 'Issue issue-1'],
   ['app-reports/accessibility', 'App report accessibility'],
   ['app-reports/recent-events', 'App report recent-events'],
-])('renders the requested %s view from the static shell', (path, title) => {
+])('renders the requested %s view from the static shell', async (path, title) => {
   render(<SpaRouteView>Website list</SpaRouteView>, { route: `${website}/${path}` });
-  expect(screen.getByRole('heading', { name: title })).toBeVisible();
+  expect(await screen.findByRole('heading', { name: title })).toBeVisible();
 });
 
 test.each([
