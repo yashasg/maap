@@ -26,7 +26,6 @@
 .valueCard {
   display: grid;
   gap: 8px;
-  min-width: 0;
   padding: 1rem;
 }
 
@@ -59,9 +58,6 @@
 .steps {
   display: grid;
   gap: 16px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
   counter-reset: setup-step;
 }
 
@@ -99,11 +95,8 @@
 }
 
 .codeBlock {
-  box-sizing: border-box;
   width: 100%;
   min-width: 0;
-  max-width: 100%;
-  margin: 0;
   padding: 1rem 3.5rem 1rem 1rem;
   overflow-x: auto;
   border: 1px solid var(--gf-border-weak);
@@ -125,9 +118,7 @@
     border-left: 0;
   }
 
-  .codeShell,
-  .codeBlock {
-    min-width: 0;
+  .codeShell {
     overflow-x: auto;
   }
 }

@@ -24,29 +24,19 @@ export function ReportTabs({
   if (!active) return null;
 
   function moveFocus(event: KeyboardEvent<HTMLDivElement>) {
+    if (!['Home', 'End', 'ArrowLeft', 'ArrowRight'].includes(event.key)) return;
     if (!(event.target instanceof HTMLElement)) return;
-    const tabs = event.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]');
-    const index = Array.from(tabs).indexOf(event.target);
-    const forward = getComputedStyle(event.currentTarget).direction === 'rtl' ? -1 : 1;
-    let next: number;
-    switch (event.key) {
-      case 'ArrowRight':
-        next = index + forward;
-        break;
-      case 'ArrowLeft':
-        next = index - forward;
-        break;
-      case 'Home':
-        next = 0;
-        break;
-      case 'End':
-        next = tabs.length - 1;
-        break;
-      default:
-        return;
-    }
+    const tabs = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]'));
+    const index = tabs.indexOf(event.target);
+    if (index < 0) return;
     event.preventDefault();
-    tabs[(next + tabs.length) % tabs.length].focus();
+    if (event.key === 'Home') return tabs[0].focus();
+    if (event.key === 'End') return tabs[tabs.length - 1].focus();
+
+    const rtl = getComputedStyle(event.currentTarget).direction === 'rtl';
+    const forward = rtl ? 'ArrowLeft' : 'ArrowRight';
+    const step = event.key === forward ? 1 : -1;
+    tabs[(index + step + tabs.length) % tabs.length].focus();
   }
 
   return (

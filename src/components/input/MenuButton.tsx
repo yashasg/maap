@@ -1,5 +1,6 @@
-import { Button, type ButtonProps, Dropdown, Menu } from '@grafana/ui';
-import { forwardRef, type ReactNode } from 'react';
+import { Button, Dropdown, Menu } from '@grafana/ui';
+import type { ComponentPropsWithRef, ReactNode } from 'react';
+import { IconLabel } from '@/components/common/IconLabel';
 import { useMessages } from '@/components/hooks';
 import { Ellipsis } from '@/components/icons';
 
@@ -12,29 +13,25 @@ export interface MenuButtonItem {
   'data-test'?: string;
 }
 
-export type MenuButtonProps = Omit<ButtonProps, 'children'> & {
+export type MenuButtonProps = Omit<ComponentPropsWithRef<typeof Button>, 'children'> & {
   items: MenuButtonItem[];
   onAction?: (id: string) => void;
   isDisabled?: boolean;
 };
 
-export const MenuButton = forwardRef<HTMLButtonElement, MenuButtonProps>(function MenuButton(
-  {
-    items,
-    onAction,
-    isDisabled,
-    disabled,
-    'aria-label': ariaLabel,
-    fill = 'text',
-    variant = 'secondary',
-    ...buttonProps
-  },
-  ref,
-) {
+export function MenuButton({
+  items,
+  onAction,
+  isDisabled,
+  fill = 'text',
+  variant = 'secondary',
+  ...buttonProps
+}: MenuButtonProps) {
   const { t, labels } = useMessages();
+  const label = buttonProps['aria-label'] ?? t(labels.more);
 
-  const menu = (
-    <Menu ariaLabel={ariaLabel ?? t(labels.more)} size="sm" style={{ minWidth: 140 }}>
+  const menu = () => (
+    <Menu ariaLabel={label} size="sm" style={{ display: 'grid', minWidth: 140 }}>
       {items.map(item => (
         <Button
           key={item.id}
@@ -44,22 +41,14 @@ export const MenuButton = forwardRef<HTMLButtonElement, MenuButtonProps>(functio
           disabled={item.disabled}
           data-test={item['data-test']}
           fill="text"
-          fullWidth
           size="sm"
-          style={{ justifyContent: 'flex-start' }}
-          tabIndex={-1}
           variant="secondary"
           onClick={() => {
             item.onAction?.(item.id);
             onAction?.(item.id);
           }}
         >
-          {item.icon && (
-            <span aria-hidden="true" style={{ display: 'inline-flex' }}>
-              {item.icon}
-            </span>
-          )}
-          <span>{item.label}</span>
+          <IconLabel icon={item.icon} label={item.label} iconProps={{ 'aria-hidden': true }} />
         </Button>
       ))}
     </Menu>
@@ -69,9 +58,8 @@ export const MenuButton = forwardRef<HTMLButtonElement, MenuButtonProps>(functio
     <Dropdown overlay={menu} placement="bottom-start">
       <Button
         {...buttonProps}
-        ref={ref}
-        aria-label={ariaLabel ?? t(labels.more)}
-        disabled={isDisabled ?? disabled}
+        aria-label={label}
+        disabled={isDisabled ?? buttonProps.disabled}
         fill={fill}
         variant={variant}
       >
@@ -79,4 +67,4 @@ export const MenuButton = forwardRef<HTMLButtonElement, MenuButtonProps>(functio
       </Button>
     </Dropdown>
   );
-});
+}

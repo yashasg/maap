@@ -1,3 +1,4 @@
+import { toOption } from '@grafana/data';
 import { Label, Select } from '@grafana/ui';
 import { type ReactNode, type Ref, useId, useMemo, useState } from 'react';
 
@@ -40,7 +41,7 @@ export function ComboBox({
   const inputId = id ?? generatedId;
   const [editing, setEditing] = useState(false);
   const selected = inputValue ?? value;
-  const options = useMemo(() => items.map(value => ({ value, label: value })), [items]);
+  const options = useMemo(() => items.map(toOption), [items]);
 
   // Grafana Combobox only reports committed selections. These fields also persist free text.
   return (
@@ -53,7 +54,7 @@ export function ComboBox({
         options={options}
         filterOption={null}
         inputValue={inputValue == null ? undefined : editing ? inputValue : ''}
-        value={selected == null ? null : { label: selected, value: selected }}
+        value={selected == null ? null : toOption(selected)}
         onFocus={() => setEditing(true)}
         onOpenMenu={() => setEditing(true)}
         onCloseMenu={() => setEditing(false)}

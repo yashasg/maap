@@ -37,6 +37,24 @@ test('moves focus without mounting inactive reports and activates by keyboard', 
   expect(screen.getAllByRole('tabpanel')).toHaveLength(1);
 });
 
+test('wraps in visual order in RTL without changing selection', async () => {
+  const user = userEvent.setup();
+  render(
+    <ReportTabs
+      aria-label="Reports"
+      items={['Path', 'URL', 'Events'].map(id => ({ id, label: id, content: id }))}
+    />,
+  );
+  screen.getByRole('tablist').style.direction = 'rtl';
+  await user.tab();
+  await user.keyboard('{ArrowRight}');
+  expect(screen.getByRole('tab', { name: 'Events' })).toHaveFocus();
+  await user.keyboard('{ArrowLeft}{ArrowLeft}');
+  expect(screen.getByRole('tab', { name: 'URL' })).toHaveFocus();
+  await user.keyboard('{Home}');
+  expect(screen.getByRole('tab', { name: 'Path', selected: true })).toHaveFocus();
+});
+
 test('controlled selection stays with the parent and falls back when a tab loses access', async () => {
   const onChange = vi.fn();
   const items = [

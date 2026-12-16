@@ -290,6 +290,10 @@ test('websites use the shared report shell on home, deep links, settings and mob
     await expect(page.getByRole('link', { name: 'Maap', exact: true })).toBeVisible();
     const shellClass = await header.locator('..').getAttribute('class');
     if (!shellClass) throw new Error('Missing report shell class');
+    const tabs = page.getByRole('navigation', { name: 'Reports', exact: true });
+    const behaviorIcon = tabs.getByRole('link', { name: 'Behavior', exact: true }).locator('svg');
+    await expect(behaviorIcon).toHaveCSS('height', '16px');
+    await expect(behaviorIcon).toHaveCSS('width', '16px');
     const traffic = page.getByRole('navigation', { name: 'Traffic reports' });
     await expect(traffic.getByRole('link', { name: 'Overview', exact: true })).toHaveAttribute(
       'aria-current',
@@ -320,7 +324,6 @@ test('websites use the shared report shell on home, deep links, settings and mob
       'false',
     );
 
-    const tabs = page.getByRole('navigation', { name: 'Reports', exact: true });
     await tabs.getByRole('link', { name: 'Settings', exact: true }).click();
     await expect(page).toHaveURL(`${root}/settings?date=30day`);
     await expect(tabs.getByRole('link', { name: 'Settings', exact: true })).toHaveAttribute(
@@ -331,6 +334,7 @@ test('websites use the shared report shell on home, deep links, settings and mob
 
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(`${root}/sessions?date=30day`);
+    await expect(behaviorIcon).toHaveCSS('height', '16px');
     await expect(traffic.getByRole('link', { name: 'Sessions', exact: true })).toHaveAttribute(
       'aria-current',
       'page',
