@@ -1,17 +1,12 @@
 import { Stack } from '@grafana/ui';
-import { clientComponent } from '@/app/clientComponent';
 import { useFilterScope } from '@/components/hooks/useFilterScope';
 import { ExportButton } from '@/components/input/ExportButton';
 import { FilterBar } from '@/components/input/FilterBar';
+import { MonthFilter } from '@/components/input/MonthFilter';
 import { WebsiteDateFilter } from '@/components/input/WebsiteDateFilter';
 import { PlatformFilter, WebsiteFilterButton } from '@/components/input/WebsiteFilterButton';
 import { isPropertyPath } from './app-metrics/report-layout';
 import styles from './WebsiteControls.module.css';
-
-const MonthFilter = clientComponent(
-  async () => (await import('@/components/input/MonthFilter')).MonthFilter,
-  <progress aria-label="Loading" style={{ height: 32 }} />,
-);
 
 export function WebsiteControls({
   websiteId,
