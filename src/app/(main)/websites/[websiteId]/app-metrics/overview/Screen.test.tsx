@@ -3,7 +3,23 @@ import { beforeEach, expect, test, vi } from 'vitest';
 import { getTestRouter } from '@/test/navigation';
 import { render, screen, within } from '@/test/render';
 import { AppReportControls } from '../AppReportControls';
-import OverviewScreen from './Screen';
+import Screen from './Screen';
+import { useOverview } from './useOverview';
+
+function OverviewScreen({ websiteId }: { websiteId: string }) {
+  const report = useOverview(websiteId);
+  return (
+    <>
+      <AppReportControls
+        websiteId={websiteId}
+        compareToggle
+        refresh={report.refresh}
+        refreshing={report.refreshing}
+      />
+      <Screen websiteId={websiteId} report={report} />
+    </>
+  );
+}
 
 const refetch = vi.fn();
 const refetchSettings = vi.fn();
@@ -230,11 +246,31 @@ beforeEach(() => {
   settings.error = null;
 });
 
+test('reserves the five stats above the chart while a comparison loads', () => {
+  overviewState.hasData = false;
+  overviewState.isLoading = true;
+  const { container, rerender } = render(<OverviewScreen websiteId="website-1" />, {
+    route: '/websites/website-1?date=7day&compare=prev',
+  });
+  const skeleton = container.querySelector('[data-report-skeleton="overview"]');
+  expect(skeleton).toHaveAttribute('data-comparing', 'true');
+  expect(skeleton.firstElementChild.children).toHaveLength(5);
+  overviewState.hasData = true;
+  overviewState.isLoading = false;
+  rerender(<OverviewScreen websiteId="website-1" />);
+  expect(skeleton).not.toBeInTheDocument();
+  const stats = screen.getByText('Total app identities').parentElement.parentElement;
+  expect(stats.children).toHaveLength(5);
+  expect(stats.nextElementSibling).toContainElement(screen.getByRole('listbox'));
+});
+
 test('renders standardized app-identity metrics, events definition, cohort counts, and version units', () => {
   render(<OverviewScreen websiteId="website-1" />);
 
   expect(screen.getByRole('heading', { name: 'Daily Active App Identities' })).toBeInTheDocument();
   expect(screen.getByText('App identities in the last hour')).toBeInTheDocument();
+  expect(screen.getByText('Not available')).toBeVisible();
+  expect(screen.getByText('TelemetryDeckSwift')).toBeVisible();
   expect(
     screen.getByText('All SDK signals (lifecycle, custom, and error) in selected range'),
   ).toBeInTheDocument();
@@ -310,6 +346,111 @@ test('uses a single focusable chart container with keyboard arrow navigation and
   const table = screen.getByRole('table');
   expect(within(table).getByText('Nov 18')).toBeVisible();
   expect(within(table).getByText('Nov 20')).toBeVisible();
+});
+
+test('panel menu opens a larger view and an on-demand inspector with the original annotations', async () => {
+  overviewState.annotations = [{ id: 'x', date: '2026-11-18T18:00:00Z', note: 'Release' }];
+  const { user } = render(<OverviewScreen websiteId="aaaa" />);
+  expect(screen.queryByRole('table', { hidden: true })).not.toBeInTheDocument();
+  const menu = screen.getByRole('button', { name: 'Panel actions' });
+  menu.focus();
+  await user.keyboard('{Enter}');
+  await user.click(screen.getByRole('menuitem', { name: 'View' }));
+  const view = screen.getByRole('dialog', { name: 'Daily Active App Identities' });
+  expect(within(view).getByRole('listbox')).toBeVisible();
+  await user.keyboard('{Escape}');
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(menu).toHaveFocus();
+  await user.click(menu);
+  await user.click(screen.getByRole('menuitem', { name: 'Inspect data' }));
+  const inspector = screen.getByRole('dialog', { name: 'Inspect data' });
+  expect(within(inspector).getByRole('cell', { name: 'Release' })).toBeVisible();
+  await user.keyboard('{Escape}');
+  expect(screen.queryByRole('table', { hidden: true })).not.toBeInTheDocument();
+  expect(refetch).not.toHaveBeenCalled();
+});
+
+test('legend toggles change the plot and readout, never the report scope or inspection data', async () => {
+  overviewState.compareDays = [
+    { x: '2026-11-15', y: 0 },
+    { x: '2026-11-17', y: 5 },
+  ];
+  const { user } = render(<OverviewScreen websiteId="aaaa" />, {
+    route: '/websites/aaaa?date=7day&compare=prev',
+  });
+  const chart = screen.getByRole('listbox');
+  const legend = within(screen.getByRole('group', { name: 'Chart series' }));
+  const comparison = legend.getByRole('button', { name: /Previous period/ });
+  const current = legend.getByRole('button', { name: 'Nov 18 – Nov 20' });
+  await user.click(comparison);
+  expect(comparison).toHaveAttribute('aria-pressed', 'false');
+  expect(within(chart).getAllByRole('option')[0]).toHaveAccessibleName('Nov 18: 1 app identity');
+  await user.click(current);
+  expect(current).toHaveAttribute('aria-pressed', 'false');
+  expect(comparison).toHaveAttribute('aria-pressed', 'true');
+  expect(within(chart).getAllByRole('option')[0]).toHaveAccessibleName('Nov 15: 0 app identities');
+  await user.click(screen.getByText('View daily data table'));
+  const rows = within(screen.getByRole('table')).getAllByRole('row');
+  expect(rows[1]).toHaveTextContent('Nov 15: 0');
+  expect(rows[2]).toHaveTextContent('—');
+  expect(rows[3]).toHaveTextContent('Nov 17: 5');
+  expect(getTestRouter().push).not.toHaveBeenCalled();
+  expect(refetch).not.toHaveBeenCalled();
+});
+
+test('commits only a completed horizontal range, preserving scope and wall-clock day boundaries', async () => {
+  const path = '/teams/aaaa/websites/bbbb/app-reports/overview';
+  const { user } = render(<OverviewScreen websiteId="bbbb" />, {
+    route: `${path}?date=7day&compare=prev&testMode=true&offset=-1&unit=day&page=3&country=US`,
+  });
+  const chart = screen.getByRole('listbox');
+  vi.spyOn(chart, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 200, 100));
+  const touch = { pointerId: 1, pointerType: 'touch', clientX: 100, clientY: 0 };
+  fireEvent.pointerDown(chart, touch);
+  fireEvent.pointerUp(chart, { ...touch, clientX: 0, clientY: 130 });
+  fireEvent.pointerDown(chart, touch);
+  fireEvent.pointerMove(chart, { ...touch, clientX: 0 });
+  fireEvent.pointerCancel(chart, touch);
+  fireEvent.pointerUp(chart, { ...touch, clientX: 0 });
+  fireEvent.pointerDown(chart, touch);
+  fireEvent.pointerMove(chart, { ...touch, clientX: 0 });
+  expect(getTestRouter().push).not.toHaveBeenCalled();
+  fireEvent.pointerUp(chart, { ...touch, clientX: 0 });
+  const push = getTestRouter().push;
+  expect(push).toHaveBeenCalledTimes(1);
+  const url = new URL(push.mock.lastCall[0], location.origin);
+  expect(url.pathname).toEqual(path);
+  expect(Object.fromEntries(url.searchParams)).toEqual({
+    date: `range:${+new Date(2026, 10, 18)}:${+new Date(2026, 10, 20) - 1}`,
+    compare: 'prev',
+    testMode: 'true',
+    country: 'US',
+  });
+  act(() => chart.focus());
+  await user.keyboard('{Home}{Shift>}{ArrowRight}{/Shift}');
+  expect(push).toHaveBeenCalledTimes(1);
+  await user.keyboard('{Enter}');
+  expect(push).toHaveBeenCalledTimes(2);
+  expect(push.mock.calls[1]).toEqual(push.mock.calls[0]);
+});
+
+test('never substitutes a zero or reports a change for an unavailable daily count', async () => {
+  overviewState.days = [
+    { x: '2026-11-18', y: Number.NaN },
+    { x: '2026-11-19', y: 0 },
+  ];
+  const { user } = render(<OverviewScreen websiteId="aaaa" />, {
+    route: '/websites/aaaa?date=7day&compare=prev',
+  });
+  const chart = screen.getByRole('listbox');
+  act(() => chart.focus());
+  expect(within(chart).getByRole('option', { selected: true })).toHaveAccessibleName(
+    'Nov 18: — · Nov 15: 1 app identity',
+  );
+  await user.click(screen.getByText('View daily data table'));
+  const rows = within(screen.getByRole('table')).getAllByRole('row');
+  expect(within(rows[1]).getByRole('cell', { name: '—' })).toBeVisible();
+  expect(within(rows[2]).getByRole('cell', { name: '0' })).toBeVisible();
 });
 
 test('exposes role="group" on segmented controls', () => {
@@ -486,11 +627,37 @@ test('renders timeline annotations when present and omits them when empty', asyn
   ).toBeInTheDocument();
 });
 
+test('zoom-out doubles the absolute window, retaining team, comparison and Test scope', async () => {
+  const start = +new Date(2024, 1, 29);
+  const end = +new Date(2024, 2, 2) - 1;
+  const path = '/teams/aaaa/websites/aaaa/app-reports/overview';
+  const { user } = render(<OverviewScreen websiteId="aaaa" />, {
+    route: `${path}?date=range:${start}:${end}&compare=yoy&testMode=true&unit=hour&page=3`,
+  });
+  await user.click(screen.getByRole('button', { name: 'Zoom out' }));
+  const url = new URL(getTestRouter().push.mock.lastCall[0], location.origin);
+  expect(url.pathname).toEqual(path);
+  expect(Object.fromEntries(url.searchParams)).toEqual({
+    date: `range:${+new Date(2024, 1, 27)}:${end}`,
+    compare: 'yoy',
+    testMode: 'true',
+  });
+});
+
+test('all-time suppresses zoom and comparison, including refresh of a latent comparison', async () => {
+  const { user } = render(<OverviewScreen websiteId="aaaa" />, {
+    route: '/websites/aaaa?date=range:1000:2000:all&compare=prev',
+  });
+  expect(screen.queryByRole('button', { name: 'Zoom out' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Comparing' })).not.toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Refresh overview' }));
+  expect(refetch).toHaveBeenCalledTimes(1);
+});
+
 test('toggles period comparison in AppReportControls', async () => {
   const { user, unmount } = render(<AppReportControls websiteId="website-1" compareToggle />, {
     route: '/websites/website-1?date=7day',
   });
-
   const compareButton = screen.getByRole('button', { name: 'Compare' });
   expect(compareButton).toHaveAttribute('aria-pressed', 'false');
   await user.click(compareButton);
