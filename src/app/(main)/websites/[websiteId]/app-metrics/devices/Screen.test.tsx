@@ -73,19 +73,6 @@ mocks.useDevicesReport.mockReturnValue({
   isFetching: false,
 });
 
-vi.mock('@umami/react-zen', async importOriginal => {
-  const actual = await importOriginal<typeof import('@umami/react-zen')>();
-
-  return {
-    ...actual,
-    Column: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-    Grid: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-    Heading: ({ children }: { children: ReactNode }) => <h2>{children}</h2>,
-    Row: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-    Text: ({ children }: { children: ReactNode }) => <span>{children}</span>,
-  };
-});
-
 vi.mock('./useDevicesReport', () => ({
   useDevicesReport: mocks.useDevicesReport,
 }));

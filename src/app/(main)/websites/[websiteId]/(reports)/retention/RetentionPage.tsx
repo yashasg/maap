@@ -1,5 +1,5 @@
 'use client';
-import { Column } from '@umami/react-zen';
+import { Stack } from '@grafana/ui';
 import { endOfMonth, startOfMonth } from 'date-fns';
 import { WebsiteControls } from '@/app/(main)/websites/[websiteId]/WebsiteControls';
 import { useDateRange, useTimezone } from '@/components/hooks';
@@ -15,9 +15,9 @@ export function RetentionPage({ websiteId }: { websiteId: string }) {
   const monthEndDate = endOfMonth(startDate);
 
   return (
-    <Column gap>
+    <Stack direction="column" gap={1.5}>
       <WebsiteControls websiteId={websiteId} allowDateFilter={false} allowMonthFilter />
       <Retention websiteId={websiteId} startDate={monthStartDate} endDate={monthEndDate} />
-    </Column>
+    </Stack>
   );
 }

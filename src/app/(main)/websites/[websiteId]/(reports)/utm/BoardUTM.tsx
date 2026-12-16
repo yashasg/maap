@@ -1,4 +1,4 @@
-import { Column, Heading, Text } from '@umami/react-zen';
+import { Text } from '@grafana/ui';
 import { useEffect, useRef, useState } from 'react';
 import { PieChart } from '@/components/charts/PieChart';
 import { LoadingPanel } from '@/components/common/LoadingPanel';
@@ -85,10 +85,10 @@ export function BoardUTM({
             alignItems: 'start',
           }}
         >
-          <Column style={{ minWidth: 0 }}>
-            <Heading>
-              <Text transform="capitalize">{param.replace(/^utm_/, '')}</Text>
-            </Heading>
+          <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+            <Text element="h2">
+              <span style={{ textTransform: 'capitalize' }}>{param.replace(/^utm_/, '')}</span>
+            </Text>
             <ListTable
               metric={t(labels.views)}
               data={items.map(({ utm, views }) => ({
@@ -97,14 +97,16 @@ export function BoardUTM({
                 percent: total ? (views / total) * 100 : 0,
               }))}
             />
-          </Column>
-          <Column style={{ minWidth: 0, overflow: 'hidden' }}>
+          </div>
+          <div
+            style={{ display: 'flex', flexDirection: 'column', minWidth: 0, overflow: 'hidden' }}
+          >
             <PieChart
               type="doughnut"
               chartData={chartData}
               height={isStacked ? '240px' : '300px'}
             />
-          </Column>
+          </div>
         </div>
       </div>
     </LoadingPanel>

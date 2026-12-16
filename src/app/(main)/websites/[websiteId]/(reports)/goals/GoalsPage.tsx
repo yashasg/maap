@@ -1,5 +1,5 @@
 'use client';
-import { Column, Grid } from '@umami/react-zen';
+import { Grid, Stack } from '@grafana/ui';
 import { WebsiteControls } from '@/app/(main)/websites/[websiteId]/WebsiteControls';
 import { Empty } from '@/components/common/Empty';
 import { LoadingPanel } from '@/components/common/LoadingPanel';
@@ -19,7 +19,7 @@ export function GoalsPage({ websiteId }: { websiteId: string }) {
   const isSharePage = pathname.includes('/share/');
 
   return (
-    <Column gap>
+    <Stack direction="column" gap={1.5}>
       <WebsiteControls websiteId={websiteId} />
       {!isSharePage && (
         <SectionHeader>
@@ -34,7 +34,7 @@ export function GoalsPage({ websiteId }: { websiteId: string }) {
         renderEmpty={() => <Empty />}
       >
         {data && (
-          <Grid columns={{ base: '1fr', md: '1fr 1fr' }} gap>
+          <Grid columns={{ xs: 1, md: 2 }} gap={1.5}>
             {data.data?.map((report: any) => (
               <Panel key={report.id}>
                 <Goal {...report} startDate={startDate} endDate={endDate} />
@@ -43,6 +43,6 @@ export function GoalsPage({ websiteId }: { websiteId: string }) {
           </Grid>
         )}
       </LoadingPanel>
-    </Column>
+    </Stack>
   );
 }

@@ -1,4 +1,4 @@
-import { Column, Grid, Row } from '@umami/react-zen';
+import { Stack } from '@grafana/ui';
 import { useFilterScope } from '@/components/hooks/useFilterScope';
 import { ExportButton } from '@/components/input/ExportButton';
 import { FilterBar } from '@/components/input/FilterBar';
@@ -35,29 +35,28 @@ export function WebsiteControls({
     allowDateFilter && !isPropertyPath(pathname, websiteId ?? currentWebsiteId);
 
   const showActions = showDateFilter || allowDownload || allowMonthFilter;
-  const columns = 'minmax(0, 1fr)';
   if (!showFilter && !showActions) return null;
 
   return (
-    <Column gap>
-      <Grid columns={{ base: columns, md: showActions ? `${columns} auto` : columns }} gap>
-        <Row alignItems="center" wrap="wrap" gap="4" minWidth="0">
+    <Stack direction="column" gap={1.5}>
+      <Stack direction={{ xs: 'column', md: 'row' }} gap={1.5}>
+        <Stack gap={2} alignItems="center" wrap grow={1} minWidth={0}>
           {showFilter && (
             <WebsiteFilterButton websiteId={websiteId} allowBounceFilter={allowBounceFilter} />
           )}
           {showFilter && isDashboard && websiteId && <PlatformFilter websiteId={websiteId} />}
-        </Row>
+        </Stack>
         {showActions && (
-          <Row alignItems="center" justifyContent={{ base: 'flex-start', md: 'flex-end' }}>
+          <Stack gap={0} alignItems="center" shrink={0}>
             {showDateFilter && (
               <WebsiteDateFilter websiteId={websiteId} allowCompare={allowCompare} />
             )}
             {allowDownload && <ExportButton websiteId={websiteId} />}
             {allowMonthFilter && <MonthFilter />}
-          </Row>
+          </Stack>
         )}
-      </Grid>
+      </Stack>
       {showFilter && <FilterBar websiteId={websiteId} />}
-    </Column>
+    </Stack>
   );
 }

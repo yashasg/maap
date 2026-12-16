@@ -1,4 +1,4 @@
-import { Text } from '@umami/react-zen';
+import { Text } from '@grafana/ui';
 import { EmptyPlaceholder } from '@/components/common/EmptyPlaceholder';
 import { LoadingPanel } from '@/components/common/LoadingPanel';
 import { useDateRange, useTimezone } from '@/components/hooks';
@@ -61,7 +61,7 @@ export function BoardGoal({
           allowEdit={false}
         />
       ) : (
-        <Text color="muted">Goal unavailable</Text>
+        <Text color="secondary">Goal unavailable</Text>
       )}
     </LoadingPanel>
   );

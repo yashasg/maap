@@ -1,6 +1,6 @@
 'use client';
 
-import { Column, Heading, Text } from '@umami/react-zen';
+import { Stack, Text } from '@grafana/ui';
 import { Empty } from '@/components/common/Empty';
 import Link from '@/components/common/Link';
 import { LoadingPanel } from '@/components/common/LoadingPanel';
@@ -39,7 +39,7 @@ export default function EventTypesScreen({ websiteId }: { websiteId: string }) {
   });
 
   return (
-    <Column gap="6">
+    <Stack direction="column" gap={3}>
       <PageHeader
         title="Event Types"
         description="Events received from this app, with reach counted by SDK user identity."
@@ -47,7 +47,7 @@ export default function EventTypesScreen({ websiteId }: { websiteId: string }) {
       />
 
       <Panel paddingX="0" paddingBottom="0">
-        <Heading className={styles.panelTitle}>Event Types</Heading>
+        <h2 className={styles.panelTitle}>Event Types</h2>
         <LoadingPanel
           data={eventTypes.data}
           isLoading={eventTypes.isLoading}
@@ -87,12 +87,14 @@ export default function EventTypesScreen({ websiteId }: { websiteId: string }) {
             </table>
           </div>
           <div className={styles.noteRow}>
-            <Text className={styles.note} color="muted" size="sm">
-              Signals without an SDK user identity are included in Events, but not Users.
-            </Text>
+            <div className={styles.note}>
+              <Text color="secondary" variant="bodySmall">
+                Signals without an SDK user identity are included in Events, but not Users.
+              </Text>
+            </div>
           </div>
         </LoadingPanel>
       </Panel>
-    </Column>
+    </Stack>
   );
 }

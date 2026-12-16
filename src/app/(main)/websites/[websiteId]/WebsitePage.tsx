@@ -1,5 +1,5 @@
 'use client';
-import { Column, Heading, Row, Text } from '@umami/react-zen';
+import { Stack, Text } from '@grafana/ui';
 import { useState } from 'react';
 import { ExpandedViewModal } from '@/app/(main)/websites/[websiteId]/ExpandedViewModal';
 import { Panel } from '@/components/common/Panel';
@@ -22,37 +22,43 @@ export function WebsitePage({ websiteId }: { websiteId: string }) {
   const scopeSummary = useWebsiteScopeSummary(true);
 
   return (
-    <Column gap="5">
-      <Column gap="2">
+    <Stack direction="column" gap={2.5}>
+      <Stack direction="column">
         <WebsiteControls websiteId={websiteId} allowBounceFilter={true} />
-        <Text size="sm" color="muted" role="status" aria-live="polite" style={{ maxWidth: '75ch' }}>
-          Showing {scopeSummary}
-        </Text>
-      </Column>
+        <div style={{ maxWidth: '75ch' }}>
+          <Text variant="bodySmall" color="secondary" role="status" aria-live="polite">
+            Showing {scopeSummary}
+          </Text>
+        </div>
+      </Stack>
 
       <section aria-labelledby="website-overview-ship">
-        <Column gap="3">
-          <Column gap="1">
-            <Heading id="website-overview-ship" size="xl">
+        <Stack direction="column" gap={1.5}>
+          <Stack direction="column" gap={0.5}>
+            <Text element="h2" variant="h3" id="website-overview-ship">
               What changed
-            </Heading>
-            <Text size="sm" color="muted" style={{ maxWidth: '70ch' }}>
-              Compare unique people, sessions started, and pageviews loaded against the previous
-              period.
             </Text>
-          </Column>
+            <div style={{ maxWidth: '70ch' }}>
+              <Text variant="bodySmall" color="secondary">
+                Compare unique people, sessions started, and pageviews loaded against the previous
+                period.
+              </Text>
+            </div>
+          </Stack>
           <WebsiteMetricsBar websiteId={websiteId} showChange={true} />
           <Panel minHeight="520px">
-            <Row justifyContent="space-between" alignItems="center" wrap="wrap" gap="3">
-              <Column gap="1">
-                <Heading size="lg">Traffic over time</Heading>
-                <Text size="sm" color="muted">
+            <Stack gap={1.5} justifyContent="space-between" alignItems="center" wrap="wrap">
+              <Stack direction="column" gap={0.5}>
+                <Text element="h2" variant="h4">
+                  Traffic over time
+                </Text>
+                <Text variant="bodySmall" color="secondary">
                   Unique people (visitors) and pageviews loaded per {dateRange.unit} — click any bar
                   to zoom in.
                 </Text>
-              </Column>
+              </Stack>
               <UnitFilter />
-            </Row>
+            </Stack>
             <WebsiteChart
               websiteId={websiteId}
               showAnnotations
@@ -61,7 +67,7 @@ export function WebsitePage({ websiteId }: { websiteId: string }) {
               legendActions={<AnnotationsButton websiteId={websiteId} />}
             />
           </Panel>
-        </Column>
+        </Stack>
       </section>
 
       <WebsitePanels websiteId={websiteId} />
@@ -85,6 +91,6 @@ export function WebsitePage({ websiteId }: { websiteId: string }) {
           )
         }
       </DialogButton>
-    </Column>
+    </Stack>
   );
 }

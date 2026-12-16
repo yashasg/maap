@@ -1,6 +1,6 @@
 'use client';
 
-import { Button, Code, Column, Grid, Heading, Icon, Loading, Row, Text } from '@umami/react-zen';
+import { Box, Button, LoadingBar, Stack, Text } from '@grafana/ui';
 import { useState } from 'react';
 import { CopyButton } from '@/components/common/CopyButton';
 import { EmptyPlaceholder } from '@/components/common/EmptyPlaceholder';
@@ -88,7 +88,7 @@ export default function RevenueScreen({ websiteId }: { websiteId: string }) {
   };
 
   return (
-    <Column gap="5" minWidth="0">
+    <Stack direction="column" gap={2.5} minWidth={0}>
       <PageHeader
         title="Revenue"
         description="Review purchase revenue received by Maap. Analytics revenue is operational data, not a replacement for payment-processor accounting."
@@ -97,9 +97,17 @@ export default function RevenueScreen({ websiteId }: { websiteId: string }) {
 
       {state === 'loading' && (
         <Panel minHeight="240px" minWidth="0">
-          <Column alignItems="center" justifyContent="center" minHeight="200px">
-            <Loading icon="spinner" placement="inline" />
-          </Column>
+          <Stack
+            direction="column"
+            gap={0}
+            alignItems="center"
+            justifyContent="center"
+            minHeight="200px"
+          >
+            <div style={{ width: 120 }}>
+              <LoadingBar width={120} ariaLabel="Loading" />
+            </div>
+          </Stack>
         </Panel>
       )}
 
@@ -112,7 +120,7 @@ export default function RevenueScreen({ websiteId }: { websiteId: string }) {
           >
             <Button
               variant="primary"
-              onPress={() => {
+              onClick={() => {
                 settings.refetch();
                 if (enabled) stats.refetch();
               }}
@@ -136,27 +144,27 @@ export default function RevenueScreen({ websiteId }: { websiteId: string }) {
       )}
 
       {(state === 'zero' || state === 'report') && (
-        <Column gap="4" minWidth="0">
+        <Stack direction="column" gap={2} minWidth={0}>
           {state === 'zero' && (
             <Panel minWidth="0">
-              <Row gap="3" alignItems="start" minWidth="0">
-                <Icon color="primary">
-                  <CircleCheck />
-                </Icon>
-                <Column gap="1" minWidth="0">
+              <Stack gap={1.5} alignItems="start" minWidth={0}>
+                <CircleCheck size={16} aria-hidden />
+                <Stack direction="column" gap={0.5} minWidth={0}>
                   <Text weight="bold">Revenue reporting is enabled</Text>
-                  <Text color="muted" style={{ maxWidth: '65ch' }}>
-                    Maap received no {currency} revenue in the selected range. This is a real zero,
-                    not a setup or loading state.
-                  </Text>
-                </Column>
-              </Row>
+                  <div style={{ maxWidth: '65ch' }}>
+                    <Text color="secondary">
+                      Maap received no {currency} revenue in the selected range. This is a real
+                      zero, not a setup or loading state.
+                    </Text>
+                  </div>
+                </Stack>
+              </Stack>
             </Panel>
           )}
           <Revenue websiteId={websiteId} startDate={startDate} endDate={endDate} unit={unit} />
-        </Column>
+        </Stack>
       )}
-    </Column>
+    </Stack>
   );
 }
 
@@ -187,51 +195,61 @@ function RevenueSetup({
 
   return (
     <Panel minWidth="0">
-      <Column gap="6" width="100%" maxWidth="760px" minWidth="0" style={{ margin: '0 auto' }}>
-        <Row gap="3" alignItems="start" minWidth="0">
-          <Icon color="primary" size="lg">
-            <BadgeDollarSign />
-          </Icon>
-          <Column gap="1" minWidth="0">
-            <Heading size="2xl">Set up revenue tracking</Heading>
-            <Text color="muted" style={{ maxWidth: '65ch' }}>
-              Send purchase events through the same TelemetryDeck SDK connection already used by
-              this app. No paid integration or payment-provider access is required.
-            </Text>
-          </Column>
-        </Row>
+      <div
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 24,
+          width: '100%',
+          minWidth: '0',
+          maxWidth: '760px',
+          margin: '0 auto',
+        }}
+      >
+        <Stack gap={1.5} alignItems="start" minWidth={0}>
+          <BadgeDollarSign size={24} aria-hidden />
+          <Stack direction="column" gap={0.5} minWidth={0}>
+            <Text element="h2">Set up revenue tracking</Text>
+            <div style={{ maxWidth: '65ch' }}>
+              <Text color="secondary">
+                Send purchase events through the same TelemetryDeck SDK connection already used by
+                this app. No paid integration or payment-provider access is required.
+              </Text>
+            </div>
+          </Stack>
+        </Stack>
 
-        <Column gap="2">
+        <Stack direction="column">
           <Text weight="bold">1. Choose the report currency</Text>
-          <Text color="muted">
+          <Text color="secondary">
             Revenue is never converted between currencies. Select the ISO currency you send with
             each purchase.
           </Text>
-          <Column width="100%" maxWidth="320px">
+          <Stack direction="column" gap={0} width="100%" maxWidth="320px">
             <CurrencySelect value={currency} onChange={onCurrencyChange} />
-          </Column>
-        </Column>
+          </Stack>
+        </Stack>
 
-        <Column gap="2">
+        <Stack direction="column">
           <Text weight="bold">2. Send a purchase signal</Text>
-          <Text color="muted">
+          <Text color="secondary">
             Maap stores positive revenue values from event parameters and reports the amount exactly
             as sent.
           </Text>
-          <Grid
-            columns={{ base: 'minmax(0, 1fr)', md: 'minmax(0, 1fr) auto' }}
+          <Box
+            display="flex"
+            direction={{ xs: 'column', md: 'row' }}
             alignItems="start"
-            gap="3"
-            padding="4"
-            minWidth="0"
-            style={{
-              backgroundColor: 'var(--zen-background-muted)',
-              borderRadius: 'var(--zen-radius)',
-            }}
+            gap={1.5}
+            padding={2}
+            backgroundColor="secondary"
+            borderRadius="default"
+            minWidth={0}
           >
-            <Code
+            <code
               style={{
                 display: 'block',
+                flex: '1 1 auto',
                 minWidth: 0,
                 maxWidth: '100%',
                 overflowX: 'auto',
@@ -239,38 +257,35 @@ function RevenueSetup({
               }}
             >
               {snippet}
-            </Code>
+            </code>
             <CopyButton value={snippet} label="Copy Swift revenue example" />
-          </Grid>
-          <Text size="sm" color="muted">
+          </Box>
+          <Text variant="bodySmall" color="secondary">
             Use one currency per event. Maap does not calculate taxes, fees, refunds, exchange
             rates, or processor-final net revenue.
           </Text>
-        </Column>
+        </Stack>
 
-        <Grid
-          columns={{ base: 'minmax(0, 1fr)', sm: 'max-content max-content' }}
-          gap="3"
-          alignItems="center"
-          minWidth="0"
-        >
-          <Button variant="primary" onPress={onConfigured} isDisabled={!canWrite || isSaving}>
+        <Stack direction={{ xs: 'column', sm: 'row' }} wrap gap={1.5}>
+          <Button variant="primary" onClick={onConfigured} disabled={!canWrite || isSaving}>
             {isSaving ? 'Enabling revenue report…' : 'Enable revenue report'}
           </Button>
-          <Button onPress={onOpenSetup}>Review app SDK setup</Button>
-        </Grid>
+          <Button variant="secondary" onClick={onOpenSetup}>
+            Review app SDK setup
+          </Button>
+        </Stack>
         {!canWrite && (
-          <Text size="sm" color="muted">
+          <Text variant="bodySmall" color="secondary">
             You can review the integration, but you do not have permission to enable this app’s
             revenue report.
           </Text>
         )}
         {saveError && (
-          <Text size="sm" color="muted">
+          <Text variant="bodySmall" color="secondary">
             Revenue reporting was not enabled. Check your access and try again.
           </Text>
         )}
-      </Column>
+      </div>
     </Panel>
   );
 }

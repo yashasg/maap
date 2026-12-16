@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   refetch: vi.fn(),
   mode: 'data' as 'data' | 'empty' | 'error' | 'loading',
   pendingDimension: '',
+  refreshingDimension: '',
 }));
 
 vi.mock('@/components/hooks/queries/useAnalyticsQuery', () => ({
@@ -51,7 +52,7 @@ vi.mock('@/components/hooks/queries/useAnalyticsQuery', () => ({
       },
       error: null,
       isLoading: false,
-      isFetching: false,
+      isFetching: mocks.refreshingDimension === params.dimension,
       refetch: mocks.refetch,
     };
   },
@@ -62,6 +63,7 @@ beforeEach(() => {
   mocks.refetch.mockClear();
   mocks.mode = 'data';
   mocks.pendingDimension = '';
+  mocks.refreshingDimension = '';
 });
 
 test('queries and renders each per-event version dimension independently', () => {
@@ -78,9 +80,17 @@ test('queries and renders each per-event version dimension independently', () =>
 });
 
 test('refreshes only the selected panel query', async () => {
-  const { user } = render(<VersionsScreen websiteId="website-1" />);
+  const { user, rerender } = render(<VersionsScreen websiteId="website-1" />);
 
-  await user.click(screen.getByRole('button', { name: 'Refresh SDK Versions' }));
+  const refresh = screen.getByRole('button', { name: 'Refresh SDK Versions' });
+  refresh.focus();
+  await user.keyboard('{Enter}');
+  mocks.refreshingDimension = 'sdkVersion';
+  rerender(<VersionsScreen websiteId="website-1" />);
+  expect(refresh).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Refresh App Versions' })).toBeEnabled();
+  expect(screen.getByText('1.8.0')).toBeVisible();
+  await user.click(refresh);
 
   expect(mocks.refetch).toHaveBeenCalledTimes(1);
 });

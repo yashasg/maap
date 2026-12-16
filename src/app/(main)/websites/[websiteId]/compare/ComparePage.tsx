@@ -1,5 +1,5 @@
 'use client';
-import { Column } from '@umami/react-zen';
+import { Stack } from '@grafana/ui';
 import { WebsiteChart } from '@/app/(main)/websites/[websiteId]/WebsiteChart';
 import { WebsiteControls } from '@/app/(main)/websites/[websiteId]/WebsiteControls';
 import { WebsiteMetricsBar } from '@/app/(main)/websites/[websiteId]/WebsiteMetricsBar';
@@ -8,13 +8,13 @@ import { CompareTables } from './CompareTables';
 
 export function ComparePage({ websiteId }: { websiteId: string }) {
   return (
-    <Column gap>
+    <Stack direction="column" gap={1.5}>
       <WebsiteControls websiteId={websiteId} allowCompare={true} />
       <WebsiteMetricsBar websiteId={websiteId} compareMode={true} showChange={true} />
       <Panel minHeight="520px">
         <WebsiteChart websiteId={websiteId} compareMode={true} />
       </Panel>
       <CompareTables websiteId={websiteId} />
-    </Column>
+    </Stack>
   );
 }

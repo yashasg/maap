@@ -124,9 +124,11 @@ test('renders first-seen app-user reports without relabeling active users as new
 
 test('reserves chart and summary structure without presenting invented values while loading', () => {
   mocks.mode = 'loading';
-  const { container, rerender } = render(<AcquisitionScreen websiteId="website-1" />);
-  expect(screen.getByRole('status', { name: 'Loading acquisition report' })).toBeVisible();
-  expect(container.querySelectorAll('[data-slot="skeleton"]')).not.toHaveLength(0);
+  const { rerender } = render(<AcquisitionScreen websiteId="website-1" />);
+  const loading = screen.getByRole('status', { name: 'Loading acquisition report' });
+  expect(loading).toBeVisible();
+  expect(loading.querySelectorAll('article')).toHaveLength(18);
+  expect(screen.queryByRole('article')).not.toBeInTheDocument();
   expect(screen.queryByText('0%')).not.toBeInTheDocument();
   expect(screen.queryByText('No signals in this range')).not.toBeInTheDocument();
 

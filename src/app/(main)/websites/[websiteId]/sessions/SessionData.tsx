@@ -1,4 +1,4 @@
-import { Column, Label, Row, Text } from '@umami/react-zen';
+import { Stack, Text } from '@grafana/ui';
 import { Badge } from '@/components/common/Badge';
 import { Empty } from '@/components/common/Empty';
 import { LoadingPanel } from '@/components/common/LoadingPanel';
@@ -12,21 +12,21 @@ export function SessionData({ websiteId, sessionId }: { websiteId: string; sessi
   return (
     <LoadingPanel data={data} isLoading={isLoading} error={error}>
       {!data?.length && <Empty />}
-      <Column gap="6">
+      <Stack direction="column" gap={3}>
         {data?.map(row => {
           return (
-            <Column key={row.dataKey}>
-              <Label>{row.dataKey}</Label>
-              <Row alignItems="center" gap>
+            <Stack direction="column" gap={0} key={row.dataKey}>
+              <Text weight="medium">{row.dataKey}</Text>
+              <Stack gap={1.5} alignItems="center">
                 <Text>{getDisplayValue(row)}</Text>
                 <Badge variant="gray" dot={false}>
                   {DATA_TYPES[row.dataType]}
                 </Badge>
-              </Row>
-            </Column>
+              </Stack>
+            </Stack>
           );
         })}
-      </Column>
+      </Stack>
     </LoadingPanel>
   );
 }

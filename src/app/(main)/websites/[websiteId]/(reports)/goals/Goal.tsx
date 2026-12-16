@@ -1,4 +1,4 @@
-import { Column, Grid, Icon, ProgressBar, Row, Text } from '@umami/react-zen';
+import { Grid, Stack, Text } from '@grafana/ui';
 import { formatFilterSummary } from '@/app/(main)/boards/widgets/eventFilters';
 import { LoadingPanel } from '@/components/common/LoadingPanel';
 import { useGoalQuery, useMessages, useNavigation } from '@/components/hooks';
@@ -51,68 +51,66 @@ export function Goal({
   const filterSummary = parameters.type === 'event' ? formatFilterSummary(parameters.filters) : '';
 
   return (
-    <Grid gap>
-      <Grid columns="1fr auto" gap>
-        <Column gap>
-          <Row>
-            <Text size="lg" weight="bold">
-              {name}
-            </Text>
-          </Row>
-        </Column>
+    <Grid gap={1.5}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', gap: 12 }}>
+        <Text variant="h4" weight="bold">
+          {name}
+        </Text>
         {allowEdit && !isSharePage && (
-          <Column>
-            <SavedDefinitionEditButton
-              websiteId={websiteId}
-              id={id}
-              name={name}
-              type={type}
-              title={t(labels.goal)}
-              minWidth="400px"
-              minHeight="300px"
-            >
-              {({ close }) => <GoalEditForm id={id} websiteId={websiteId} onClose={close} />}
-            </SavedDefinitionEditButton>
-          </Column>
+          <SavedDefinitionEditButton
+            websiteId={websiteId}
+            id={id}
+            name={name}
+            type={type}
+            title={t(labels.goal)}
+            minWidth="400px"
+            minHeight="300px"
+          >
+            {({ close }) => <GoalEditForm id={id} websiteId={websiteId} onClose={close} />}
+          </SavedDefinitionEditButton>
         )}
-      </Grid>
+      </div>
       <LoadingPanel data={data} isLoading={isLoading} isFetching={isFetching} error={error}>
-        <Row alignItems="center" justifyContent="space-between" gap>
-          <Text color="muted">{t(isPage ? labels.viewedPage : labels.triggeredEvent)}</Text>
-          <Text color="muted">{t(labels.conversionRate)}</Text>
-        </Row>
-        <Row alignItems="center" justifyContent="space-between" gap>
-          <Row alignItems="center" gap>
-            <Icon>{parameters.type === 'path' ? <File /> : <Lightning />}</Icon>
-            <Column gap="1">
-              <Text>{parameters.value}</Text>
+        <Stack gap={1.5} alignItems="center" justifyContent="space-between">
+          <Text color="secondary">{t(isPage ? labels.viewedPage : labels.triggeredEvent)}</Text>
+          <Text color="secondary">{t(labels.conversionRate)}</Text>
+        </Stack>
+        <Stack gap={1.5} alignItems="center" justifyContent="space-between" wrap>
+          <Stack gap={1.5} alignItems="center" minWidth={0}>
+            {isPage ? (
+              <File size={16} aria-hidden />
+            ) : (
+              <Lightning width={16} height={16} aria-hidden />
+            )}
+            <Stack direction="column" gap={0.5} minWidth={0}>
+              <span style={{ overflowWrap: 'anywhere' }}>{parameters.value}</span>
               {filterSummary && (
-                <Text color="muted" size="sm" style={{ overflowWrap: 'anywhere' }}>
-                  {filterSummary}
-                </Text>
+                <div style={{ overflowWrap: 'anywhere' }}>
+                  <Text color="secondary" variant="bodySmall">
+                    {filterSummary}
+                  </Text>
+                </div>
               )}
-            </Column>
-          </Row>
-          <Row alignItems="center" gap>
-            <Icon>
-              <User />
-            </Icon>
+            </Stack>
+          </Stack>
+          <Stack gap={1.5} alignItems="center">
+            <User size={16} aria-hidden />
             <Text title={`${data?.num} / ${data?.total}`}>{`${formatLongNumber(
               data?.num,
             )} / ${formatLongNumber(data?.total)}`}</Text>
-          </Row>
-        </Row>
-        <Row alignItems="center" gap="6">
-          <ProgressBar
+          </Stack>
+        </Stack>
+        <Stack gap={3} alignItems="center">
+          <progress
             value={data?.num || 0}
-            min={0}
+            aria-label={t(labels.conversionRate)}
             max={data?.total || 1}
-            style={{ width: '100%' }}
+            style={{ width: '100%', minWidth: 0 }}
           />
-          <Text weight="bold" size="4xl">
+          <Text weight="bold" variant="h2">
             {data?.total ? Math.round((+data?.num / +data?.total) * 100) : '0'}%
           </Text>
-        </Row>
+        </Stack>
       </LoadingPanel>
     </Grid>
   );

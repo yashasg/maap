@@ -1,4 +1,4 @@
-import { Box, Column, Grid, Icon, ProgressBar, Row, Text } from '@umami/react-zen';
+import { Box, Grid, Stack, Text, useTheme2 } from '@grafana/ui';
 import { LoadingPanel } from '@/components/common/LoadingPanel';
 import { useFunnelQuery, useMessages, useNavigation, useOperatorLabels } from '@/components/hooks';
 import { File, User } from '@/components/icons';
@@ -20,6 +20,7 @@ interface FunnelProps {
 
 export function Funnel({ id, name, type, parameters, websiteId, allowEdit = true }: FunnelProps) {
   const { t, labels } = useMessages();
+  const theme = useTheme2();
   const { pathname } = useNavigation();
   const isSharePage = pathname.includes('/share/');
   const { data, error, isLoading } = useFunnelQuery({
@@ -31,31 +32,25 @@ export function Funnel({ id, name, type, parameters, websiteId, allowEdit = true
   const operatorLabels = useOperatorLabels();
 
   return (
-    <Grid gap>
-      <Grid columns="1fr auto" gap>
-        <Column gap>
-          <Row>
-            <Text size="lg" weight="bold">
-              {name}
-            </Text>
-          </Row>
-        </Column>
+    <Grid gap={1.5}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', gap: 12 }}>
+        <Text variant="h4" weight="bold">
+          {name}
+        </Text>
         {allowEdit && !isSharePage && (
-          <Column>
-            <SavedDefinitionEditButton
-              websiteId={websiteId}
-              id={id}
-              name={name}
-              type={type}
-              title={t(labels.funnel)}
-              width="700px"
-              height="600px"
-            >
-              {({ close }) => <FunnelEditForm id={id} websiteId={websiteId} onClose={close} />}
-            </SavedDefinitionEditButton>
-          </Column>
+          <SavedDefinitionEditButton
+            websiteId={websiteId}
+            id={id}
+            name={name}
+            type={type}
+            title={t(labels.funnel)}
+            width="700px"
+            height="600px"
+          >
+            {({ close }) => <FunnelEditForm id={id} websiteId={websiteId} onClose={close} />}
+          </SavedDefinitionEditButton>
         )}
-      </Grid>
+      </div>
       <LoadingPanel data={data} isLoading={isLoading} error={error}>
         {data?.map(
           (
@@ -64,83 +59,110 @@ export function Funnel({ id, name, type, parameters, websiteId, allowEdit = true
           ) => {
             const isPage = type === 'path';
             return (
-              <Grid key={index} columns="auto 1fr" gap="6">
-                <Column alignItems="center" position="relative">
-                  <Row
-                    borderRadius="full"
-                    backgroundColor="surface-sunken"
-                    width="40px"
-                    height="40px"
-                    justifyContent="center"
-                    alignItems="center"
-                    style={{ zIndex: 1 }}
+              <div
+                key={index}
+                style={{ display: 'grid', gridTemplateColumns: 'auto minmax(0, 1fr)', gap: 24 }}
+              >
+                <Box
+                  display="flex"
+                  direction="column"
+                  gap={0}
+                  alignItems="center"
+                  position="relative"
+                >
+                  <div
+                    style={{
+                      display: 'flex',
+                      width: '40px',
+                      height: '40px',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      backgroundColor: theme.colors.background.secondary,
+                      borderRadius: theme.shape.radius.circle,
+                      zIndex: 1,
+                    }}
                   >
-                    <Text weight="bold" size="base">
+                    <Text weight="bold" variant="body">
                       {index + 1}
                     </Text>
-                  </Row>
+                  </div>
                   {index > 0 && (
-                    <Box
-                      position="absolute"
-                      backgroundColor="surface-sunken"
-                      width="2px"
-                      height="120px"
-                      top="-100%"
+                    <div
+                      style={{
+                        position: 'absolute',
+                        width: 2,
+                        height: 120,
+                        top: '-100%',
+                        backgroundColor: theme.colors.background.secondary,
+                      }}
                     />
                   )}
-                </Column>
-                <Column gap>
-                  <Row alignItems="center" justifyContent="space-between" gap>
-                    <Text color="muted">
+                </Box>
+                <Stack direction="column" gap={1.5} minWidth={0}>
+                  <Stack gap={1.5} alignItems="center" justifyContent="space-between">
+                    <Text color="secondary">
                       {t(isPage ? labels.viewedPage : labels.triggeredEvent)}
                     </Text>
-                    <Text color="muted">{t(labels.conversionRate)}</Text>
-                  </Row>
-                  <Row alignItems="center" justifyContent="space-between" gap>
-                    <Column gap="1">
-                      <Row alignItems="center" gap>
-                        <Icon>{type === 'path' ? <File /> : <Lightning />}</Icon>
-                        <Text>{value}</Text>
-                      </Row>
+                    <Text color="secondary">{t(labels.conversionRate)}</Text>
+                  </Stack>
+                  <Stack gap={1.5} alignItems="center" justifyContent="space-between" wrap>
+                    <Stack direction="column" gap={0.5} minWidth={0}>
+                      <Stack gap={1.5} alignItems="center">
+                        {isPage ? (
+                          <File size={16} aria-hidden />
+                        ) : (
+                          <Lightning width={16} height={16} aria-hidden />
+                        )}
+                        <span style={{ overflowWrap: 'anywhere' }}>{value}</span>
+                      </Stack>
                       {filters?.map((f, i) => (
-                        <Row key={i} gap="1" style={{ paddingLeft: 28 }}>
-                          <Text color="muted">{f.property}</Text>
-                          <Text color="muted" transform="lowercase">
-                            {operatorLabels[f.operator] ?? f.operator}
-                          </Text>
-                          <Text color="muted">{f.value}</Text>
-                        </Row>
+                        <div
+                          key={i}
+                          style={{
+                            display: 'flex',
+                            flexWrap: 'wrap',
+                            gap: 4,
+                            paddingInlineStart: 28,
+                            overflowWrap: 'anywhere',
+                          }}
+                        >
+                          <Text color="secondary">{f.property}</Text>
+                          <span style={{ textTransform: 'lowercase' }}>
+                            <Text color="secondary">
+                              {operatorLabels[f.operator] ?? f.operator}
+                            </Text>
+                          </span>
+                          <Text color="secondary">{f.value}</Text>
+                        </div>
                       ))}
-                    </Column>
-                    <Row alignItems="center" gap>
+                    </Stack>
+                    <Stack gap={1.5} alignItems="center">
                       {index > 0 && (
                         <ChangeLabel value={-dropped} title={`${-Math.round(dropoff * 100)}%`}>
                           {formatLongNumber(dropped)}
                         </ChangeLabel>
                       )}
-                      <Icon>
-                        <User />
-                      </Icon>
-                      <Text title={visitors.toString()} transform="lowercase">
+                      <User size={16} aria-hidden />
+                      <span style={{ textTransform: 'lowercase' }} title={visitors.toString()}>
                         {`${formatLongNumber(visitors)} ${t(labels.visitors)}`}
-                      </Text>
-                    </Row>
-                  </Row>
-                  <Row alignItems="center" gap="6">
-                    <ProgressBar
+                      </span>
+                    </Stack>
+                  </Stack>
+                  <Stack gap={3} alignItems="center">
+                    <progress
                       value={visitors || 0}
-                      min={0}
+                      aria-label={t(labels.conversionRate)}
                       max={previous || 1}
-                      style={{ width: '100%' }}
+                      style={{ width: '100%', minWidth: 0 }}
                     />
-                    <Row minWidth="90px" justifyContent="end">
-                      <Text weight="bold" size="4xl">
+                    <Stack gap={0} minWidth="90px" justifyContent="end">
+                      <Text weight="bold" variant="h2">
                         {Math.round(remaining * 100)}%
                       </Text>
-                    </Row>
-                  </Row>
-                </Column>
-              </Grid>
+                    </Stack>
+                  </Stack>
+                </Stack>
+              </div>
             );
           },
         )}

@@ -1,4 +1,4 @@
-import { Text } from '@umami/react-zen';
+import { Text } from '@grafana/ui';
 import { EmptyPlaceholder } from '@/components/common/EmptyPlaceholder';
 import { LoadingPanel } from '@/components/common/LoadingPanel';
 import { useFunnelDefinitionQuery } from '@/components/hooks/queries/useSavedDefinitionsQuery';
@@ -57,7 +57,7 @@ export function BoardFunnel({
           allowEdit={false}
         />
       ) : (
-        <Text color="muted">Funnel unavailable</Text>
+        <Text color="secondary">Funnel unavailable</Text>
       )}
     </LoadingPanel>
   );

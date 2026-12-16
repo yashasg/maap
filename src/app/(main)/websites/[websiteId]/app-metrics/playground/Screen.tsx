@@ -1,6 +1,6 @@
 'use client';
 
-import { Heading, Text } from '@umami/react-zen';
+import { Text } from '@grafana/ui';
 import { useEffect, useState } from 'react';
 import { Panel } from '@/components/common/Panel';
 import { useApi } from '@/components/hooks/useApi';
@@ -124,8 +124,8 @@ export default function PlaygroundScreen({ websiteId }: { websiteId: string }) {
   return (
     <section className={styles.screen}>
       <header className={styles.heading}>
-        <Heading size="2xl">Playground</Heading>
-        <Text color="muted">
+        <Text element="h2">Playground</Text>
+        <Text color="secondary">
           Compose a bounded analytics query and inspect the authorized result for this app.
         </Text>
       </header>

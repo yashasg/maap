@@ -1,5 +1,5 @@
 'use client';
-import { Column } from '@umami/react-zen';
+import { Stack } from '@grafana/ui';
 import { useState } from 'react';
 import { DataGrid } from '@/components/common/DataGrid';
 import { useMobile, useSessionReplaysQuery } from '@/components/hooks';
@@ -52,7 +52,7 @@ export function SessionReplaysDataTable({
   };
 
   return (
-    <Column width="100%" minWidth="0">
+    <Stack direction="column" gap={0} width="100%" minWidth={0}>
       {selectedId && (
         <InlinePlayer
           websiteId={websiteId}
@@ -66,6 +66,6 @@ export function SessionReplaysDataTable({
           <SessionReplaysTable data={data} onPlay={handlePlay as any} selectedId={selectedId} />
         )}
       </DataGrid>
-    </Column>
+    </Stack>
   );
 }

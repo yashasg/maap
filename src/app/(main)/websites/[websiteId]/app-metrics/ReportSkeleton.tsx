@@ -1,4 +1,4 @@
-import { Column, Grid, Heading, Skeleton, SkeletonText, Text } from '@umami/react-zen';
+import { Box, Stack, Text } from '@grafana/ui';
 import type { ReactNode } from 'react';
 import { LoadingPanel } from '@/components/common/LoadingPanel';
 import { PageHeader } from '@/components/common/PageHeader';
@@ -7,8 +7,17 @@ import { useMessages } from '@/components/hooks';
 import { ListTableSkeleton } from '@/components/metrics/ListTable';
 import acquisition from './acquisition/Screen.module.css';
 import overview from './overview/Overview.module.css';
+import layout from './ReportLayout.module.css';
 import type { AppReport } from './sections';
 import versions from './versions/Versions.module.css';
+
+const placeholder = { backgroundColor: 'secondary', borderRadius: 'default' } as const;
+const titlePlaceholder = (
+  <Stack direction="column" width="100%" aria-hidden>
+    <Box {...placeholder} height="0.875rem" />
+    <Box {...placeholder} width="60%" height="0.875rem" />
+  </Stack>
+);
 
 export const deviceMetrics = [
   {
@@ -63,40 +72,43 @@ export const deviceMetrics = [
 
 export function DevicesLayout({ children }: { children: ReactNode }) {
   return (
-    <Column gap="6" minWidth="0">
-      <Column gap="2">
-        <Heading size="3xl">Devices</Heading>
-        <Text color="muted" style={{ maxWidth: '65ch' }}>
-          Understand the hardware, operating systems, display sizes, and appearance settings
-          reported by your app.
-        </Text>
-      </Column>
-      <Grid columns={{ base: '1fr', xl: 'repeat(2, minmax(0, 1fr))' }} gap="4">
-        {children}
-      </Grid>
-    </Column>
+    <Stack direction="column" gap={3} minWidth={0}>
+      <Stack direction="column">
+        <Text element="h2">Devices</Text>
+        <div style={{ maxWidth: '65ch' }}>
+          <Text color="secondary">
+            Understand the hardware, operating systems, display sizes, and appearance settings
+            reported by your app.
+          </Text>
+        </div>
+      </Stack>
+      <div className={layout.metrics}>{children}</div>
+    </Stack>
   );
 }
 
 export function DeviceMetricSkeleton({ visualization }: { visualization: 'list' | 'donut' }) {
   const table = <ListTableSkeleton title="Reported value" metric="Signals" itemCount={7} />;
   return (
-    <Column minHeight="290px" minWidth="0" data-report-skeleton="device">
+    <Stack direction="column" gap={0} minHeight="290px" minWidth={0} data-report-skeleton="device">
       {visualization === 'donut' ? (
-        <Grid
-          columns={{ base: '1fr', md: 'minmax(0, 0.85fr) minmax(0, 1.15fr)' }}
-          gap="4"
-          alignItems="center"
-        >
-          <Column height="230px" alignItems="center" justifyContent="center" aria-hidden>
-            <Skeleton width="180px" height="180px" borderRadius="full" />
-          </Column>
+        <div className={layout.devices}>
+          <Stack
+            direction="column"
+            gap={0}
+            height="230px"
+            alignItems="center"
+            justifyContent="center"
+            aria-hidden
+          >
+            <Box backgroundColor="secondary" borderRadius="circle" width="180px" height="180px" />
+          </Stack>
           {table}
-        </Grid>
+        </div>
       ) : (
         table
       )}
-    </Column>
+    </Stack>
   );
 }
 
@@ -112,43 +124,42 @@ export function AcquisitionHeader() {
 
 export function AcquisitionSkeleton() {
   return (
-    <Column
-      gap="6"
+    <Stack
+      direction="column"
+      gap={3}
       role="status"
       aria-label="Loading acquisition report"
       data-report-skeleton="acquisition"
     >
       <section className={acquisition.identity} aria-hidden>
-        <Column gap="2" width="100%">
-          <Skeleton width="160px" height="18px" />
-          <Skeleton width="60%" height="21px" />
-          <SkeletonText lines={2} />
-        </Column>
+        <Stack direction="column" width="100%">
+          <Box {...placeholder} width="160px" height="18px" />
+          <Box {...placeholder} width="60%" height="21px" />
+          {titlePlaceholder}
+        </Stack>
         <div className={acquisition.summary}>
           {[0, 1].map(index => (
-            <Column key={index} gap="2">
-              <Skeleton width="108px" />
-              <Skeleton width="60px" height="30px" />
-            </Column>
+            <Stack direction="column" key={index}>
+              <Box {...placeholder} width="108px" height="1rem" />
+              <Box {...placeholder} width="60px" height="30px" />
+            </Stack>
           ))}
         </div>
       </section>
       {[8, 6, 2, 2].map((count, group) => (
-        <Column gap="3" key={group} aria-hidden>
-          {group > 0 && <Skeleton width="240px" height="24px" />}
+        <Stack direction="column" gap={1.5} key={group} aria-hidden>
+          {group > 0 && <Box {...placeholder} width="240px" height="24px" />}
           <div className={acquisition.grid}>
             {Array.from({ length: count }, (_, index) => (
               <article className={acquisition.card} key={index}>
-                <div className={acquisition.cardHeader}>
-                  <SkeletonText lines={2} />
-                </div>
-                <Skeleton height="178px" />
+                <div className={acquisition.cardHeader}>{titlePlaceholder}</div>
+                <Box {...placeholder} width="100%" height="178px" />
               </article>
             ))}
           </div>
-        </Column>
+        </Stack>
       ))}
-    </Column>
+    </Stack>
   );
 }
 
@@ -164,10 +175,10 @@ export function VersionSkeleton() {
       {[0, 1, 2, 3].map(index => (
         <div className={versions.row} key={index} aria-hidden>
           <div className={versions.rowHeader}>
-            <Skeleton width="30%" height="21px" />
-            <Skeleton width="45%" height="21px" />
+            <Box {...placeholder} width="30%" height="21px" />
+            <Box {...placeholder} width="45%" height="21px" />
           </div>
-          <Skeleton height="8px" />
+          <Box {...placeholder} width="100%" height="8px" />
         </div>
       ))}
     </div>
@@ -184,22 +195,22 @@ export function OverviewSkeleton() {
       data-report-skeleton="overview"
     >
       <Panel className={overview.dailyPanel} aria-hidden>
-        <SkeletonText lines={2} />
-        <Skeleton height="14rem" />
+        {titlePlaceholder}
+        <Box {...placeholder} width="100%" height="14rem" />
       </Panel>
       <div className={overview.metricStrip} aria-hidden>
         {[0, 1, 2].map(index => (
           <div className={overview.fact} key={index}>
-            <Skeleton width="70%" />
-            <Skeleton width="40%" height="35px" />
-            <Skeleton width="50%" />
+            <Box {...placeholder} width="70%" height="1rem" />
+            <Box {...placeholder} width="40%" height="35px" />
+            <Box {...placeholder} width="50%" height="1rem" />
           </div>
         ))}
       </div>
       <div className={overview.detailGrid} aria-hidden>
         {[0, 1, 2].map(index => (
           <Panel className={overview.detailPanel} key={index}>
-            <Skeleton width="50%" height="24px" />
+            <Box {...placeholder} width="50%" height="24px" />
             <VersionSkeleton />
           </Panel>
         ))}
@@ -212,10 +223,10 @@ export function ReportSkeleton({ screen }: { screen: AppReport }) {
   if (screen === 'overview') return <OverviewSkeleton />;
   if (screen === 'acquisition') {
     return (
-      <Column gap="5" minWidth="0">
+      <Stack direction="column" gap={2.5} minWidth={0}>
         <AcquisitionHeader />
         <AcquisitionSkeleton />
-      </Column>
+      </Stack>
     );
   }
   if (screen === 'devices') {
@@ -223,7 +234,7 @@ export function ReportSkeleton({ screen }: { screen: AppReport }) {
       <DevicesLayout>
         {deviceMetrics.map(metric => (
           <Panel key={metric.id} title={metric.title} minHeight="390px">
-            <Text color="muted">{metric.description}</Text>
+            <Text color="secondary">{metric.description}</Text>
             <DeviceMetricSkeleton visualization={metric.visualization} />
           </Panel>
         ))}
@@ -233,13 +244,16 @@ export function ReportSkeleton({ screen }: { screen: AppReport }) {
   if (screen === 'versions') {
     return (
       <section className={versions.screen}>
-        <Column className={versions.intro} gap="2">
-          <Heading size="3xl">Versions</Heading>
-          <Text color="muted">
+        <div
+          className={versions.intro}
+          style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
+        >
+          <Text element="h2">Versions</Text>
+          <Text color="secondary">
             See which app, build, and SDK versions generated events in the selected date range and
             Test Mode scope.
           </Text>
-        </Column>
+        </div>
         <div className={versions.panels}>
           {['App Versions', 'Build Numbers', 'SDK Versions'].map(title => (
             <Panel className={versions.panel} title={title} key={title}>

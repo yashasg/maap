@@ -1,4 +1,4 @@
-import { Icon, Row, Text } from '@umami/react-zen';
+import { Stack, Text } from '@grafana/ui';
 import { DataGrid } from '@/components/common/DataGrid';
 import Link from '@/components/common/Link';
 import { useLoginQuery, useNavigation, useUserWebsitesQuery } from '@/components/hooks';
@@ -19,14 +19,12 @@ export function WebsitesDataTable({
   const { renderUrl } = useNavigation();
 
   const renderLink = (row: any) => (
-    <Row alignItems="center" gap="3" minWidth="0" width="100%">
-      <Icon size="md" color="muted" style={{ flexShrink: 0 }}>
-        <Favicon domain={row.domain} />
-      </Icon>
-      <Text truncate title={row.name} style={{ maxWidth: '100%' }}>
+    <Stack gap={1.5} alignItems="center" minWidth={0} width="100%">
+      <Favicon domain={row.domain} style={{ flexShrink: 0 }} />
+      <Text truncate title={row.name}>
         <Link href={renderUrl(`/websites/${row.id}`, false)}>{row.name}</Link>
       </Text>
-    </Row>
+    </Stack>
   );
 
   return (

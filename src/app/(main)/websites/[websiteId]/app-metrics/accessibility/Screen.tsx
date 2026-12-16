@@ -1,12 +1,11 @@
 'use client';
 
-import { Button, Column, Heading, Icon, Row, Text } from '@umami/react-zen';
+import { Button, Text } from '@grafana/ui';
 import { useMemo } from 'react';
 import { PieChart } from '@/components/charts/PieChart';
 import { LoadingPanel } from '@/components/common/LoadingPanel';
 import { Panel } from '@/components/common/Panel';
 import { useAnalyticsQuery } from '@/components/hooks/queries/useAnalyticsQuery';
-import { RefreshCw } from '@/components/icons';
 import { CHART_COLORS } from '@/lib/constants';
 import { formatLongNumber } from '@/lib/format';
 import styles from './Screen.module.css';
@@ -64,19 +63,37 @@ function AccessibilityCard({ title, report }: { title: string; report?: Accessib
   return (
     <Panel className={styles.card} title={title}>
       {!report ? (
-        <Column className={styles.state} alignItems="center" justifyContent="center" gap="2">
+        <div
+          className={styles.state}
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 8,
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
           <Text weight="bold">Report unavailable</Text>
-          <Text color="muted" align="center">
+          <Text color="secondary" textAlignment="center">
             This aggregate was not returned for the selected app.
           </Text>
-        </Column>
+        </div>
       ) : report.totalSignals === 0 ? (
-        <Column className={styles.state} alignItems="center" justifyContent="center" gap="2">
+        <div
+          className={styles.state}
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 8,
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
           <Text weight="bold">No signals in this range</Text>
-          <Text color="muted" align="center">
+          <Text color="secondary" textAlignment="center">
             Change the date range or Test Mode scope to check another interval.
           </Text>
-        </Column>
+        </div>
       ) : (
         <>
           <div className={styles.breakdown}>
@@ -108,10 +125,12 @@ function AccessibilityCard({ title, report }: { title: string; report?: Accessib
               })}
             </ul>
           </div>
-          <Text className={styles.footer} color="muted" size="sm">
-            {formatLongNumber(report.reportedSignals)} of {formatLongNumber(report.totalSignals)}{' '}
-            signals reported this setting
-          </Text>
+          <div className={styles.footer}>
+            <Text color="secondary" variant="bodySmall">
+              {formatLongNumber(report.reportedSignals)} of {formatLongNumber(report.totalSignals)}{' '}
+              signals reported this setting
+            </Text>
+          </div>
         </>
       )}
     </Panel>
@@ -131,32 +150,41 @@ export default function AccessibilityScreen({ websiteId }: { websiteId: string }
 
   return (
     <section className={styles.screen} aria-labelledby="accessibility-title">
-      <Row className={styles.header} alignItems="flex-start" justifyContent="space-between" gap="4">
-        <Column className={styles.intro} gap="2">
-          <Heading id="accessibility-title" size="3xl">
+      <div
+        className={styles.header}
+        style={{
+          display: 'flex',
+          gap: 16,
+          alignItems: 'flex-start',
+          justifyContent: 'space-between',
+        }}
+      >
+        <div className={styles.intro} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <Text element="h2" id="accessibility-title">
             Accessibility
-          </Heading>
-          <Text color="muted">
+          </Text>
+          <Text color="secondary">
             Understand which accessibility settings were reported by signals from this app.
           </Text>
-          <Text className={styles.note} color="muted" size="sm">
-            These are aggregate signal counts, never individual user records. Not reported means the
-            field was absent; it is not counted as Off.
-          </Text>
-        </Column>
+          <div className={styles.note}>
+            <Text color="secondary" variant="bodySmall">
+              These are aggregate signal counts, never individual user records. Not reported means
+              the field was absent; it is not counted as Off.
+            </Text>
+          </div>
+        </div>
         <Button
+          icon="sync"
           size="sm"
-          variant="quiet"
+          variant="secondary"
+          fill="text"
           aria-label="Refresh accessibility reports"
-          isDisabled={query.isFetching}
-          onPress={() => query.refetch()}
+          disabled={query.isFetching}
+          onClick={() => query.refetch()}
         >
-          <Icon>
-            <RefreshCw />
-          </Icon>
           Refresh
         </Button>
-      </Row>
+      </div>
 
       <LoadingPanel
         data={query.data?.reports}

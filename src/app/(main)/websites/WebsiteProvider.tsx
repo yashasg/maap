@@ -1,5 +1,5 @@
 'use client';
-import { Loading } from '@umami/react-zen';
+import { LoadingBar } from '@grafana/ui';
 import { createContext, type ReactNode } from 'react';
 import { useWebsiteQuery } from '@/components/hooks/queries/useWebsiteQuery';
 import type { Website } from '@/generated/prisma/client';
@@ -22,7 +22,21 @@ export function WebsiteProvider({
   });
 
   if (isLoading || (isFetching && website?.id !== websiteId)) {
-    return <Loading placement="absolute" />;
+    return (
+      <div
+        style={{
+          position: 'absolute',
+          inset: 0,
+          display: 'grid',
+          placeItems: 'center',
+          pointerEvents: 'none',
+        }}
+      >
+        <div style={{ width: 120 }}>
+          <LoadingBar width={120} ariaLabel="Loading" />
+        </div>
+      </div>
+    );
   }
 
   if (!website || website.id !== websiteId) {

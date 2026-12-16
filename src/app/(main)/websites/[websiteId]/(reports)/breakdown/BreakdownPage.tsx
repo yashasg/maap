@@ -1,5 +1,5 @@
 'use client';
-import { Column, Row } from '@umami/react-zen';
+import { Stack } from '@grafana/ui';
 import { useState } from 'react';
 import { FieldSelectForm } from '@/app/(main)/websites/[websiteId]/(reports)/breakdown/FieldSelectForm';
 import { WebsiteControls } from '@/app/(main)/websites/[websiteId]/WebsiteControls';
@@ -21,11 +21,11 @@ export function BreakdownPage({ websiteId }: { websiteId: string }) {
     { enabled: !!fields.length },
   );
   return (
-    <Column gap>
+    <Stack direction="column" gap={1.5}>
       <WebsiteControls websiteId={websiteId} />
-      <Row alignItems="center" justifyContent="flex-start">
+      <Stack gap={0} alignItems="center" justifyContent="flex-start">
         <FieldsButton value={fields} onChange={setFields} />
-      </Row>
+      </Stack>
       <Panel
         height="900px"
         overflow="auto"
@@ -39,7 +39,7 @@ export function BreakdownPage({ websiteId }: { websiteId: string }) {
           selectedFields={fields}
         />
       </Panel>
-    </Column>
+    </Stack>
   );
 }
 
