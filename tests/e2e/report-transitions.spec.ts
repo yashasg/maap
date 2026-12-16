@@ -370,14 +370,31 @@ for (const width of [1440, 390]) {
       }
       await expect(page.getByTitle('80')).toHaveCount(8);
       const sidebar = page.getByRole('navigation', { name: 'Metrics reports' });
+      const releaseVersions = state.hold('code');
+      const releaseApp = state.hold('appVersion');
       const releaseSdk = state.hold('sdkVersion');
       try {
         await sidebar.getByRole('link', { name: 'Versions', exact: true }).click();
-        await expect(page.getByText('appVersion-ready', { exact: true })).toBeVisible();
+        const positions = () =>
+          page
+            .getByRole('heading', { name: /^(Build Numbers|SDK Versions)$/ })
+            .evaluateAll(nodes =>
+              nodes.map(node => node.getBoundingClientRect().top + window.scrollY),
+            );
+        await expect(page.locator('[data-report-skeleton="versions"]')).toHaveCount(3);
+        const beforeApp = await positions();
+        expect(beforeApp).toHaveLength(2);
+        releaseVersions();
         await expect(page.getByText('buildNumber-ready', { exact: true })).toBeVisible();
+        expect(await positions()).toEqual(beforeApp);
+        releaseApp();
+        await expect(page.getByText('appVersion-ready', { exact: true })).toBeVisible();
+        expect(await positions()).toEqual(beforeApp);
         await expect(page.locator('[data-report-skeleton="versions"]')).toHaveCount(1);
         await page.screenshot({ path: test.info().outputPath('versions-progressive.png') });
       } finally {
+        releaseVersions();
+        releaseApp();
         releaseSdk();
       }
       await expect(page.getByText('sdkVersion-ready', { exact: true })).toBeVisible();
