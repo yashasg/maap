@@ -22,7 +22,7 @@ export function Favicon({ domain, ...props }) {
         width={16}
         height={16}
         alt=""
-        style={{ borderRadius: 4, ...props?.style }}
+        style={{ borderRadius: 'var(--gf-radius-sm)', ...props?.style }}
         {...props}
       />
     );

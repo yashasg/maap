@@ -50,9 +50,7 @@ export function NavMenu({
 
   return (
     <nav aria-label={title} style={{ display: 'grid', gap: 12, position: 'sticky' }}>
-      {title && (
-        <h2 style={{ padding: '8px 12px', fontSize: '1.125rem', fontWeight: 600 }}>{title}</h2>
-      )}
+      {title && <h2 style={{ padding: '8px 12px', fontSize: 16, lineHeight: '22px' }}>{title}</h2>}
       <div style={{ display: 'grid', gap: 12 }} {...props}>
         {items?.map(({ label, items }, index) => {
           if (label) {

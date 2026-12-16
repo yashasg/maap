@@ -41,9 +41,7 @@ export function TwoFactorSuccessModal({ backupCodes, onClose }: TwoFactorSuccess
 
           <div className={styles.codesGrid}>
             {backupCodes.map((code, i) => (
-              <code key={i} className={styles.code}>
-                {code}
-              </code>
+              <code key={i}>{code}</code>
             ))}
           </div>
 

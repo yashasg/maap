@@ -1,4 +1,4 @@
-import { Button } from '@grafana/ui';
+import { Button, useTheme2 } from '@grafana/ui';
 import { type CSSProperties, type HTMLAttributes, type ReactNode, useState } from 'react';
 import { useMessages } from '@/components/hooks';
 import { Maximize, X } from '@/components/icons';
@@ -36,7 +36,6 @@ const fullscreenStyles: CSSProperties = {
   top: 0,
   left: 0,
   border: 'none',
-  zIndex: 9999,
 };
 
 export function Panel({
@@ -62,6 +61,7 @@ export function Panel({
   ...props
 }: PanelProps) {
   const { t, labels } = useMessages();
+  const theme = useTheme2();
   const [isFullscreen, setIsFullscreen] = useState(false);
 
   const handleFullscreen = () => {
@@ -85,17 +85,15 @@ export function Panel({
         paddingBlock: paddingY ?? padding,
         paddingBottom,
         ...style,
-        ...(isFullscreen && fullscreenStyles),
+        ...(isFullscreen && { ...fullscreenStyles, zIndex: theme.zIndex.activePanel }),
       }}
       onKeyDown={event => {
         props.onKeyDown?.(event);
         if (event.key === 'Escape' && !event.defaultPrevented) setIsFullscreen(false);
       }}
     >
-      {title && (
-        <h2 style={{ fontSize: '1.5rem', lineHeight: '2rem', fontWeight: 600 }}>{title}</h2>
-      )}
-      {description && <span style={{ color: 'var(--zen-fg-muted)' }}>{description}</span>}
+      {title && <h2 style={theme.typography.h4}>{title}</h2>}
+      {description && <span style={{ color: 'var(--gf-text-secondary)' }}>{description}</span>}
       {(allowFullscreen || toolbar) && (
         <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 12 }}>
           {toolbar}

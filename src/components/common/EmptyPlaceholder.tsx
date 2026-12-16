@@ -28,10 +28,10 @@ export function EmptyPlaceholder({
         minHeight,
       }}
     >
-      {icon && <span style={{ color: 'var(--zen-fg-muted)' }}>{icon}</span>}
+      {icon && <span style={{ color: 'var(--gf-text-secondary)' }}>{icon}</span>}
       {title && <strong style={{ fontSize: '1rem' }}>{title}</strong>}
       {description && (
-        <div style={{ maxWidth: 560, color: 'var(--zen-fg-muted)', textAlign: 'center' }}>
+        <div style={{ maxWidth: 560, color: 'var(--gf-text-secondary)', textAlign: 'center' }}>
           {description}
         </div>
       )}

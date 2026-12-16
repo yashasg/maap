@@ -177,6 +177,7 @@ export const DateFilter = forwardRef<HTMLSelectElement, DateFilterProps>(functio
             variant="secondary"
             fill="text"
             size="sm"
+            style={{ flexShrink: 0 }}
             aria-expanded={showMore}
             disabled={disabled ?? isDisabled}
             onClick={() => setShowMore(previous => !previous)}

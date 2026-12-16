@@ -192,7 +192,6 @@ export function PropertyFilterRecord({
               aria-label={filter.propertyName}
               items={filteredValues}
               inputValue={filter.value}
-              className="w-full"
               onInputValueChange={(v: string) => {
                 setSearch(v);
                 onChange({ ...filter, value: v });

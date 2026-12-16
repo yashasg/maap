@@ -17,7 +17,7 @@ export function SortableLabel({ label, sortKey, defaultDirection = 'asc' }: Sort
   const isActive = query.orderBy === sortKey;
   const isDescending = query.sortDescending === 'true';
   const direction = isActive ? (isDescending ? 'desc' : 'asc') : undefined;
-  const activeColor = 'var(--zen-fg)';
+  const activeColor = 'var(--gf-text-primary)';
 
   const getNextDirection = (): SortDirection => {
     if (!isActive) {
@@ -63,7 +63,7 @@ export function SortableLabel({ label, sortKey, defaultDirection = 'asc' }: Sort
           flexDirection: 'column',
           gap: 0,
           lineHeight: 0,
-          color: 'var(--zen-fg-muted)',
+          color: 'var(--gf-text-secondary)',
           opacity: 0.8,
         }}
       >

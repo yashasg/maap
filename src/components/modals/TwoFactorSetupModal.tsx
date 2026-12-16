@@ -155,7 +155,7 @@ export function TwoFactorSetupModal({ required, onClose }: TwoFactorSetupModalPr
         </Step>
 
         {error && (
-          <div role="alert" style={{ color: 'var(--zen-status-error)' }}>
+          <div role="alert" style={{ color: 'var(--gf-error-text)' }}>
             {error}
           </div>
         )}

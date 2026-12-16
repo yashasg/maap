@@ -1,3 +1,4 @@
+import { useTheme2 } from '@grafana/ui';
 import { type ReactNode, useId } from 'react';
 import styles from './TwoFactorSetupModal.module.css';
 
@@ -17,9 +18,11 @@ export function TwoFactorDialog({
   children: ReactNode;
 }) {
   const heading = useId();
+  const theme = useTheme2();
   return (
     <dialog
       ref={show}
+      style={{ ['--dialog-backdrop' as string]: theme.components.overlay.background }}
       aria-labelledby={heading}
       className={styles.twoFactorSetupModal}
       onCancel={event => {
@@ -27,7 +30,9 @@ export function TwoFactorDialog({
         onCancel?.();
       }}
     >
-      <h2 id={heading}>{title}</h2>
+      <h2 id={heading} style={theme.typography.h4}>
+        {title}
+      </h2>
       {children}
     </dialog>
   );

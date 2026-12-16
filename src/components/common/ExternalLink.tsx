@@ -16,7 +16,7 @@ export function ExternalLink({
           {children}
         </Link>
       </span>
-      <LinkIcon size={16} style={{ flexShrink: 0, color: 'var(--zen-fg-muted)' }} />
+      <LinkIcon size={16} style={{ flexShrink: 0, color: 'var(--gf-text-secondary)' }} />
     </span>
   );
 }

@@ -42,7 +42,7 @@ export function PageBody({
     <div
       {...props}
       className={[styles.body, className].filter(Boolean).join(' ')}
-      style={{ maxWidth, gap: gap === true ? 12 : gap ? `${+gap / 4}rem` : undefined, ...style }}
+      style={{ maxWidth, gap: gap === true ? 12 : gap ? +gap * 4 : undefined, ...style }}
     >
       {children}
     </div>

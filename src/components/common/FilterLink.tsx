@@ -29,7 +29,7 @@ export function FilterLink({
   return (
     <div
       className={styles.row}
-      style={{ color: active && !selected ? 'var(--zen-fg-muted)' : undefined }}
+      style={{ color: active && !selected ? 'var(--gf-text-secondary)' : undefined }}
     >
       {icon}
       {!value && (

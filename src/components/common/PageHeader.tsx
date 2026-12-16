@@ -27,13 +27,13 @@ export function PageHeader({
   return (
     <header
       className={[styles.header, className].filter(Boolean).join(' ')}
-      style={{ borderBottom: showBorder ? '1px solid var(--zen-border)' : undefined }}
+      style={{ borderBottom: showBorder ? '1px solid var(--gf-border-weak)' : undefined }}
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0 }}>
         {label}
         <div className={styles.titleRow}>
           {icon && (
-            <span className={styles.icon} style={{ color: 'var(--zen-fg-muted)' }}>
+            <span className={styles.icon} style={{ color: 'var(--gf-text-secondary)' }}>
               {icon}
             </span>
           )}
@@ -55,7 +55,7 @@ export function PageHeader({
           )}
         </div>
         {description && (
-          <span style={{ maxWidth: '65ch', color: 'var(--zen-fg-muted)' }}>{description}</span>
+          <span style={{ maxWidth: '65ch', color: 'var(--gf-text-secondary)' }}>{description}</span>
         )}
       </div>
       {children && <div className={styles.actions}>{children}</div>}

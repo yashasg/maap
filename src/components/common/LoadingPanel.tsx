@@ -61,7 +61,7 @@ export function LoadingPanel({
         minHeight,
         minWidth,
         overflowY,
-        padding: padding != null ? `${+padding / 4}rem` : undefined,
+        padding: padding != null ? +padding * 4 : undefined,
         ...style,
       }}
       aria-busy={!!(loading || isFetching)}
