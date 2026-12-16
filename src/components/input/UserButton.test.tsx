@@ -1,4 +1,5 @@
-import { expect, test, vi } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
+import { useApp } from '@/store/app';
 import { render, screen } from '@/test/render';
 import { UserButton } from './UserButton';
 
@@ -14,6 +15,7 @@ vi.mock('@/components/hooks', () => ({
     t: (value: string) => value,
     labels: {
       admin: 'Admin',
+      back: 'Back',
       documentation: 'Documentation',
       language: 'Language',
       logout: 'Logout',
@@ -56,4 +58,34 @@ test('closes the menu after selecting settings', async () => {
   await user.click(screen.getByRole('menuitem', { name: 'Settings' }));
 
   expect(screen.queryByRole('menuitem', { name: 'Settings' })).not.toBeInTheDocument();
+});
+
+afterEach(() => {
+  useApp.setState({ theme: 'light' });
+  localStorage.removeItem('theme');
+  localStorage.removeItem('umami.theme');
+  document.documentElement.classList.remove('dark');
+  delete document.documentElement.dataset.theme;
+});
+
+test('keeps admin actions hidden and applies a keyboard-selected theme before closing', async () => {
+  const onClose = vi.fn();
+  const { user } = render(<UserButton onClose={onClose} />);
+  await user.click(screen.getByRole('button', { name: 'admin' }));
+  expect(screen.queryByRole('menuitem', { name: 'Admin' })).toBeNull();
+  await user.keyboard('{ArrowDown}{ArrowDown}{ArrowRight}');
+  expect(screen.getByRole('menuitemradio', { name: 'Light' })).toHaveFocus();
+  await user.keyboard('{ArrowDown}{Enter}');
+  expect(document.documentElement.dataset.theme).toBe('dark');
+  expect(onClose).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole('menu')).toBeNull();
+});
+
+test('pressing the parent menu entry keeps choices open until a theme is selected', async () => {
+  const { user } = render(<UserButton />);
+  await user.click(screen.getByRole('button', { name: 'admin' }));
+  await user.click(screen.getByRole('menuitem', { name: 'Theme' }));
+  await user.click(screen.getByRole('menuitemradio', { name: 'Dark' }));
+  expect(localStorage.getItem('theme')).toBe('dark');
+  expect(screen.queryByRole('menu')).toBeNull();
 });

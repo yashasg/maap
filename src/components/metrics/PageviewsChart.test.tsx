@@ -7,11 +7,14 @@ const state = vi.hoisted(() => ({
   lastChartData: null as any,
 }));
 
-vi.mock('@umami/react-zen', async importOriginal => {
-  const actual = await importOriginal<typeof import('@umami/react-zen')>();
+vi.mock('@grafana/ui', async importOriginal => {
+  const actual = await importOriginal<typeof import('@grafana/ui')>();
   return {
     ...actual,
-    useTheme: () => ({ theme: state.theme }),
+    useTheme2: () => ({
+      colors: { mode: state.theme },
+      isDark: state.theme === 'dark',
+    }),
   };
 });
 

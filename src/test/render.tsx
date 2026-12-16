@@ -15,6 +15,19 @@ import { type FlagValues, getDefaultFlagValues } from '@/lib/flags';
 import enUS from '../../public/intl/messages/en-US.json';
 import { setTestUrl } from './navigation';
 
+// jsdom lacks the native modal top layer and its initial focus step.
+if (typeof HTMLDialogElement !== 'undefined' && !HTMLDialogElement.prototype.showModal) {
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true;
+    this.querySelector<HTMLElement>(
+      'input:not(:disabled), button:not(:disabled), select:not(:disabled)',
+    )?.focus();
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false;
+  };
+}
+
 type TestRenderOptions = Omit<RenderOptions, 'wrapper'> & {
   /** Feature flag values, merged over the declared defaults. */
   flags?: Partial<FlagValues>;

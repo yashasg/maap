@@ -4,6 +4,18 @@ import { render, screen } from '@/test/render';
 import { WorldMap } from './WorldMap';
 
 const renderSpy = vi.hoisted(() => vi.fn());
+const state = vi.hoisted(() => ({ theme: 'light' as 'light' | 'dark' }));
+
+vi.mock('@grafana/ui', async importOriginal => {
+  const actual = await importOriginal<typeof import('@grafana/ui')>();
+  return {
+    ...actual,
+    useTheme2: () => ({
+      colors: { mode: state.theme },
+      isDark: state.theme === 'dark',
+    }),
+  };
+});
 
 vi.mock('react-simple-maps', () => ({
   ComposableMap: ({ children }: any) => {
@@ -18,9 +30,10 @@ vi.mock('react-simple-maps', () => ({
         { id: 'ATA', rsmKey: 'aq' },
       ],
     }),
-  Geography: ({ geography, onMouseOver, onMouseOut }: any) => (
+  Geography: ({ geography, fill, onMouseOver, onMouseOut }: any) => (
     <path
       data-test={`geo-${geography.rsmKey}`}
+      data-fill={fill}
       onMouseOver={onMouseOver}
       onMouseOut={onMouseOut}
     />
@@ -42,6 +55,7 @@ vi.mock('@/components/hooks', async importOriginal => {
 });
 
 beforeEach(() => {
+  state.theme = 'light';
   renderSpy.mockClear();
 });
 
@@ -55,5 +69,23 @@ test('omits Antarctica, exposes img role, and does not re-render SVG map on hove
 
   fireEvent.mouseOver(screen.getByTestId('geo-us'));
   expect(screen.getByText('United States: 42 visitors')).toBeInTheDocument();
+  expect(screen.getByRole('tooltip')).toBeInTheDocument();
   expect(renderSpy).toHaveBeenCalledTimes(initialRenders);
+
+  fireEvent.mouseOut(screen.getByTestId('geo-us'));
+  expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+});
+
+test('recomputes country fills when the Grafana theme changes', () => {
+  const data = [
+    { x: 'US', y: 42 },
+    { x: 'CA', y: 58 },
+  ];
+  const { rerender } = render(<WorldMap data={data} />);
+  const lightFill = screen.getByTestId('geo-us').getAttribute('data-fill');
+
+  state.theme = 'dark';
+  rerender(<WorldMap data={data} />);
+
+  expect(screen.getByTestId('geo-us').getAttribute('data-fill')).not.toBe(lightFill);
 });

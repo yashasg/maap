@@ -1,5 +1,5 @@
 import { fireEvent } from '@testing-library/react';
-import { afterAll, beforeAll, expect, test, vi } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { render, screen } from '@/test/render';
 import { TwoFactorSetupModal } from './TwoFactorSetupModal';
 
@@ -12,20 +12,6 @@ vi.mock('@/components/hooks/queries/useUpdateQuery', () => ({
     mutateAsync: confirm,
   }),
 }));
-
-// jsdom does not implement the HTML dialog top layer.
-beforeAll(() => {
-  HTMLDialogElement.prototype.showModal = function () {
-    this.open = true;
-  };
-  HTMLDialogElement.prototype.close = function () {
-    this.open = false;
-  };
-});
-afterAll(() => {
-  Reflect.deleteProperty(HTMLDialogElement.prototype, 'showModal');
-  Reflect.deleteProperty(HTMLDialogElement.prototype, 'close');
-});
 
 test('required setup cannot be dismissed and closing the result requires acknowledging backup codes', async () => {
   confirm.mockResolvedValueOnce({ backupCodes: ['example-backup'] });

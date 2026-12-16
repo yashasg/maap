@@ -1,5 +1,5 @@
 'use client';
-import { Column, useTheme } from '@umami/react-zen';
+import { Stack, useTheme2 } from '@grafana/ui';
 import { useCallback, useMemo } from 'react';
 import { BarChart } from '@/components/charts/BarChart';
 import { LoadingPanel } from '@/components/common/LoadingPanel';
@@ -34,13 +34,13 @@ export function PropertyNumericChart({
   eventName?: string;
 }) {
   const { t, labels } = useMessages();
-  const { theme } = useTheme();
+  const theme = useTheme2();
   const { timezone } = useTimezone();
   const {
     dateRange: { startDate, endDate, unit },
   } = useDateRange({ timezone });
   const { locale, dateLocale } = useLocale();
-  const { colors } = useMemo(() => getThemeColors(theme), [theme]);
+  const { colors } = useMemo(() => getThemeColors(theme.colors.mode), [theme.colors.mode]);
 
   const sumQuery = usePropertyNumericSeriesQuery(
     source,
@@ -131,7 +131,7 @@ export function PropertyNumericChart({
   const renderXLabel = useCallback(renderDateLabels(unit, locale), [unit, locale]);
 
   return (
-    <Column gap="4">
+    <Stack direction="column" gap={3}>
       <LoadingPanel
         data={stats}
         isLoading={sumQuery.isLoading || avgQuery.isLoading || statsQuery.isLoading}
@@ -180,6 +180,6 @@ export function PropertyNumericChart({
           />
         )}
       </LoadingPanel>
-    </Column>
+    </Stack>
   );
 }

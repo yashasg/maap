@@ -76,15 +76,23 @@ export function RecordsTable<T>({
     );
   }
 
-  const rowStyle: CSSProperties = {
+  const tracks: CSSProperties = {
     display: 'grid',
-    gridTemplateColumns: columns.map(column => column.width ?? 'minmax(0, 1fr)').join(' '),
-    alignItems: 'center',
-    borderBottom: border,
+    gridTemplateColumns: 'subgrid',
+    gridColumn: '1 / -1',
   };
+  const rowStyle: CSSProperties = { ...tracks, alignItems: 'center', borderBottom: border };
   return (
-    <table {...props} style={{ display: 'block', width: '100%', ...style }}>
-      <thead style={{ display: 'block' }}>
+    <table
+      {...props}
+      style={{
+        display: 'grid',
+        width: '100%',
+        gridTemplateColumns: columns.map(column => column.width ?? 'minmax(0, 1fr)').join(' '),
+        ...style,
+      }}
+    >
+      <thead style={tracks}>
         <tr style={rowStyle}>
           {columns.map(({ id, label, align = 'start' }) => (
             <th key={id} scope="col" style={{ textAlign: align, padding, minWidth: 0 }}>
@@ -93,7 +101,7 @@ export function RecordsTable<T>({
           ))}
         </tr>
       </thead>
-      <tbody style={{ display: 'block' }}>
+      <tbody style={tracks}>
         {data.map((row, index) => (
           <tr key={getRowId?.(row, index) ?? index} style={rowStyle}>
             {columns.map(({ id, render, align = 'start' }) => (
