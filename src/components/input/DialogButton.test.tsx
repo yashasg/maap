@@ -1,4 +1,3 @@
-import { PortalContainer } from '@grafana/ui';
 import { expect, test, vi } from 'vitest';
 import { render, screen, waitFor } from '@/test/render';
 import { DialogButton } from './DialogButton';
@@ -6,19 +5,16 @@ import { DialogButton } from './DialogButton';
 test('opens by keyboard, runs the trigger once and restores focus after the form closes', async () => {
   const onPress = vi.fn();
   const { user } = render(
-    <>
-      <PortalContainer />
-      <DialogButton label="Edit" title="Edit board" onPress={onPress}>
-        {({ close }) => (
-          <>
-            <input autoFocus aria-label="Name" />
-            <button type="button" onClick={close}>
-              Save
-            </button>
-          </>
-        )}
-      </DialogButton>
-    </>,
+    <DialogButton label="Edit" title="Edit board" onPress={onPress}>
+      {({ close }) => (
+        <>
+          <input autoFocus aria-label="Name" />
+          <button type="button" onClick={close}>
+            Save
+          </button>
+        </>
+      )}
+    </DialogButton>,
   );
   const trigger = screen.getByRole('button', { name: 'Edit' });
   trigger.focus();

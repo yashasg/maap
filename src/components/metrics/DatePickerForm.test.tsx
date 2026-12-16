@@ -4,205 +4,167 @@ import { render, screen } from '@/test/render';
 import { DatePickerForm } from './DatePickerForm';
 
 describe('DatePickerForm', () => {
-  test('disables Apply button when startDate is after endDate', () => {
+  test('rejects reversed defaults and preserves an existing year-crossing selection', () => {
+    const startDate = new Date(2025, 11, 29);
+    const endDate = new Date(2026, 0, 2);
     const onChange = vi.fn();
-    const onClose = vi.fn();
-
-    render(
-      <DatePickerForm
-        startDate={new Date(2026, 0, 20)}
-        endDate={new Date(2026, 0, 10)}
-        onChange={onChange}
-        onClose={onClose}
-      />,
+    const props = { onChange, onClose: vi.fn() };
+    const { rerender } = render(
+      <DatePickerForm {...props} startDate={endDate} endDate={startDate} />,
     );
-
-    const applyButton = screen.getByRole('button', { name: /apply/i });
-    expect(applyButton).toBeDisabled();
-
-    fireEvent.click(applyButton);
-    expect(onChange).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Apply' })).toBeDisabled();
+    rerender(<DatePickerForm key="valid" {...props} startDate={startDate} endDate={endDate} />);
+    expect(screen.getByLabelText('Start date')).toHaveValue('2025-12-29');
+    expect(screen.getByLabelText('End date')).toHaveValue('2026-01-02');
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(
+      `range:${+startDate}:${+new Date(2026, 0, 2, 23, 59, 59, 999)}`,
+    );
   });
 
-  test('calls onChange with valid range timestamps without NaN when valid dates are selected', () => {
+  test('applies an edited range with local start and end-of-day timestamps', () => {
     const onChange = vi.fn();
-    const onClose = vi.fn();
-    const start = new Date(2026, 0, 10);
-    const end = new Date(2026, 0, 20);
 
     render(
-      <DatePickerForm startDate={start} endDate={end} onChange={onChange} onClose={onClose} />,
-    );
-
-    const applyButton = screen.getByRole('button', { name: /apply/i });
-    expect(applyButton).not.toBeDisabled();
-
-    fireEvent.click(applyButton);
-    expect(onChange).toHaveBeenCalledTimes(1);
-    const emitted = onChange.mock.calls[0][0];
-    expect(emitted.startsWith('range:')).toBe(true);
-    expect(emitted).not.toContain('NaN');
-  });
-
-  test('safely falls back to valid dates without emitting NaN when passed invalid Date instances', () => {
-    const onChange = vi.fn();
-    const onClose = vi.fn();
-
-    render(
-      <DatePickerForm
-        startDate={new Date(NaN)}
-        endDate={new Date(NaN)}
-        onChange={onChange}
-        onClose={onClose}
-      />,
-    );
-
-    const applyButton = screen.getByRole('button', { name: /apply/i });
-    fireEvent.click(applyButton);
-
-    expect(onChange).toHaveBeenCalledTimes(1);
-    const emitted = onChange.mock.calls[0][0];
-    expect(emitted.startsWith('range:')).toBe(true);
-    expect(emitted).not.toContain('NaN');
-  });
-  test('clicking an already-selected day preserves a valid date selection and does not emit NaN', () => {
-    const onChange = vi.fn();
-    const onClose = vi.fn();
-    const start = new Date(2026, 0, 10);
-    const end = new Date(2026, 0, 20);
-
-    render(
-      <DatePickerForm startDate={start} endDate={end} onChange={onChange} onClose={onClose} />,
-    );
-
-    // Find selected day buttons in the calendar grids (aria-selected="true")
-    const selectedDays = screen.getAllByRole('gridcell', { selected: true });
-    expect(selectedDays.length).toBeGreaterThan(0);
-
-    // Clicking the already selected start day should not deselect it because required is set
-    fireEvent.click(selectedDays[0]);
-
-    const applyButton = screen.getByRole('button', { name: /apply/i });
-    expect(applyButton).not.toBeDisabled();
-
-    fireEvent.click(applyButton);
-    expect(onChange).toHaveBeenCalledTimes(1);
-    const emitted = onChange.mock.calls[0][0];
-    expect(emitted.startsWith('range:')).toBe(true);
-    expect(emitted).not.toContain('NaN');
-  });
-
-  test('two clicks inside an existing range select a new range from the first to the second', () => {
-    const onChange = vi.fn();
-    const onClose = vi.fn();
-
-    const { container } = render(
       <DatePickerForm
         startDate={new Date(2026, 0, 10)}
         endDate={new Date(2026, 0, 20)}
         onChange={onChange}
-        onClose={onClose}
+        onClose={vi.fn()}
       />,
     );
 
-    const clickDay = (day: string) =>
-      fireEvent.click(container.querySelector(`[data-day="${day}"] button`));
-
-    clickDay('2026-01-15');
-    clickDay('2026-01-18');
-    fireEvent.click(screen.getByRole('button', { name: /apply/i }));
+    fireEvent.change(screen.getByLabelText('Start date'), {
+      target: { value: '2026-03-08' },
+    });
+    fireEvent.change(screen.getByLabelText('End date'), {
+      target: { value: '2026-03-10' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
 
     expect(onChange).toHaveBeenCalledWith(
-      `range:${new Date(2026, 0, 15).getTime()}:${new Date(2026, 0, 18, 23, 59, 59, 999).getTime()}`,
+      `range:${new Date(2026, 2, 8).getTime()}:${new Date(2026, 2, 10, 23, 59, 59, 999).getTime()}`,
     );
   });
 
-  test('applying after a single click selects just that day', () => {
+  test('treats a cleared range end as the same day', () => {
     const onChange = vi.fn();
-    const onClose = vi.fn();
 
-    const { container } = render(
+    render(
       <DatePickerForm
         startDate={new Date(2026, 0, 10)}
         endDate={new Date(2026, 0, 20)}
         onChange={onChange}
-        onClose={onClose}
+        onClose={vi.fn()}
       />,
     );
 
-    fireEvent.click(container.querySelector('[data-day="2026-01-15"] button'));
-    fireEvent.click(screen.getByRole('button', { name: /apply/i }));
+    fireEvent.change(screen.getByLabelText('Start date'), {
+      target: { value: '2026-01-15' },
+    });
+    fireEvent.change(screen.getByLabelText('End date'), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
 
     expect(onChange).toHaveBeenCalledWith(
       `range:${new Date(2026, 0, 15).getTime()}:${new Date(2026, 0, 15, 23, 59, 59, 999).getTime()}`,
     );
   });
 
-  test('highlights each day of a range crossing a month boundary only once', () => {
-    const { container } = render(
-      <DatePickerForm
-        startDate={new Date(2025, 11, 29)}
-        endDate={new Date(2026, 0, 2)}
-        onChange={vi.fn()}
-        onClose={vi.fn()}
-      />,
-    );
-
-    const selectedDays = [
-      ...container.querySelectorAll('[aria-selected="true"]:not([data-hidden])'),
-    ].map(cell => cell.getAttribute('data-day'));
-
-    expect(selectedDays).toEqual([
-      '2025-12-29',
-      '2025-12-30',
-      '2025-12-31',
-      '2026-01-01',
-      '2026-01-02',
-    ]);
-  });
-
-  test('opens on the current month when the range ends in the future', () => {
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(new Date(2026, 1, 15));
-
-    const { container } = render(
-      <DatePickerForm
-        startDate={new Date(2026, 0, 1)}
-        endDate={new Date(2026, 11, 31)}
-        onChange={vi.fn()}
-        onClose={vi.fn()}
-      />,
-    );
-
-    const captions = [...container.querySelectorAll('.rdp-caption_label')].map(
-      caption => caption.textContent,
-    );
-    vi.useRealTimers();
-
-    expect(captions).toEqual(['January 2026', 'February 2026']);
-  });
-
-  test('does not disable Apply button when endDate matches maxDate calendar day', () => {
+  test('switches to single-day mode, focuses its native input and applies one day', () => {
     const onChange = vi.fn();
-    const onClose = vi.fn();
-    const start = new Date(2026, 0, 10);
-    const end = new Date(2026, 0, 20, 23, 59, 59, 999);
-    const maxDate = new Date(2026, 0, 20, 12, 0, 0, 0);
+    render(
+      <DatePickerForm
+        startDate={new Date(2026, 0, 10)}
+        endDate={new Date(2026, 0, 20)}
+        onChange={onChange}
+        onClose={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByText('Single day'));
+    const input = screen.getByLabelText('Single day', { selector: 'input[type="date"]' });
+    expect(input).toHaveFocus();
+
+    fireEvent.change(input, { target: { value: '2026-11-02' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+
+    expect(onChange).toHaveBeenCalledWith(
+      `range:${new Date(2026, 10, 2).getTime()}:${new Date(2026, 10, 2, 23, 59, 59, 999).getTime()}`,
+    );
+  });
+
+  test('enforces min, max and range ordering without rejecting max-date times', () => {
+    const onChange = vi.fn();
 
     render(
       <DatePickerForm
-        startDate={start}
-        endDate={end}
-        maxDate={maxDate}
+        startDate={new Date(2026, 0, 10)}
+        endDate={new Date(2026, 0, 20, 23, 59, 59, 999)}
+        minDate={new Date(2026, 0, 1, 12)}
+        maxDate={new Date(2026, 0, 20, 12)}
+        onChange={onChange}
+        onClose={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByLabelText('Start date')).toHaveAttribute('min', '2026-01-01');
+    expect(screen.getByLabelText('End date')).toHaveAttribute('max', '2026-01-20');
+    expect(screen.getByRole('button', { name: 'Apply' })).toBeEnabled();
+
+    fireEvent.change(screen.getByLabelText('Start date'), {
+      target: { value: '2026-01-21' },
+    });
+    expect(screen.getByRole('button', { name: 'Apply' })).toBeDisabled();
+  });
+
+  test('cancels from the button or Escape without applying', () => {
+    const onChange = vi.fn();
+    const onClose = vi.fn();
+    const parentKeyDown = vi.fn();
+    document.addEventListener('keydown', parentKeyDown);
+    const { rerender } = render(
+      <DatePickerForm
+        startDate={new Date(2026, 0, 10)}
+        endDate={new Date(2026, 0, 20)}
         onChange={onChange}
         onClose={onClose}
       />,
     );
 
-    const applyButton = screen.getByRole('button', { name: /apply/i });
-    expect(applyButton).not.toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
 
-    fireEvent.click(applyButton);
+    rerender(
+      <DatePickerForm
+        startDate={new Date(2026, 0, 10)}
+        endDate={new Date(2026, 0, 20)}
+        onChange={onChange}
+        onClose={onClose}
+      />,
+    );
+    fireEvent.keyDown(screen.getByLabelText('Start date'), { key: 'Escape' });
+
+    expect(onClose).toHaveBeenCalledTimes(2);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(parentKeyDown).not.toHaveBeenCalled();
+    document.removeEventListener('keydown', parentKeyDown);
+  });
+
+  test('falls back from invalid defaults without emitting NaN', () => {
+    const onChange = vi.fn();
+
+    render(
+      <DatePickerForm
+        startDate={new Date(NaN)}
+        endDate={new Date(NaN)}
+        onChange={onChange}
+        onClose={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+
     expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange.mock.calls[0][0]).toMatch(/^range:\d+:\d+$/);
   });
 });

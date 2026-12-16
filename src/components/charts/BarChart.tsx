@@ -1,4 +1,4 @@
-import { useTheme } from '@umami/react-zen';
+import { useTheme2 } from '@grafana/ui';
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { Chart, type ChartProps } from '@/components/charts/Chart';
 import { ChartTooltip } from '@/components/charts/ChartTooltip';
@@ -58,9 +58,9 @@ function BarChartComponent({
   ...props
 }: BarChartProps) {
   const [tooltip, setTooltip] = useState<TooltipState | null>(null);
-  const { theme } = useTheme();
+  const theme = useTheme2();
   const { locale } = useLocale();
-  const { colors } = useMemo(() => getThemeColors(theme), [theme]);
+  const { colors } = useMemo(() => getThemeColors(theme.colors.mode), [theme.colors.mode]);
   // Read through a ref so a new callback doesn't rebuild the chart options.
   const onBarClickRef = useRef(onBarClick);
   onBarClickRef.current = onBarClick;

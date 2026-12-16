@@ -1,4 +1,4 @@
-import { expect, test, vi } from 'vitest';
+import { beforeEach, expect, test, vi } from 'vitest';
 import { render, screen, userEvent } from '@/test/render';
 import { PasswordChangeRequiredModal } from './PasswordChangeRequiredModal';
 
@@ -24,10 +24,19 @@ vi.mock('@/app/(main)/settings/security/PasswordEditForm', () => ({
   ),
 }));
 
+beforeEach(() => {
+  mockSetUser.mockReset();
+});
+
 test('explains why the default password must be replaced and cannot be dismissed', async () => {
   render(<PasswordChangeRequiredModal />);
 
+  const dialog = await screen.findByRole('dialog');
+  expect(dialog.dispatchEvent(new Event('cancel', { cancelable: true }))).toBe(false);
+  expect(dialog).toHaveAttribute('open');
+  expect(mockSetUser).not.toHaveBeenCalled();
   expect(await screen.findByText(/Let's secure your account/)).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /close|cancel/i })).not.toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Save password' })).toHaveAttribute(
     'data-required',
     'true',
@@ -42,4 +51,5 @@ test('unblocks the app in place once the password is changed', async () => {
   await userEvent.click(await screen.findByRole('button', { name: 'Save password' }));
 
   expect(mockSetUser).toHaveBeenCalledWith({ id: 'admin-1', passwordChangeRequired: false });
+  expect(screen.getByRole('status')).toHaveTextContent('Saved');
 });

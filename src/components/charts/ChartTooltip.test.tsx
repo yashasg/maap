@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import { fireEvent } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
 import { WorldMap } from '@/components/metrics/WorldMap';
-import { render, screen, waitFor } from '@/test/render';
+import { render, screen, waitFor, within } from '@/test/render';
 import { ChartAnnotationMarkers } from './ChartAnnotationMarkers';
 import { ChartTooltip } from './ChartTooltip';
 
@@ -135,14 +135,15 @@ test('WorldMap hover tooltip uses defined contrasting tokens in light and dark t
   expectContrastingTooltip(findStyledContainer(screen.getByText('United States: 42 visitors')));
 });
 
-test('ChartAnnotationMarkers tooltip uses defined contrasting tokens in light and dark themes', async () => {
+test('Grafana annotation tooltip shows the label on hover', async () => {
+  const annotations = [
+    { id: 'ann-1', date: new Date('2026-01-15T00:00:00Z'), label: 'Release v2' },
+  ];
   const { user } = render(
     <ChartAnnotationMarkers
       markers={[
         {
-          annotations: [
-            { id: 'ann-1', date: new Date('2026-01-15T00:00:00Z'), label: 'Release v2' },
-          ],
+          annotations,
           x: 40,
           y: 20,
         },
@@ -152,6 +153,6 @@ test('ChartAnnotationMarkers tooltip uses defined contrasting tokens in light an
 
   await user.hover(screen.getByRole('button', { name: 'Release v2' }));
 
-  const label = await waitFor(() => screen.getByText('Release v2'));
-  expectContrastingTooltip(findStyledContainer(label));
+  const tooltip = await waitFor(() => screen.getByRole('tooltip'));
+  expect(within(tooltip).getByText('Release v2')).toBeVisible();
 });

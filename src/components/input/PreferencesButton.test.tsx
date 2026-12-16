@@ -1,4 +1,3 @@
-import { PortalContainer } from '@grafana/ui';
 import { expect, test, vi } from 'vitest';
 import { render, screen, waitFor } from '@/test/render';
 import { PreferencesButton } from './PreferencesButton';
@@ -19,12 +18,7 @@ vi.mock('@/app/(main)/settings/preferences/DateRangeSetting', () => {
 });
 
 test('loads preferences on first open, supports keyboard interaction and restores focus', async () => {
-  const { user } = render(
-    <>
-      <PortalContainer />
-      <PreferencesButton />
-    </>,
-  );
+  const { user } = render(<PreferencesButton />);
   const trigger = screen.getByRole('button', { name: 'Preferences' });
   expect(load).not.toHaveBeenCalled();
   trigger.focus();

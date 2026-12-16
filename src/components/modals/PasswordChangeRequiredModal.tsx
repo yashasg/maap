@@ -1,7 +1,8 @@
-import { Column, Dialog, Modal, Text, useToast } from '@umami/react-zen';
+import { Stack } from '@grafana/ui';
 import { PasswordEditForm } from '@/app/(main)/settings/security/PasswordEditForm';
-import { ControlledDialog } from '@/components/common/ControlledDialog';
 import { useLoginQuery, useMessages } from '@/components/hooks';
+import { useToast } from '@/components/hooks/useToast';
+import { TwoFactorDialog } from './TwoFactorDialog';
 
 export function PasswordChangeRequiredModal() {
   const { user, setUser } = useLoginQuery();
@@ -14,17 +15,11 @@ export function PasswordChangeRequiredModal() {
   };
 
   return (
-    <ControlledDialog>
-      <Modal isOpen={true} onOpenChange={() => {}}>
-        <Dialog title={t(labels.changePassword)} style={{ width: 400 }}>
-          {() => (
-            <Column gap="4">
-              <Text>{t(messages.passwordChangeRequired)}</Text>
-              <PasswordEditForm required={true} onSave={handleSave} />
-            </Column>
-          )}
-        </Dialog>
-      </Modal>
-    </ControlledDialog>
+    <TwoFactorDialog title={t(labels.changePassword)}>
+      <Stack direction="column" gap={2}>
+        <p>{t(messages.passwordChangeRequired)}</p>
+        <PasswordEditForm required={true} onSave={handleSave} />
+      </Stack>
+    </TwoFactorDialog>
   );
 }

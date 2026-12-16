@@ -1,7 +1,7 @@
 'use client';
 import { createTheme, ThemeContext } from '@grafana/data';
-import { useTheme } from '@umami/react-zen';
 import type { ReactNode } from 'react';
+import { useTheme } from '@/components/hooks/useTheme';
 import { overviewColors } from '@/lib/app-settings';
 
 // Grafana resolves SVGs relative to the current report URL unless given its build root.
@@ -77,6 +77,6 @@ export function MaapGrafanaProvider({
   children: ReactNode;
   preview?: 'light' | 'dark';
 }) {
-  const theme = useTheme(state => state.theme);
+  const { theme } = useTheme();
   return <ThemeContext.Provider value={themes[preview ?? theme]}>{children}</ThemeContext.Provider>;
 }

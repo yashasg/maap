@@ -1,18 +1,8 @@
-import {
-  Button,
-  Column,
-  Form,
-  FormField,
-  FormSubmitButton,
-  Label,
-  Loading,
-  Row,
-  Switch,
-  TextField,
-} from '@umami/react-zen';
-import { useEffect, useState } from 'react';
+import { Button, Field, Input, Spinner, Stack, Switch } from '@grafana/ui';
+import { type FormEvent, useEffect, useState } from 'react';
+import { CopyButton } from '@/components/common/CopyButton';
 import { useApi, useConfig, useMessages, useModified } from '@/components/hooks';
-import { ThemeModeSelector } from '@/components/input/ThemeModeSelector';
+import { type ThemeMode, ThemeModeSelector } from '@/components/input/ThemeModeSelector';
 
 export function SimpleShareEditForm({
   shareId,
@@ -32,37 +22,56 @@ export function SimpleShareEditForm({
   const [isLoading, setIsLoading] = useState(true);
   const [isPending, setIsPending] = useState(false);
   const [error, setError] = useState<any>(null);
+  const [name, setName] = useState('');
+  const [allowFilter, setAllowFilter] = useState(true);
+  const [theme, setTheme] = useState<ThemeMode>('system');
 
   const getUrl = (slug: string) => {
     return `${config?.cloudMode ? process.env.cloudUrl : window?.location.origin}${process.env.basePath || ''}/share/${slug}`;
   };
 
   useEffect(() => {
+    let active = true;
+
     const loadShare = async () => {
       setIsLoading(true);
+      setError(null);
+      setShare(null);
       try {
         const data = await get(`/share/id/${shareId}`);
+        if (!active) return;
         setShare(data);
+        setName(data?.name || '');
+        setAllowFilter(data?.parameters?.allowFilter ?? true);
+        setTheme(data?.parameters?.theme || 'system');
+      } catch (error) {
+        if (active) setError(error);
       } finally {
-        setIsLoading(false);
+        if (active) setIsLoading(false);
       }
     };
 
     loadShare();
+    return () => {
+      active = false;
+    };
   }, [get, modified, shareId]);
 
-  const handleSubmit = async (data: { name: string; allowFilter?: boolean; theme?: string }) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    event.stopPropagation();
+    if (isPending || !share) return;
     setIsPending(true);
     setError(null);
 
     try {
       await post(`/share/id/${shareId}`, {
-        name: data.name,
+        name,
         slug: share.slug,
         parameters: {
           ...(share.parameters || {}),
-          allowFilter: data.allowFilter ?? true,
-          theme: data.theme === 'system' ? undefined : data.theme,
+          allowFilter,
+          theme: theme === 'system' ? undefined : theme,
         },
       });
 
@@ -77,57 +86,73 @@ export function SimpleShareEditForm({
   };
 
   if (isLoading) {
-    return <Loading placement="absolute" />;
+    return (
+      <div role="status" aria-label="Loading">
+        <Spinner />
+      </div>
+    );
   }
 
+  const errorMessage = getErrorMessage(error);
+
+  if (!share) {
+    return errorMessage ? <p role="alert">{errorMessage}</p> : null;
+  }
+
+  const shareUrl = getUrl(share.slug);
+
   return (
-    <Form
-      onSubmit={handleSubmit}
-      error={getErrorMessage(error)}
-      defaultValues={{
-        name: share?.name || '',
-        allowFilter: share?.parameters?.allowFilter ?? true,
-        theme: share?.parameters?.theme || 'system',
-      }}
-    >
-      {({ watch, setValue }) => (
-        <Column gap="6">
-          <Column gap="1">
-            <Label>{t(labels.shareUrl)}</Label>
-            <TextField value={getUrl(share?.slug || '')} isReadOnly allowCopy />
-          </Column>
-          <FormField label={t(labels.name)} name="name" rules={{ required: t(labels.required) }}>
-            <TextField autoComplete="off" autoFocus />
-          </FormField>
-          <Row gap="6">
-            <FormField label={t(labels.filters)} name="allowFilter">
+    <form onSubmit={handleSubmit}>
+      <Stack direction="column" gap={3}>
+        <Field label={t(labels.shareUrl)} htmlFor="shareUrl">
+          <Input
+            id="shareUrl"
+            value={shareUrl}
+            readOnly
+            suffix={<CopyButton value={shareUrl} label="Copy URL" />}
+          />
+        </Field>
+        <Field label={t(labels.name)} htmlFor="name" required>
+          <Input
+            id="name"
+            name="name"
+            autoComplete="off"
+            autoFocus
+            required
+            value={name}
+            onChange={event => setName(event.currentTarget.value)}
+          />
+        </Field>
+        <Stack gap={3} wrap>
+          <fieldset style={{ border: 0, margin: 0, padding: 0 }}>
+            <legend>{t(labels.filters)}</legend>
+            <Stack alignItems="center" gap={1}>
               <Switch
-                isSelected={watch('allowFilter')}
-                onChange={value => setValue('allowFilter', value, { shouldDirty: true })}
-              >
-                {t(labels.filtersEnabled)}
-              </Switch>
-            </FormField>
-            <FormField label={t(labels.theme)} name="theme">
-              <ThemeModeSelector
-                value={watch('theme')}
-                includeSystem
-                onChange={value => setValue('theme', value, { shouldDirty: true })}
+                id="allowFilter"
+                value={allowFilter}
+                onChange={event => setAllowFilter(event.currentTarget.checked)}
               />
-            </FormField>
-          </Row>
-          <Row justifyContent="flex-end" paddingTop="3" gap="3">
-            {onClose && (
-              <Button isDisabled={isPending} onPress={onClose}>
-                {t(labels.cancel)}
-              </Button>
-            )}
-            <FormSubmitButton variant="primary" isDisabled={isPending}>
-              {t(labels.save)}
-            </FormSubmitButton>
-          </Row>
-        </Column>
-      )}
-    </Form>
+              <label htmlFor="allowFilter">{t(labels.filtersEnabled)}</label>
+            </Stack>
+          </fieldset>
+          <fieldset style={{ border: 0, margin: 0, padding: 0 }}>
+            <legend>{t(labels.theme)}</legend>
+            <ThemeModeSelector value={theme} includeSystem onChange={setTheme} />
+          </fieldset>
+        </Stack>
+        {errorMessage && <p role="alert">{errorMessage}</p>}
+        <Stack justifyContent="flex-end">
+          {onClose && (
+            <Button type="button" variant="secondary" disabled={isPending} onClick={onClose}>
+              {t(labels.cancel)}
+            </Button>
+          )}
+          <Button type="submit" variant="primary" disabled={isPending} aria-busy={isPending}>
+            {isPending && <Spinner inline size="sm" />}
+            {t(labels.save)}
+          </Button>
+        </Stack>
+      </Stack>
+    </form>
   );
 }

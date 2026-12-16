@@ -1,22 +1,18 @@
 'use client';
+import type { SelectableValue } from '@grafana/data';
 import {
   Button,
-  Calendar,
-  Column,
-  Dialog,
-  DialogTrigger,
-  Grid,
-  Icon,
-  Label,
-  ListItem,
-  Loading,
-  Popover,
-  Row,
+  Field,
+  getInputStyles,
+  Input,
+  Modal,
   Select,
-  TextField,
-} from '@umami/react-zen';
-import { format, parseISO } from 'date-fns';
-import { useState } from 'react';
+  Spinner,
+  Stack,
+  useTheme2,
+} from '@grafana/ui';
+import { format, isValid, parseISO } from 'date-fns';
+import { useEffect, useRef, useState } from 'react';
 import { ComboBox } from '@/components/common/ComboBox';
 import { DateDisplay } from '@/components/common/DateDisplay';
 import { Empty } from '@/components/common/Empty';
@@ -137,7 +133,9 @@ export function PropertyFilterRecord({
     }
   };
 
-  const handleOperatorChange = (op: Operator) => {
+  const handleOperatorChange = (op?: Operator) => {
+    if (!op) return;
+
     const wasMulti = MULTI_OPERATORS.includes(filter.operator);
     const isMulti = MULTI_OPERATORS.includes(op);
     onChange({
@@ -148,40 +146,44 @@ export function PropertyFilterRecord({
   };
 
   return (
-    <Column minWidth="0" gap="1">
-      <Label
-        title={filter.propertyName}
+    <Field label={filter.propertyName} noMargin>
+      <div
         style={{
-          display: 'block',
-          overflow: 'hidden',
-          textOverflow: 'ellipsis',
-          whiteSpace: 'nowrap',
+          display: 'grid',
+          gridTemplateColumns: 'minmax(0, 1fr) auto',
+          gap: 8,
+          alignItems: 'start',
         }}
       >
-        {filter.propertyName}
-      </Label>
-      <Grid columns="1fr auto" gap>
-        <Grid columns={{ base: '1fr', md: '200px 1fr' }} gap>
-          <Select
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(min(200px, 100%), 1fr))',
+            gap: 8,
+            minWidth: 0,
+          }}
+        >
+          <Select<Operator>
+            aria-label={`${filter.propertyName} operator`}
             value={filter.operator}
-            onChange={value => handleOperatorChange(value as Operator)}
-          >
-            {operators.map(op => (
-              <ListItem key={op} id={op}>
-                {operatorLabel(op)}
-              </ListItem>
-            ))}
-          </Select>
+            options={operators.map(op => ({ label: operatorLabel(op), value: op }))}
+            onChange={(option: SelectableValue<Operator>) => handleOperatorChange(option.value)}
+          />
           {isBoolean ? (
-            <Select
+            <Select<string>
+              aria-label={`${filter.propertyName} value`}
               value={filter.value || 'true'}
-              onChange={value => onChange({ ...filter, value: value as string })}
-            >
-              <ListItem id="true">{t(labels.true)}</ListItem>
-              <ListItem id="false">{t(labels.false)}</ListItem>
-            </Select>
+              options={[
+                { label: t(labels.true), value: 'true' },
+                { label: t(labels.false), value: 'false' },
+              ]}
+              onChange={(option: SelectableValue<string>) =>
+                onChange({ ...filter, value: option.value ?? '' })
+              }
+            />
           ) : isDate ? (
             <DateValuePicker
+              label={filter.propertyName}
               value={filter.value}
               onChange={value => onChange({ ...filter, value })}
             />
@@ -196,17 +198,14 @@ export function PropertyFilterRecord({
                 onChange({ ...filter, value: v });
               }}
               renderEmptyState={() =>
-                isLoading ? (
-                  <Loading placement="center" icon="dots" />
-                ) : (
-                  <Empty message={t(messages.noResultsFound)} />
-                )
+                isLoading ? <Spinner /> : <Empty message={t(messages.noResultsFound)} />
               }
             />
           ) : isNumeric || isFreeText ? (
-            <TextField
+            <Input
+              aria-label={`${filter.propertyName} value`}
               value={filter.value}
-              onChange={v => onChange({ ...filter, value: v })}
+              onChange={event => onChange({ ...filter, value: event.currentTarget.value })}
               inputMode={isNumeric ? 'numeric' : 'text'}
             />
           ) : (
@@ -218,84 +217,121 @@ export function PropertyFilterRecord({
               searchValue={search}
               onSearch={setSearch}
               renderEmptyState={() =>
-                isLoading ? (
-                  <Loading placement="center" icon="dots" />
-                ) : (
-                  <Empty message={t(messages.noResultsFound)} />
-                )
+                isLoading ? <Spinner /> : <Empty message={t(messages.noResultsFound)} />
               }
             />
           )}
-        </Grid>
-        <Column justifyContent="flex-start">
-          <Button onPress={onRemove}>
-            <Icon>
-              <X />
-            </Icon>
-          </Button>
-        </Column>
-      </Grid>
-    </Column>
+        </div>
+        <Button
+          variant="secondary"
+          fill="text"
+          aria-label={`${t(labels.remove)} ${filter.propertyName}`}
+          onClick={onRemove}
+        >
+          <X size={16} aria-hidden />
+        </Button>
+      </div>
+    </Field>
   );
 }
 
 function DateValuePicker({
+  label,
   value,
   onChange,
 }: {
+  label: string;
   value: string;
   onChange: (value: string) => void;
 }) {
   const { t, labels } = useMessages();
   const [showPicker, setShowPicker] = useState(false);
-  const selectedDate = getSelectedDate(value);
-  const [draftDate, setDraftDate] = useState<Date>(selectedDate);
+  const [draftValue, setDraftValue] = useState(value);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const restoreFocus = useRef(false);
+  const input = getInputStyles({ theme: useTheme2() }).input;
+  const selectedDate = parseLocalDate(value);
+  const minDate = '2000-01-01';
+  const maxDate = format(getMaxSelectableDate(), 'yyyy-MM-dd');
+  const invalid =
+    !!draftValue && (!parseLocalDate(draftValue) || draftValue < minDate || draftValue > maxDate);
+
+  useEffect(() => {
+    if (!showPicker && restoreFocus.current) {
+      restoreFocus.current = false;
+      trigger.current?.focus();
+    }
+  }, [showPicker]);
+
+  const close = () => setShowPicker(false);
+  const open = () => {
+    setDraftValue(value);
+    restoreFocus.current = true;
+    setShowPicker(true);
+  };
 
   return (
-    <DialogTrigger isOpen={showPicker} onOpenChange={setShowPicker}>
+    <>
       <Button
-        onPress={() => {
-          setDraftDate(getSelectedDate(value));
-          setShowPicker(true);
-        }}
-        style={{ width: '100%', justifyContent: 'flex-start' }}
+        ref={trigger}
+        aria-label={`${label} date`}
+        variant="secondary"
+        fullWidth
+        onClick={open}
       >
-        <DateDisplay startDate={selectedDate} endDate={selectedDate} />
+        {selectedDate ? (
+          <DateDisplay startDate={selectedDate} endDate={selectedDate} />
+        ) : (
+          t(labels.selectDate)
+        )}
       </Button>
-      <Popover side="bottom" align="start" isNonModal>
-        <Dialog>
-          <Column gap>
-            <Calendar
-              value={draftDate}
-              minValue={new Date(2000, 0, 1)}
-              maxValue={getMaxSelectableDate()}
-              onChange={setDraftDate}
-            />
-            <Row justifyContent="end" gap>
-              <Button onPress={() => setShowPicker(false)}>{t(labels.cancel)}</Button>
+      {showPicker && (
+        <Modal title={label} isOpen onDismiss={close}>
+          <Stack direction="column" gap={2}>
+            <Field label={t(labels.date)} noMargin>
+              <input
+                autoFocus
+                aria-label={t(labels.date)}
+                className={input}
+                type="date"
+                min={minDate}
+                max={maxDate}
+                value={draftValue}
+                onChange={event => setDraftValue(event.currentTarget.value)}
+              />
+            </Field>
+            <Stack justifyContent="flex-end">
               <Button
-                variant="primary"
-                onPress={() => {
-                  onChange(format(draftDate, 'yyyy-MM-dd'));
-                  setShowPicker(false);
+                type="button"
+                variant="secondary"
+                fill="text"
+                onClick={() => setDraftValue('')}
+              >
+                Clear
+              </Button>
+              <Button type="button" variant="secondary" onClick={close}>
+                {t(labels.cancel)}
+              </Button>
+              <Button
+                type="button"
+                disabled={invalid}
+                onClick={() => {
+                  onChange(draftValue);
+                  close();
                 }}
               >
                 {t(labels.apply)}
               </Button>
-            </Row>
-          </Column>
-        </Dialog>
-      </Popover>
-    </DialogTrigger>
+            </Stack>
+          </Stack>
+        </Modal>
+      )}
+    </>
   );
 }
 
-function getSelectedDate(value?: string) {
-  if (!value) {
-    return new Date();
-  }
+function parseLocalDate(value?: string) {
+  const date = parseISO(value ?? '');
 
-  const date = parseISO(value);
-
-  return Number.isNaN(date.getTime()) ? new Date() : date;
+  return isValid(date) ? date : undefined;
 }

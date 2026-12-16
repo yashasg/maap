@@ -1,16 +1,7 @@
-import {
-  Button,
-  Column,
-  Form,
-  FormField,
-  FormSubmitButton,
-  Row,
-  Switch,
-  TextField,
-} from '@umami/react-zen';
-import { useState } from 'react';
+import { Button, Field, Input, Spinner, Stack, Switch } from '@grafana/ui';
+import { type FormEvent, useState } from 'react';
 import { useApi, useMessages, useModified } from '@/components/hooks';
-import { ThemeModeSelector } from '@/components/input/ThemeModeSelector';
+import { type ThemeMode, ThemeModeSelector } from '@/components/input/ThemeModeSelector';
 
 export function SimpleShareCreateForm({
   createPath,
@@ -26,17 +17,23 @@ export function SimpleShareCreateForm({
   const { t, labels, getErrorMessage } = useMessages();
   const [isPending, setIsPending] = useState(false);
   const [error, setError] = useState<any>(null);
+  const [name, setName] = useState('');
+  const [allowFilter, setAllowFilter] = useState(true);
+  const [theme, setTheme] = useState<ThemeMode>('system');
 
-  const handleSubmit = async (data: { name: string; allowFilter?: boolean; theme?: string }) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    event.stopPropagation();
+    if (isPending) return;
     setIsPending(true);
     setError(null);
 
     try {
       await post(createPath, {
-        name: data.name,
+        name,
         parameters: {
-          allowFilter: data.allowFilter ?? true,
-          theme: data.theme === 'system' ? undefined : data.theme,
+          allowFilter,
+          theme: theme === 'system' ? undefined : theme,
         },
       });
 
@@ -49,46 +46,52 @@ export function SimpleShareCreateForm({
     }
   };
 
+  const errorMessage = getErrorMessage(error);
+
   return (
-    <Form
-      onSubmit={handleSubmit}
-      error={getErrorMessage(error)}
-      defaultValues={{ name: '', allowFilter: true, theme: 'system' }}
-    >
-      {({ watch, setValue }) => (
-        <Column gap="4">
-          <FormField label={t(labels.name)} name="name" rules={{ required: t(labels.required) }}>
-            <TextField autoComplete="off" autoFocus />
-          </FormField>
-          <Row gap="6">
-            <FormField label={t(labels.filters)} name="allowFilter">
+    <form onSubmit={handleSubmit}>
+      <Stack direction="column" gap={2}>
+        <Field label={t(labels.name)} htmlFor="name" required>
+          <Input
+            id="name"
+            name="name"
+            autoComplete="off"
+            autoFocus
+            required
+            value={name}
+            onChange={event => setName(event.currentTarget.value)}
+          />
+        </Field>
+        <Stack gap={3} wrap>
+          <fieldset style={{ border: 0, margin: 0, padding: 0 }}>
+            <legend>{t(labels.filters)}</legend>
+            <Stack alignItems="center" gap={1}>
               <Switch
-                isSelected={watch('allowFilter')}
-                onChange={value => setValue('allowFilter', value, { shouldDirty: true })}
-              >
-                {t(labels.filtersEnabled)}
-              </Switch>
-            </FormField>
-            <FormField label={t(labels.theme)} name="theme">
-              <ThemeModeSelector
-                value={watch('theme')}
-                includeSystem
-                onChange={value => setValue('theme', value, { shouldDirty: true })}
+                id="allowFilter"
+                value={allowFilter}
+                onChange={event => setAllowFilter(event.currentTarget.checked)}
               />
-            </FormField>
-          </Row>
-          <Row justifyContent="flex-end" gap="3">
-            {onCancel && (
-              <Button isDisabled={isPending} onPress={onCancel}>
-                {t(labels.cancel)}
-              </Button>
-            )}
-            <FormSubmitButton variant="primary" isDisabled={isPending}>
-              {t(labels.add)}
-            </FormSubmitButton>
-          </Row>
-        </Column>
-      )}
-    </Form>
+              <label htmlFor="allowFilter">{t(labels.filtersEnabled)}</label>
+            </Stack>
+          </fieldset>
+          <fieldset style={{ border: 0, margin: 0, padding: 0 }}>
+            <legend>{t(labels.theme)}</legend>
+            <ThemeModeSelector value={theme} includeSystem onChange={setTheme} />
+          </fieldset>
+        </Stack>
+        {errorMessage && <p role="alert">{errorMessage}</p>}
+        <Stack justifyContent="flex-end">
+          {onCancel && (
+            <Button type="button" variant="secondary" disabled={isPending} onClick={onCancel}>
+              {t(labels.cancel)}
+            </Button>
+          )}
+          <Button type="submit" variant="primary" disabled={isPending} aria-busy={isPending}>
+            {isPending && <Spinner inline size="sm" />}
+            {t(labels.add)}
+          </Button>
+        </Stack>
+      </Stack>
+    </form>
   );
 }

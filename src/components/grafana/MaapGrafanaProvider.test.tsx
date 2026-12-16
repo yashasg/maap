@@ -1,9 +1,9 @@
 import { colorManipulator } from '@grafana/data';
 import { Button, useTheme2 } from '@grafana/ui';
 import { act, render, renderHook, screen } from '@testing-library/react';
-import { useTheme } from '@umami/react-zen';
 import { expect, test } from 'vitest';
 import { overviewColors } from '@/lib/app-settings';
+import { useApp } from '@/store/app';
 import { MaapGrafanaProvider } from './MaapGrafanaProvider';
 
 function Probe() {
@@ -42,10 +42,10 @@ test.each(['light', 'dark'] as const)('keeps Retry legible on tinted %s banners'
   }
 });
 
-test('follows Zen theme changes without changing Grafana defaults outside the pilot', () => {
-  const initial = useTheme.getState().theme;
+test('follows app theme changes without changing Grafana defaults outside the pilot', () => {
+  const initial = useApp.getState().theme;
   try {
-    useTheme.setState({ theme: 'light' });
+    useApp.setState({ theme: 'light' });
     render(
       <>
         <Probe />
@@ -57,11 +57,11 @@ test('follows Zen theme changes without changing Grafana defaults outside the pi
     const pilot = screen.getByRole('button', { name: 'Maap light' });
     const outside = screen.getByRole('button', { name: 'Dark' });
     const lightStyle = pilot.className;
-    act(() => useTheme.setState({ theme: 'dark' }));
+    act(() => useApp.setState({ theme: 'dark' }));
     expect(pilot).toHaveTextContent('Maap dark');
     expect(pilot.className).not.toBe(lightStyle);
     expect(outside).toHaveTextContent('Dark');
   } finally {
-    act(() => useTheme.setState({ theme: initial }));
+    act(() => useApp.setState({ theme: initial }));
   }
 });
