@@ -1,6 +1,6 @@
 import { Box, Button, Stack, Text } from '@grafana/ui';
 import { useState } from 'react';
-import { SegmentEditForm } from '@/app/(main)/websites/[websiteId]/segments/SegmentEditForm';
+import { clientComponent } from '@/app/clientComponent';
 import {
   useFilters,
   useFormat,
@@ -12,6 +12,11 @@ import { clearDashboardFilters } from '@/components/hooks/useFilterScope';
 import { Bookmark, X } from '@/components/icons';
 import { isSearchOperator, serializeSessionPropertyFilters } from '@/lib/params';
 import { DialogButton } from './DialogButton';
+
+const SegmentEditForm = clientComponent(
+  async () =>
+    (await import('@/app/(main)/websites/[websiteId]/segments/SegmentEditForm')).SegmentEditForm,
+);
 
 export function FilterBar({ websiteId }: { websiteId?: string }) {
   const { t, labels } = useMessages();
