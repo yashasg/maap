@@ -1,5 +1,6 @@
 import { useDateParameters, useDateRange, useNavigation } from '@/components/hooks';
 import { useAnalyticsQuery } from '@/components/hooks/queries/useAnalyticsQuery';
+import { getDateRangeValue } from '@/lib/date';
 
 export interface BreakdownValue {
   value: string;
@@ -33,6 +34,24 @@ export interface AppOverviewData {
     appVersion: BreakdownValue[];
     buildNumber: BreakdownValue[];
     systemVersion: BreakdownValue[];
+  };
+}
+
+export function useOverviewZoom() {
+  const { router, pathname, replaceParams } = useNavigation();
+  return (start: Date, end: Date) => {
+    // SPA history updates before Next publishes search params. Merge the live scope, not the last render.
+    const { pathname: current, search } = window.location;
+    if (current !== pathname && current !== `${process.env.basePath || ''}${pathname}`) return;
+    router.push(
+      replaceParams({
+        ...Object.fromEntries(new URLSearchParams(search)),
+        date: getDateRangeValue(start, end),
+        offset: undefined,
+        unit: undefined,
+        page: undefined,
+      }),
+    );
   };
 }
 

@@ -37,11 +37,15 @@ import { useWebsiteAnnotationsQuery } from '@/components/hooks/queries/useWebsit
 import { useWindowEvent } from '@/components/hooks/useWindowEvent';
 import { DEFAULT_APP_SETTINGS } from '@/lib/app-settings';
 import { getSeriesColors } from '@/lib/colors';
-import { getDateRangeValue } from '@/lib/date';
 import { formatLongNumber } from '@/lib/format';
 import { OverviewSkeleton } from '../ReportSkeleton';
 import styles from './Overview.module.css';
-import type { AppOverviewData, BreakdownValue, useOverview } from './useOverview';
+import {
+  type AppOverviewData,
+  type BreakdownValue,
+  type useOverview,
+  useOverviewZoom,
+} from './useOverview';
 
 function useDayFormat(includeYear: boolean) {
   const locale = useLocale();
@@ -198,7 +202,7 @@ function DailyUsersChart({
   }, [theme]);
   const t = useTranslations('appReportsNav');
   const label = useTranslations('label');
-  const { router, updateParams } = useNavigation();
+  const commitZoom = useOverviewZoom();
   const locale = useLocale();
   const count = useMemo(() => new Intl.NumberFormat(locale).format, [locale]);
   const [dialog, setDialog] = useState<'view' | 'inspect' | null>(null);
@@ -353,14 +357,7 @@ function DailyUsersChart({
     const end = endOfDay(parseISO(points[last].x));
     if (!isValid(start) || !isValid(end) || start > end) return;
     setDialog(null);
-    router.push(
-      updateParams({
-        date: getDateRangeValue(start, end),
-        offset: undefined,
-        unit: undefined,
-        page: undefined,
-      }),
-    );
+    commitZoom(start, end);
   };
 
   const nearestPoint = (event: PointerEvent<HTMLDivElement>) => {
@@ -1117,7 +1114,7 @@ export default function Screen({ websiteId, report }: OverviewProps) {
               </div>
 
               <DailyUsersChart
-                key={`${websiteId}:${testMode}:${startAt}:${endAt}:${timezone}:${compareMode}`}
+                key={`${websiteId}:${testMode}:${startAt}:${endAt}:${timezone}`}
                 testMode={testMode}
                 timezone={data.range.timezone}
                 values={data.dailyUsers}

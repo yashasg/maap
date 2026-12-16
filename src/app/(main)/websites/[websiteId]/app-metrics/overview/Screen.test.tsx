@@ -2,7 +2,8 @@ import { colorManipulator, ThemeContext } from '@grafana/data';
 import { act, fireEvent } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { themes } from '@/app/GrafanaTheme';
-import { getTestRouter } from '@/test/navigation';
+import { SpaNavigationContext } from '@/components/hooks/useNavigation';
+import { getTestRouter, setTestUrl } from '@/test/navigation';
 import { render, screen, within } from '@/test/render';
 import { AppReportControls } from '../AppReportControls';
 import Screen from './Screen';
@@ -398,6 +399,60 @@ test('legend toggles change the plot and readout, never the report scope or insp
   expect(rows[3]).toHaveTextContent('Nov 17: 5');
   expect(getTestRouter().push).not.toHaveBeenCalled();
   expect(refetch).not.toHaveBeenCalled();
+});
+
+test.each(['before', 'during', 'after'])(
+  'keeps comparison when the router catches up %s keyboard zoom',
+  async timing => {
+    const id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    overviewState.days = [18, 19, 20, 21].map(day => ({ x: `2026-11-${day}`, y: day }));
+    const dashboard = () => (
+      <SpaNavigationContext.Provider value>
+        <OverviewScreen websiteId={id} />
+      </SpaNavigationContext.Provider>
+    );
+    const { user, rerender } = render(dashboard(), {
+      route: `/websites/${id}/app-reports/overview?testMode=true`,
+    });
+    await user.click(screen.getByRole('button', { name: 'Panel actions' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Inspect data' }));
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('button', { name: 'Compare' }));
+    expect(location.search).toBe('?testMode=true&compare=prev');
+
+    // SPA history changes synchronously; Next may publish the new search params later.
+    const publish = () => {
+      setTestUrl(location.href);
+      rerender(dashboard());
+      expect(screen.getByRole('button', { name: /Previous period\)/ })).toBeVisible();
+    };
+    if (timing === 'before') publish();
+    act(() => screen.getByRole('listbox').focus());
+    await user.keyboard('{Home}{Shift>}{ArrowRight}{ArrowRight}{/Shift}');
+    if (timing === 'during') publish();
+    await user.keyboard('{Enter}');
+    expect(Object.fromEntries(new URLSearchParams(location.search))).toEqual({
+      testMode: 'true',
+      compare: 'prev',
+      date: `range:${+new Date(2026, 10, 18)}:${+new Date(2026, 10, 21) - 1}`,
+    });
+  },
+);
+
+test('rapid zoom-out does not restore comparison after it was switched off', async () => {
+  const id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const { user } = render(
+    <SpaNavigationContext.Provider value>
+      <OverviewScreen websiteId={id} />
+    </SpaNavigationContext.Provider>,
+    { route: `/websites/${id}?date=7day&compare=yoy&testMode=true` },
+  );
+  await user.click(screen.getByRole('button', { name: 'Comparing' }));
+  await user.click(screen.getByRole('button', { name: 'Zoom out' }));
+  const params = new URLSearchParams(location.search);
+  expect(params.get('date')).toMatch(/^range:/);
+  expect(params.has('compare')).toBe(false);
+  expect(params.get('testMode')).toBe('true');
 });
 
 test('commits only a completed horizontal range, preserving scope and wall-clock day boundaries', async () => {
