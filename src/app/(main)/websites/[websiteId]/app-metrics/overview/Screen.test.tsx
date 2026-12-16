@@ -16,6 +16,7 @@ const overviewState = vi.hoisted(() => ({
   compareError: null as Error | null,
   annotationError: null as Error | null,
   days: undefined as Array<{ x: string; y: number }> | undefined,
+  compareDays: undefined as Array<{ x: string; y: number }> | undefined,
   isLoading: false,
   isFetching: false,
   annotations: [] as Array<{ id: string; date: string; note: string }>,
@@ -88,7 +89,7 @@ vi.mock('@/components/hooks/queries/useAnalyticsQuery', () => ({
                 errors: null,
                 mostUsedSdk: 'TelemetryDeckSwift',
               },
-              dailyUsers: [
+              dailyUsers: overviewState.compareDays ?? [
                 { x: '2026-11-15', y: 1 },
                 { x: '2026-11-16', y: 1 },
                 { x: '2026-11-17', y: 2 },
@@ -217,6 +218,7 @@ beforeEach(() => {
   overviewState.compareError = null;
   overviewState.annotationError = null;
   overviewState.days = undefined;
+  overviewState.compareDays = undefined;
   overviewState.isLoading = false;
   overviewState.isFetching = false;
   overviewState.annotations = [];
@@ -340,6 +342,20 @@ test('does not offer an empty chart or table when the daily series is missing', 
   expect(screen.getByText('Total app identities')).toBeVisible();
 });
 
+test('labels summary-only comparisons with the report range in its timezone, without a phantom series', () => {
+  overviewState.days = [{ x: '2027-11-15', y: 3 }];
+  overviewState.compareDays = [];
+  render(<OverviewScreen websiteId="website-1" />, {
+    route: '/websites/website-1?date=7day&compare=yoy',
+  });
+
+  expect(screen.getByText(/App identities moved from/)).toHaveTextContent(
+    'vs Nov 14, 2026 – Nov 17, 2026.',
+  );
+  expect(screen.getByText(/^\+50\.0%/)).toHaveTextContent('in Nov 14, 2026 – Nov 17, 2026');
+  expect(screen.getByRole('group', { name: 'Chart series' })).toHaveTextContent(/^Nov 15, 2027$/);
+});
+
 test('renders overview metrics immediately while app-settings is loading and reuses cached settings to avoid layout shift', () => {
   window.localStorage.setItem(
     'maap:app-settings:website-1',
@@ -445,7 +461,7 @@ test('shows explicit period comparison labels, KPI deltas, paired chart data, an
   expect(within(table).getByText('Nov 16: 1')).toBeVisible();
 });
 
-test('renders timeline annotations when present and omits them when empty', () => {
+test('renders timeline annotations when present and omits them when empty', async () => {
   const { unmount } = render(<OverviewScreen websiteId="website-1" />);
   expect(screen.queryByRole('list', { name: 'Timeline markers' })).not.toBeInTheDocument();
   unmount();
@@ -453,9 +469,16 @@ test('renders timeline annotations when present and omits them when empty', () =
   overviewState.annotations = [
     { id: 'ann-1', date: '2026-11-19T18:00:00.000Z', note: 'Shipped v2.0.0' },
   ];
-  render(<OverviewScreen websiteId="website-1" />);
+  const { user } = render(<OverviewScreen websiteId="website-1" />);
   const markers = screen.getByRole('list', { name: 'Timeline markers' });
   expect(markers).toHaveTextContent('Nov 19 — Shipped v2.0.0');
+  await user.click(screen.getByText('View daily data table'));
+  const table = screen.getByRole('table');
+  expect(within(table).getAllByRole('columnheader')).toHaveLength(3);
+  expect(within(table).getByRole('cell', { name: 'Shipped v2.0.0' })).toHaveAttribute(
+    'dir',
+    'auto',
+  );
   expect(
     screen.getByText(
       'A change after a release or across periods shows timing, not proof the release caused it.',

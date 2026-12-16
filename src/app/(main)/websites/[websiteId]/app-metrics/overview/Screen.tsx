@@ -112,6 +112,13 @@ function toLocalDateKey(iso: string, timezone: string) {
   }
 }
 
+function periodDays({ dailyUsers, range }: AppOverviewData) {
+  return {
+    first: dailyUsers[0]?.x || toLocalDateKey(range.startAt, range.timezone),
+    last: dailyUsers.at(-1)?.x || toLocalDateKey(range.endAt, range.timezone),
+  };
+}
+
 function formatDeltaSummary(current: number, previous: number, compareLabel: string) {
   const diff = current - previous;
   const sign = diff > 0 ? '+' : '';
@@ -556,7 +563,11 @@ function DailyUsersChart({
                 <th scope="col">Date</th>
                 <th scope="col">Active app identities</th>
                 {hasCompare && <th scope="col">Comparison ({comparePeriodLabel || 'Prior'})</th>}
-                {matchedAnnotations.length > 0 && <th scope="col">Markers</th>}
+                {matchedAnnotations.length > 0 && (
+                  <th className={styles.markers} scope="col">
+                    Markers
+                  </th>
+                )}
               </tr>
             </thead>
             <tbody>
@@ -572,7 +583,7 @@ function DailyUsersChart({
                     </td>
                   )}
                   {matchedAnnotations.length > 0 && (
-                    <td>
+                    <td className={styles.markers} dir="auto">
                       {point.dayAnnotations.length
                         ? point.dayAnnotations.map(item => item.note).join('; ')
                         : '—'}
@@ -792,23 +803,24 @@ function Overview({ websiteId }: { websiteId: string }) {
       .filter(item => Boolean(item.dateKey));
   }, [annotationsQuery.data, annotationsQuery.error, data]);
 
-  const firstDay =
-    compareData?.dailyUsers[0]?.x ?? data?.dailyUsers[0]?.x ?? toLocalDateKey(startDate, timezone);
-  const lastDay = data?.dailyUsers.at(-1)?.x ?? toLocalDateKey(endDate, timezone);
+  const current = data
+    ? periodDays(data)
+    : { first: toLocalDateKey(startDate, timezone), last: toLocalDateKey(endDate, timezone) };
+  const comparison = compareData && periodDays(compareData);
   const formatDate = useDayFormat(
-    compareMode === 'yoy' || firstDay.slice(0, 4) !== lastDay.slice(0, 4),
+    compareMode === 'yoy' ||
+      (comparison?.first || current.first).slice(0, 4) !== current.last.slice(0, 4),
   );
-  const periodLabel = (report?: AppOverviewData) => {
-    const days = report?.dailyUsers;
-    if (!days?.length) return '';
-    const first = formatDate(days[0].x);
-    return days.length === 1 ? first : `${first} – ${formatDate(days[days.length - 1].x)}`;
+  const periodLabel = ({ first, last }: ReturnType<typeof periodDays>) => {
+    if (!first || !last) return '';
+    return first === last ? formatDate(first) : `${formatDate(first)} – ${formatDate(last)}`;
   };
-  const currentPeriodLabel = periodLabel(data);
-  const comparePeriodLabel = periodLabel(compareData);
+  const currentPeriodLabel = periodLabel(current);
   const compareKindLabel = t(
     compareMode === 'yoy' ? 'label.previous-year' : 'label.previous-period',
   );
+  const compareRange = comparison && periodLabel(comparison);
+  const comparePeriodLabel = compareRange || compareKindLabel;
 
   const reportHref = (slug: string) =>
     renderUrl(`/websites/${websiteId}/app-reports/${slug}`, {
@@ -944,7 +956,7 @@ function Overview({ websiteId }: { websiteId: string }) {
             Couldn’t load Overview
           </Text>
           <Text element="p" weight="medium">
-            Selected scope: {formatDate(firstDay)}–{formatDate(lastDay)} · {timezone} ·{' '}
+            Selected scope: {currentPeriodLabel} · {timezone} ·{' '}
             {t(testMode ? 'appReportsNav.scope-test' : 'appReportsNav.scope-release')}
           </Text>
           <Text element="p">
@@ -989,7 +1001,7 @@ function Overview({ websiteId }: { websiteId: string }) {
                   formatDate={formatDate}
                   currentPeriodLabel={currentPeriodLabel}
                   comparePeriodLabel={
-                    comparePeriodLabel ? `${comparePeriodLabel} (${compareKindLabel})` : undefined
+                    compareRange ? `${compareRange} (${compareKindLabel})` : compareKindLabel
                   }
                   annotations={timelineAnnotations}
                 />
