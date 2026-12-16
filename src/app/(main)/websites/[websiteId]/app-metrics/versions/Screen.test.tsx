@@ -1,5 +1,6 @@
 import { beforeEach, expect, test, vi } from 'vitest';
 import { render, screen } from '@/test/render';
+import { ReportSkeleton } from '../ReportSkeleton';
 import VersionsScreen from './Screen';
 
 const mocks = vi.hoisted(() => ({
@@ -67,8 +68,12 @@ beforeEach(() => {
 });
 
 test('queries and renders each per-event version dimension independently', () => {
-  render(<VersionsScreen websiteId="website-1" />);
+  const { rerender } = render(<ReportSkeleton screen="versions" />);
+  expect(screen.getByRole('region', { name: 'Versions' })).toBeVisible();
+  expect(mocks.queries).toEqual([]);
+  rerender(<VersionsScreen websiteId="website-1" />);
 
+  expect(screen.getByRole('region', { name: 'Versions' })).toBeVisible();
   expect(mocks.queries).toEqual(['appVersion', 'buildNumber', 'sdkVersion']);
   expect(screen.getByRole('heading', { name: 'App Versions' })).toBeInTheDocument();
   expect(screen.getByRole('heading', { name: 'Build Numbers' })).toBeInTheDocument();
