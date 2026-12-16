@@ -1,20 +1,13 @@
+import { Button, Field, Input, Stack, Text } from '@grafana/ui';
 import {
-  Button,
-  Column,
-  Form,
-  FormButtons,
-  FormField,
-  FormFieldArray,
-  FormSubmitButton,
-  Grid,
-  Icon,
-  ListSeparator,
-  Loading,
-  Row,
-  Text,
-  TextField,
-} from '@umami/react-zen';
-import { Fragment, useState } from 'react';
+  Controller,
+  FormProvider,
+  useFieldArray,
+  useForm,
+  useFormContext,
+  useWatch,
+} from 'react-hook-form';
+import { PageLoading } from '@/app/PageLoading';
 import {
   useApi,
   useFunnelDefinitionQuery,
@@ -22,30 +15,40 @@ import {
   useMobile,
   useUpdateQuery,
 } from '@/components/hooks';
-import { Plus, X } from '@/components/icons';
 import { ActionSelect } from '@/components/input/ActionSelect';
 import { LookupField } from '@/components/input/LookupField';
+import type { EventFilterSpec } from '@/lib/types';
 import { EventDataFilterRow, getEventDataDateRange } from './EventDataFilterRow';
 
 const FUNNEL_STEPS_MAX = 8;
+interface Step {
+  type: string;
+  value: string;
+  filters: EventFilterSpec[];
+}
+interface FunnelValues {
+  name: string;
+  window: number;
+  steps: Step[];
+}
 
 function StepRow({
   index,
   websiteId,
-  initialEventName,
   onRemove,
 }: {
   index: number;
   websiteId: string;
-  initialEventName?: string;
   onRemove: () => void;
 }) {
   const { t, labels } = useMessages();
   const { isMobile } = useMobile();
   const { get, useQuery } = useApi();
-  const [eventName, setEventName] = useState(initialEventName ?? '');
+  const { control } = useFormContext<FunnelValues>();
+  const type = useWatch({ control, name: `steps.${index}.type` });
+  const eventName = useWatch({ control, name: `steps.${index}.value` });
+  const { fields, append, remove } = useFieldArray({ control, name: `steps.${index}.filters` });
   const { startAt, endAt } = getEventDataDateRange();
-
   const { data: eventProperties } = useQuery<Array<{ propertyName: string }>>({
     queryKey: ['event-data:properties', { websiteId, eventName, searchValue: '', startAt, endAt }],
     queryFn: () =>
@@ -56,101 +59,72 @@ function StepRow({
       }),
     enabled: !!websiteId && !!eventName,
   });
-
-  const hasEventData = (eventProperties?.length ?? 0) > 0;
-
-  const valueField = (
-    <FormField name={`steps.${index}.value`} rules={{ required: t(labels.required) }}>
-      {({ field, context }) => {
-        const type = context.watch(`steps.${index}.type`);
-        return (
-          <LookupField
-            websiteId={websiteId}
-            type={type}
-            allowCustomValue
-            {...field}
-            onValueChange={(v: string) => {
-              setEventName(v);
-            }}
-          />
-        );
-      }}
-    </FormField>
-  );
-
   return (
-    <Column gap>
-      {isMobile ? (
-        <Grid columns="1fr auto" gap alignItems="start">
-          <Column gap>
-            <FormField name={`steps.${index}.type`} rules={{ required: t(labels.required) }}>
-              <ActionSelect />
-            </FormField>
-            {valueField}
-          </Column>
-          <Button onPress={onRemove}>
-            <Icon size="sm">
-              <X />
-            </Icon>
-          </Button>
-        </Grid>
-      ) : (
-        <Grid columns="260px 1fr auto" gap>
-          <Column>
-            <FormField name={`steps.${index}.type`} rules={{ required: t(labels.required) }}>
-              <ActionSelect />
-            </FormField>
-          </Column>
-          <Column>{valueField}</Column>
-          <Button onPress={onRemove}>
-            <Icon size="sm">
-              <X />
-            </Icon>
-          </Button>
-        </Grid>
+    <Stack direction="column" gap={1.5}>
+      <Stack alignItems="start" gap={1.5}>
+        <div
+          style={{
+            display: 'grid',
+            gap: 12,
+            flex: 1,
+            minWidth: 0,
+            gridTemplateColumns: isMobile ? '1fr' : '260px minmax(0,1fr)',
+          }}
+        >
+          <Controller
+            control={control}
+            name={`steps.${index}.type`}
+            rules={{ required: t(labels.required) }}
+            render={({ field }) => (
+              <ActionSelect {...field} aria-label={`${t(labels.action)} ${index + 1}`} />
+            )}
+          />
+          <Controller
+            control={control}
+            name={`steps.${index}.value`}
+            rules={{ required: t(labels.required) }}
+            render={({ field, fieldState }) => (
+              <Field noMargin invalid={fieldState.invalid} error={fieldState.error?.message}>
+                <LookupField {...field} websiteId={websiteId} type={type} allowCustomValue />
+              </Field>
+            )}
+          />
+        </div>
+        <Button
+          variant="secondary"
+          icon="times"
+          aria-label={`Remove step ${index + 1}`}
+          onClick={onRemove}
+        />
+      </Stack>
+      {type === 'event' && (
+        <>
+          {fields.map((filter, filterIndex) => (
+            <EventDataFilterRow
+              key={filter.id}
+              websiteId={websiteId}
+              eventName={eventName}
+              stepIndex={index}
+              filterIndex={filterIndex}
+              initialProperty={filter.property}
+              onRemove={() => remove(filterIndex)}
+            />
+          ))}
+          {!!eventProperties?.length && (
+            <Stack>
+              <Button
+                variant="secondary"
+                fill="text"
+                icon="plus"
+                onClick={() => append({ property: '', operator: 'eq', value: '' })}
+              >
+                {t(labels.filter)}
+              </Button>
+            </Stack>
+          )}
+        </>
       )}
-      <FormFieldArray name={`steps.${index}.filters`}>
-        {({ fields: filterFields, append: appendFilter, remove: removeFilter, watch }) => {
-          const stepType = watch(`steps.${index}.type`);
-
-          if (stepType !== 'event') return null;
-
-          return (
-            <Grid gap>
-              {filterFields.map(
-                (
-                  { id: filterId, property: initialProperty }: { id: string; property?: string },
-                  filterIndex: number,
-                ) => (
-                  <EventDataFilterRow
-                    key={filterId}
-                    stepIndex={index}
-                    filterIndex={filterIndex}
-                    websiteId={websiteId}
-                    eventName={eventName}
-                    initialProperty={initialProperty}
-                    onRemove={() => removeFilter(filterIndex)}
-                  />
-                ),
-              )}
-              {hasEventData && (
-                <Row>
-                  <Button
-                    variant="quiet"
-                    onPress={() => appendFilter({ property: '', operator: 'eq', value: '' })}
-                  >
-                    <Icon size="sm">
-                      <Plus />
-                    </Icon>
-                    <Text>{t(labels.filter)}</Text>
-                  </Button>
-                </Row>
-              )}
-            </Grid>
-          );
-        }}
-      </FormFieldArray>
-    </Column>
+    </Stack>
   );
 }
 
@@ -165,107 +139,93 @@ export function FunnelEditForm({
   onSave?: () => void;
   onClose?: () => void;
 }) {
-  const { t, labels } = useMessages();
-  const { data, isLoading } = useFunnelDefinitionQuery(websiteId, id);
-  const { mutateAsync, error, isPending, touch } = useUpdateQuery(
+  const { t, labels, getErrorMessage } = useMessages();
+  const { data, error: loadError } = useFunnelDefinitionQuery(websiteId, id);
+  const { mutate, error, isPending, touch } = useUpdateQuery(
     `/websites/${websiteId}/funnels${id ? `/${id}` : ''}`,
   );
-
-  const handleSubmit = async ({
-    name,
-    ...parameters
-  }: {
-    name: string;
-    [key: string]: unknown;
-  }) => {
-    await mutateAsync(
+  const form = useForm<FunnelValues>({
+    values: {
+      name: data?.name || '',
+      window: data?.parameters?.window || 60,
+      steps: (data?.parameters?.steps || [{ type: 'path', value: '' }]).map((step: Step) => ({
+        ...step,
+        filters: step.filters || [],
+      })),
+    },
+  });
+  const {
+    control,
+    handleSubmit,
+    register,
+    formState: { errors },
+  } = form;
+  const { fields, append, remove } = useFieldArray({
+    control,
+    name: 'steps',
+    rules: { validate: steps => steps.length > 1 || 'At least two steps are required' },
+  });
+  const submit = handleSubmit(({ name, ...parameters }) =>
+    mutate(
       { name, description: data?.description, parameters },
       {
-        onSuccess: async () => {
+        onSuccess: () => {
           touch('websites:funnels');
           onSave?.();
           onClose?.();
         },
       },
-    );
-  };
-
-  if (id && isLoading) {
-    return <Loading placement="absolute" />;
-  }
-
-  const defaultValues = {
-    name: data?.name || '',
-    window: data?.parameters?.window || 60,
-    steps: (data?.parameters?.steps || [{ type: 'path', value: '' }]).map(step => ({
-      ...step,
-      filters: step.filters || [],
-    })),
-  };
-
+    ),
+  );
+  if (id && loadError) return <div role="alert">{getErrorMessage(loadError)}</div>;
+  if (id && !data) return <PageLoading />;
   return (
-    <Form onSubmit={handleSubmit} error={error?.message} defaultValues={defaultValues}>
-      <FormField name="name" label={t(labels.name)} rules={{ required: t(labels.required) }}>
-        <TextField autoFocus />
-      </FormField>
-      <FormField
-        name="window"
-        label={t(labels.window)}
-        rules={{
-          required: t(labels.required),
-          pattern: {
-            value: /^[1-9][0-9]*$/,
-            message: t(labels.invalidValue) || 'Must be greater than 0',
-          },
-        }}
-      >
-        <TextField />
-      </FormField>
-      <FormFieldArray
-        name="steps"
-        label={t(labels.steps)}
-        rules={{
-          validate: value => value.length > 1 || 'At least two steps are required',
-        }}
-      >
-        {({ fields, append, remove }) => {
-          return (
-            <Grid gap>
-              {fields.map(
-                ({ id, value: initialEventName }: { id: string; value: string }, index: number) => (
-                  <Fragment key={id}>
-                    {index > 0 && <ListSeparator />}
-                    <StepRow
-                      index={index}
-                      websiteId={websiteId}
-                      initialEventName={initialEventName}
-                      onRemove={() => remove(index)}
-                    />
-                  </Fragment>
-                ),
-              )}
-              <ListSeparator />
-              <Row>
-                <Button
-                  onPress={() => append({ type: 'path', value: '', filters: [] })}
-                  isDisabled={fields.length >= FUNNEL_STEPS_MAX}
-                >
-                  <Icon>
-                    <Plus />
-                  </Icon>
-                  <Text>{t(labels.add)}</Text>
-                </Button>
-              </Row>
-            </Grid>
-          );
-        }}
-      </FormFieldArray>
-      <FormButtons style={{ paddingBottom: '16px' }}>
-        <Button onPress={onClose} isDisabled={isPending}>
-          {t(labels.cancel)}
-        </Button>
-        <FormSubmitButton>{t(labels.save)}</FormSubmitButton>
-      </FormButtons>
-    </Form>
+    <FormProvider {...form}>
+      <form onSubmit={submit}>
+        {error && <div role="alert">{getErrorMessage(error)}</div>}
+        <Field label={t(labels.name)} invalid={!!errors.name} error={errors.name?.message}>
+          <Input autoFocus {...register('name', { required: t(labels.required) })} />
+        </Field>
+        <Field label={t(labels.window)} invalid={!!errors.window} error={errors.window?.message}>
+          <Input
+            inputMode="numeric"
+            {...register('window', {
+              required: t(labels.required),
+              pattern: { value: /^[1-9][0-9]*$/, message: t(labels.invalidValue) },
+            })}
+          />
+        </Field>
+        <Stack direction="column" gap={1.5}>
+          <Text weight="medium">{t(labels.steps)}</Text>
+          {fields.map((step, index) => (
+            <StepRow
+              key={step.id}
+              websiteId={websiteId}
+              index={index}
+              onRemove={() => remove(index)}
+            />
+          ))}
+          {errors.steps?.root && <div role="alert">{errors.steps.root.message}</div>}
+          <Stack>
+            <Button
+              icon="plus"
+              variant="secondary"
+              disabled={fields.length >= FUNNEL_STEPS_MAX || isPending}
+              onClick={() => append({ type: 'path', value: '', filters: [] })}
+            >
+              {t(labels.add)}
+            </Button>
+          </Stack>
+          <Stack justifyContent="flex-end">
+            <Button variant="secondary" disabled={isPending} onClick={onClose}>
+              {t(labels.cancel)}
+            </Button>
+            <Button type="submit" disabled={isPending}>
+              {t(labels.save)}
+            </Button>
+          </Stack>
+        </Stack>
+      </form>
+    </FormProvider>
   );
 }

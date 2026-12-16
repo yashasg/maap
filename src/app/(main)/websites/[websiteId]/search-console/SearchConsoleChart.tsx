@@ -1,10 +1,10 @@
-import { useTheme } from '@umami/react-zen';
 import { format } from 'date-fns';
 import { useTranslations } from 'next-intl';
 import { useCallback, useMemo } from 'react';
 import { BarChart } from '@/components/charts/BarChart';
 import type { SearchConsoleRow } from '@/components/hooks';
 import { useLocale } from '@/components/hooks';
+import { useTheme } from '@/components/hooks/useTheme';
 import { renderDateLabels } from '@/lib/charts';
 import { getThemeColors } from '@/lib/colors';
 import { DATE_FUNCTIONS, generateTimeSeries } from '@/lib/date';

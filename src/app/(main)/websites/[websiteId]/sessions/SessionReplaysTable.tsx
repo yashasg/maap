@@ -1,7 +1,9 @@
-import { Button, DataColumn, DataTable, type DataTableProps, Icon } from '@umami/react-zen';
+import { Button } from '@grafana/ui';
 import { Play } from 'lucide-react';
 import { DateDistance } from '@/components/common/DateDistance';
+import { RecordsTable, type RecordsTableProps } from '@/components/common/RecordsTable';
 import { useMessages } from '@/components/hooks';
+import type { SessionReplaySummary } from '@/lib/types';
 
 function formatDuration(ms: number) {
   const seconds = Math.floor(ms / 1000);
@@ -14,31 +16,53 @@ export function SessionReplaysTable({
   onPlay,
   selectedId,
   ...props
-}: DataTableProps & { onPlay: (id: string) => void; selectedId?: string }) {
+}: Omit<RecordsTableProps<SessionReplaySummary>, 'columns'> & {
+  onPlay: (id: string) => void;
+  selectedId?: string;
+}) {
   const { t, labels } = useMessages();
 
   return (
-    <DataTable {...props}>
-      <DataColumn id="play" label="" width="80px">
-        {(row: any) => (
-          <Button
-            variant={row.id === selectedId ? 'primary' : 'quiet'}
-            onClick={() => onPlay(row.id)}
-          >
-            <Icon>
-              <Play />
-            </Icon>
-          </Button>
-        )}
-      </DataColumn>
-      <DataColumn id="id" label={t(labels.replayId)} />
-      <DataColumn id="duration" label={t(labels.duration)} width="100px">
-        {(row: any) => formatDuration(row.duration || 0)}
-      </DataColumn>
-      <DataColumn id="eventCount" label={t(labels.actions)} width="80px" />
-      <DataColumn id="createdAt" label={t(labels.recorded)} width="160px">
-        {(row: any) => <DateDistance date={new Date(row.createdAt)} />}
-      </DataColumn>
-    </DataTable>
+    <RecordsTable
+      {...props}
+      getRowId={row => row.id}
+      columns={[
+        {
+          id: 'play',
+          label: '',
+          width: '80px',
+          render: row => (
+            <Button
+              aria-label={t(labels.play)}
+              variant={row.id === selectedId ? 'primary' : 'secondary'}
+              fill={row.id === selectedId ? 'solid' : 'text'}
+              aria-pressed={row.id === selectedId}
+              onClick={() => onPlay(row.id)}
+            >
+              <Play size={16} aria-hidden />
+            </Button>
+          ),
+        },
+        { id: 'id', label: t(labels.replayId), render: row => row.id },
+        {
+          id: 'duration',
+          label: t(labels.duration),
+          width: '100px',
+          render: row => formatDuration(row.duration || 0),
+        },
+        {
+          id: 'eventCount',
+          label: t(labels.actions),
+          width: '80px',
+          render: row => row.eventCount,
+        },
+        {
+          id: 'createdAt',
+          label: t(labels.recorded),
+          width: '160px',
+          render: row => <DateDistance date={new Date(row.createdAt)} />,
+        },
+      ]}
+    />
   );
 }

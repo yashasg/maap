@@ -2,6 +2,7 @@ import { fireEvent } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
 import { render, screen, waitFor } from '@/test/render';
 import { GoalEditForm } from '../goals/GoalEditForm';
+import { FunnelEditForm } from './FunnelEditForm';
 
 const { save, goal } = vi.hoisted(() => ({
   save: vi.fn(),
@@ -18,12 +19,52 @@ const { save, goal } = vi.hoisted(() => ({
 vi.mock('@/components/hooks', async importOriginal => ({
   ...(await importOriginal<typeof import('@/components/hooks')>()),
   useGoalDefinitionQuery: () => ({ data: goal }),
-  useUpdateQuery: () => ({ mutateAsync: save }),
+  useFunnelDefinitionQuery: () => ({
+    data: {
+      name: 'Funnel',
+      description: 'Release',
+      parameters: {
+        window: 60,
+        steps: [
+          { type: 'path', value: '/start' },
+          {
+            type: 'event',
+            value: 'purchase',
+            filters: [{ property: 'plan', operator: 'eq', value: 'pro' }],
+          },
+          { type: 'path', value: '/done' },
+        ],
+      },
+    },
+  }),
+  useUpdateQuery: () => ({ mutate: save }),
   useWebsiteValuesQuery: () => ({ data: [{ value: 'purchase' }] }),
   useApi: () => ({ useQuery: () => ({ data: [] }) }),
 }));
 
+test('removing a funnel step preserves the next step’s nested rule and rejects too few steps', async () => {
+  save.mockClear();
+  const { user } = render(<FunnelEditForm websiteId="site" id="funnel" />);
+  const remove = () => screen.getAllByRole('button', { name: /Remove step/ })[0];
+  await user.click(remove());
+  await user.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+  expect(save.mock.calls[0][0].parameters.steps).toEqual([
+    {
+      type: 'event',
+      value: 'purchase',
+      filters: [{ property: 'plan', operator: 'eq', value: 'pro' }],
+    },
+    { type: 'path', value: '/done', filters: [] },
+  ]);
+  await user.click(remove());
+  await user.click(screen.getByRole('button', { name: 'Save' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('At least two steps');
+  expect(save).toHaveBeenCalledTimes(1);
+});
+
 test('validates and submits nested free-text filters through the real goal form', async () => {
+  save.mockClear();
   const { user } = render(<GoalEditForm websiteId="site" id="goal" />);
   const submit = screen.getByRole('button', { name: 'Save' });
   const property = screen.getByLabelText('PropertySelect');

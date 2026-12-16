@@ -1,8 +1,8 @@
 import { Stack, Text } from '@grafana/ui';
 import { DataGrid } from '@/components/common/DataGrid';
+import { Favicon } from '@/components/common/Favicon';
 import Link from '@/components/common/Link';
 import { useLoginQuery, useNavigation, useUserWebsitesQuery } from '@/components/hooks';
-import { Favicon } from '@/index';
 import { WebsitesTable } from './WebsitesTable';
 
 export function WebsitesDataTable({

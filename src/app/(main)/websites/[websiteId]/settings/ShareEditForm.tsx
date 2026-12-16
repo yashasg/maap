@@ -1,23 +1,27 @@
-import {
-  Button,
-  Checkbox,
-  Column,
-  Form,
-  FormField,
-  FormSubmitButton,
-  Grid,
-  Label,
-  ListSeparator,
-  Loading,
-  Row,
-  Switch,
-  Text,
-  TextField,
-} from '@umami/react-zen';
-import { useEffect, useState } from 'react';
+import { Button, Checkbox, Field, Grid, InlineSwitch, Input, Stack, Text } from '@grafana/ui';
+import { useForm } from 'react-hook-form';
+import { PageLoading } from '@/app/PageLoading';
+import { CopyButton } from '@/components/common/CopyButton';
 import { useApi, useConfig, useMessages, useModified } from '@/components/hooks';
-import { ThemeModeSelector } from '@/components/input/ThemeModeSelector';
+import { type ThemeMode, ThemeModeSelector } from '@/components/input/ThemeModeSelector';
 import { SHARE_NAV_ITEMS } from './constants';
+
+type ShareValues = {
+  name: string;
+  allowFilter: boolean;
+  theme: ThemeMode;
+  sections: Record<string, boolean>;
+};
+interface Share {
+  name: string;
+  slug: string;
+  parameters?: {
+    theme?: ThemeMode;
+    allowFilter?: boolean;
+    [key: string]: boolean | ThemeMode | undefined;
+  };
+}
+const items = SHARE_NAV_ITEMS.flatMap(section => section.items);
 
 export function ShareEditForm({
   shareId,
@@ -32,158 +36,132 @@ export function ShareEditForm({
 }) {
   const { t, labels, getErrorMessage } = useMessages();
   const { cloudMode } = useConfig();
-  const { get, post } = useApi();
-  const { touch } = useModified();
-  const { modified } = useModified('shares');
-  const [share, setShare] = useState<any>(null);
-  const [isLoading, setIsLoading] = useState(!!shareId);
-  const [isPending, setIsPending] = useState(false);
-  const [error, setError] = useState<any>(null);
-
-  const isEditing = !!shareId;
-
-  const getUrl = (slug: string) => {
-    return `${cloudMode ? process.env.cloudUrl : window?.location.origin}${process.env.basePath || ''}/share/${slug}`;
-  };
-
-  useEffect(() => {
-    if (!shareId) return;
-
-    const loadShare = async () => {
-      setIsLoading(true);
-      try {
-        const data = await get(`/share/id/${shareId}`);
-        setShare(data);
-      } finally {
-        setIsLoading(false);
-      }
-    };
-    loadShare();
-  }, [shareId, modified]);
-
-  const handleSubmit = async (data: any) => {
-    const parameters: Record<string, boolean | string | undefined> = {};
-    SHARE_NAV_ITEMS.forEach(section => {
-      section.items.forEach(item => {
-        parameters[item.id] = data[item.id] ?? false;
-      });
-    });
-    parameters.allowFilter = data.allowFilter ?? true;
-    parameters.theme = data.theme === 'system' ? undefined : data.theme;
-
-    setIsPending(true);
-    setError(null);
-
-    try {
-      if (isEditing) {
-        await post(`/share/id/${shareId}`, {
-          name: data.name,
-          slug: share.slug,
-          parameters,
-        });
-      } else {
-        await post(`/websites/${websiteId}/shares`, {
-          name: data.name,
-          parameters,
-        });
-      }
+  const { get, post, useQuery, useMutation } = useApi();
+  const { modified, touch } = useModified('shares');
+  const query = useQuery<Share>({
+    queryKey: ['share', shareId, modified],
+    enabled: !!shareId,
+    gcTime: 0,
+    queryFn: ({ signal }) => get(`/share/id/${shareId}`, {}, undefined, signal),
+  });
+  const share = query.data;
+  const {
+    register,
+    handleSubmit,
+    watch,
+    setValue,
+    formState: { errors },
+  } = useForm<ShareValues>({
+    values: {
+      name: share?.name ?? '',
+      allowFilter: share?.parameters?.allowFilter ?? true,
+      theme: share?.parameters?.theme || 'system',
+      sections: Object.fromEntries(
+        items.map(({ id }) => [
+          id,
+          (share?.parameters?.[id] ?? (id === 'overview' || id === 'events')) === true,
+        ]),
+      ),
+    },
+  });
+  const values = watch();
+  const save = useMutation({
+    mutationFn: ({ name, sections, theme, allowFilter }: ShareValues) => {
+      const parameters = {
+        ...sections,
+        allowFilter,
+        theme: theme === 'system' ? undefined : theme,
+      };
+      return shareId
+        ? post(`/share/id/${shareId}`, { name, slug: share.slug, parameters })
+        : post(`/websites/${websiteId}/shares`, { name, parameters });
+    },
+    onSuccess: () => {
       touch('shares');
       onSave?.();
       onClose?.();
-    } catch (e) {
-      setError(e);
-    } finally {
-      setIsPending(false);
-    }
-  };
-
-  if (isLoading) {
-    return <Loading placement="absolute" />;
-  }
-
-  const url = isEditing ? getUrl(share?.slug || '') : null;
-
-  // Build default values from share parameters
-  const defaultValues: Record<string, any> = {
-    name: share?.name || '',
-    allowFilter: share?.parameters?.allowFilter ?? true,
-    theme: share?.parameters?.theme || 'system',
-  };
-  SHARE_NAV_ITEMS.forEach(section => {
-    section.items.forEach(item => {
-      const defaultSelected = item.id === 'overview' || item.id === 'events';
-      defaultValues[item.id] = share?.parameters?.[item.id] ?? defaultSelected;
-    });
+    },
   });
-
-  // Get all item ids for validation
-  const allItemIds = SHARE_NAV_ITEMS.flatMap(section => section.items.map(item => item.id));
-
+  if (shareId && query.error) return <div role="alert">{getErrorMessage(query.error)}</div>;
+  if (shareId && !share) return <PageLoading />;
+  const url = share
+    ? `${cloudMode ? process.env.cloudUrl : window.location.origin}${process.env.basePath || ''}/share/${share.slug}`
+    : null;
+  const canSubmit =
+    !save.isPending &&
+    values.name.trim().length > 0 &&
+    Object.values(values.sections).some(Boolean);
   return (
-    <Form onSubmit={handleSubmit} error={getErrorMessage(error)} defaultValues={defaultValues}>
-      {({ watch, setValue }) => {
-        const values = watch();
-        const hasSelection = allItemIds.some(id => values[id]);
-
-        return (
-          <Column gap="6">
-            {url && (
-              <Column gap="1">
-                <Label>{t(labels.shareUrl)}</Label>
-                <TextField value={url} isReadOnly allowCopy />
-              </Column>
-            )}
-            <FormField label={t(labels.name)} name="name" rules={{ required: t(labels.required) }}>
-              <TextField autoComplete="off" autoFocus={!isEditing} />
-            </FormField>
-            <Grid columns={{ base: 'repeat(2, 1fr)', lg: 'repeat(3, 1fr)' }} gap="3">
-              <FormField label={t(labels.filters)} name="allowFilter">
-                <Switch
-                  isSelected={watch('allowFilter')}
-                  onChange={value => setValue('allowFilter', value, { shouldDirty: true })}
-                >
-                  {t(labels.filtersEnabled)}
-                </Switch>
-              </FormField>
-              <FormField label={t(labels.theme)} name="theme">
-                <ThemeModeSelector
-                  value={watch('theme')}
-                  includeSystem
-                  onChange={value => setValue('theme', value, { shouldDirty: true })}
+    <form
+      onSubmit={handleSubmit(data => {
+        if (canSubmit) save.mutate(data);
+      })}
+    >
+      <Stack direction="column" gap={3}>
+        {save.error && <div role="alert">{getErrorMessage(save.error)}</div>}
+        {url && (
+          <Field label={t(labels.shareUrl)} noMargin>
+            <Input
+              value={url}
+              readOnly
+              suffix={<CopyButton value={url} label={t(labels.copy)} />}
+            />
+          </Field>
+        )}
+        <Field label={t(labels.name)} invalid={!!errors.name} error={errors.name?.message} noMargin>
+          <Input
+            autoComplete="off"
+            autoFocus={!shareId}
+            {...register('name', { required: t(labels.required) })}
+          />
+        </Field>
+        <Grid columns={{ xs: 1, sm: 2 }} gap={1.5}>
+          <Stack direction="column">
+            <Text weight="medium">{t(labels.filters)}</Text>
+            <InlineSwitch
+              transparent
+              showLabel
+              label={t(labels.filtersEnabled)}
+              aria-label={t(labels.filtersEnabled)}
+              value={values.allowFilter}
+              onChange={e => setValue('allowFilter', e.currentTarget.checked)}
+            />
+          </Stack>
+          <Stack direction="column">
+            <Text weight="medium">{t(labels.theme)}</Text>
+            <ThemeModeSelector
+              value={values.theme}
+              includeSystem
+              onChange={value => setValue('theme', value)}
+            />
+          </Stack>
+        </Grid>
+        <Grid columns={{ xs: 2, lg: 3 }} gap={1.5}>
+          {SHARE_NAV_ITEMS.map(section => (
+            <Stack direction="column" key={section.section}>
+              <Text weight="bold">{t(labels[section.section])}</Text>
+              {section.items.map(({ id, label }) => (
+                <Checkbox
+                  key={id}
+                  label={t(labels[label])}
+                  value={values.sections[id]}
+                  onChange={event => setValue(`sections.${id}`, event.currentTarget.checked)}
                 />
-              </FormField>
-            </Grid>
-            <ListSeparator />
-            <Grid columns={{ base: 'repeat(2, 1fr)', lg: 'repeat(3, 1fr)' }} gap="3">
-              {SHARE_NAV_ITEMS.map(section => (
-                <Column key={section.section} gap="3">
-                  <Text weight="bold">{t((labels as any)[section.section])}</Text>
-                  <Column gap="1">
-                    {section.items.map(item => (
-                      <FormField key={item.id} name={item.id}>
-                        <Checkbox>{t((labels as any)[item.label])}</Checkbox>
-                      </FormField>
-                    ))}
-                  </Column>
-                </Column>
               ))}
-            </Grid>
-            <Row justifyContent="flex-end" paddingTop="3" gap="3">
-              {onClose && (
-                <Button isDisabled={isPending} onPress={onClose}>
-                  {t(labels.cancel)}
-                </Button>
-              )}
-              <FormSubmitButton
-                variant="primary"
-                isDisabled={isPending || !hasSelection || !values.name}
-              >
-                {t(labels.save)}
-              </FormSubmitButton>
-            </Row>
-          </Column>
-        );
-      }}
-    </Form>
+            </Stack>
+          ))}
+        </Grid>
+        <Stack justifyContent="flex-end" gap={1.5}>
+          {onClose && (
+            <Button variant="secondary" disabled={save.isPending} onClick={onClose}>
+              {t(labels.cancel)}
+            </Button>
+          )}
+          <Button type="submit" disabled={!canSubmit}>
+            {t(labels.save)}
+          </Button>
+        </Stack>
+      </Stack>
+    </form>
   );
 }

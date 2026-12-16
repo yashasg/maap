@@ -1,6 +1,6 @@
-import { useTheme } from '@umami/react-zen';
 import { useMemo } from 'react';
 import { useMessages } from '@/components/hooks';
+import { useTheme } from '@/components/hooks/useTheme';
 import { getThemeColors } from '@/lib/colors';
 
 export function WebsiteSparkline({

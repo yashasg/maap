@@ -1,11 +1,13 @@
-import { Button, DataColumn, DataTable, type DataTableProps, Icon } from '@umami/react-zen';
-import { useEffect } from 'react';
+import { Button } from '@grafana/ui';
 import { Play } from 'lucide-react';
+import { useEffect } from 'react';
 import { Avatar } from '@/components/common/Avatar';
 import { DateDistance } from '@/components/common/DateDistance';
 import Link from '@/components/common/Link';
+import { RecordsTable, type RecordsTableProps } from '@/components/common/RecordsTable';
 import { TypeIcon } from '@/components/common/TypeIcon';
 import { useFormat, useMessages, useNavigation } from '@/components/hooks';
+import type { SessionReplaySummary } from '@/lib/types';
 import { clearReplays, setReplays } from '@/store/replays';
 
 function formatDuration(ms: number) {
@@ -15,7 +17,12 @@ function formatDuration(ms: number) {
   return `${minutes}:${secs.toString().padStart(2, '0')}`;
 }
 
-export function ReplaysTable({ websiteId, ...props }: DataTableProps & { websiteId: string }) {
+export function ReplaysTable({
+  websiteId,
+  ...props
+}: Omit<RecordsTableProps<SessionReplaySummary & { distinctIds?: string[] }>, 'columns'> & {
+  websiteId: string;
+}) {
   const { t, labels } = useMessages();
   const { formatValue } = useFormat();
   const { router, updateParams } = useNavigation();
@@ -27,64 +34,102 @@ export function ReplaysTable({ websiteId, ...props }: DataTableProps & { website
   }, [websiteId, props.data]);
 
   return (
-    <DataTable {...props}>
-      <DataColumn id="play" label="" width="80px">
-        {(row: any) => (
-          <Button variant="quiet" onClick={() => router.push(updateParams({ replay: row.id }))}>
-            <Icon>
-              <Play />
-            </Icon>
-          </Button>
-        )}
-      </DataColumn>
-      <DataColumn id="id" label={t(labels.session)} width="100px">
-        {(row: any) => (
-          <Link href={updateParams({ session: row.sessionId })}>
-            <Avatar seed={row.sessionId} size={32} />
-          </Link>
-        )}
-      </DataColumn>
-      <DataColumn id="distinctIds" label={t(labels.distinctId)} width="200px">
-        {(row: any) => (
-          <span style={{ overflowWrap: 'anywhere' }}>{row.distinctIds?.join(', ')}</span>
-        )}
-      </DataColumn>
-      <DataColumn id="duration" label={t(labels.duration)} width="100px">
-        {(row: any) => formatDuration(row.duration || 0)}
-      </DataColumn>
-      <DataColumn id="eventCount" label={t(labels.actions)} width="80px" />
-      <DataColumn id="location" label={t(labels.location)}>
-        {(row: any) => (
-          <TypeIcon type="country" value={row.country}>
-            {row.city ? `${row.city}, ` : ''}
-            {formatValue(row.country, 'country')}
-          </TypeIcon>
-        )}
-      </DataColumn>
-      <DataColumn id="browser" label={t(labels.browser)} width="140px">
-        {(row: any) => (
-          <TypeIcon type="browser" value={row.browser}>
-            {formatValue(row.browser, 'browser')}
-          </TypeIcon>
-        )}
-      </DataColumn>
-      <DataColumn id="os" label={t(labels.os)} width="140px">
-        {(row: any) => (
-          <TypeIcon type="os" value={row.os}>
-            {formatValue(row.os, 'os')}
-          </TypeIcon>
-        )}
-      </DataColumn>
-      <DataColumn id="device" label={t(labels.device)} width="140px">
-        {(row: any) => (
-          <TypeIcon type="device" value={row.device}>
-            {formatValue(row.device, 'device')}
-          </TypeIcon>
-        )}
-      </DataColumn>
-      <DataColumn id="createdAt" label={t(labels.recorded)} width="160px">
-        {(row: any) => <DateDistance date={new Date(row.createdAt)} />}
-      </DataColumn>
-    </DataTable>
+    <RecordsTable
+      {...props}
+      getRowId={row => row.id}
+      columns={[
+        {
+          id: 'play',
+          label: '',
+          width: '80px',
+          render: row => (
+            <Button
+              aria-label={t(labels.play)}
+              variant="secondary"
+              fill="text"
+              onClick={() => router.push(updateParams({ replay: row.id }))}
+            >
+              <Play size={16} aria-hidden />
+            </Button>
+          ),
+        },
+        {
+          id: 'id',
+          label: t(labels.session),
+          width: '100px',
+          render: row => (
+            <Link href={updateParams({ session: row.sessionId })}>
+              <Avatar seed={row.sessionId} size={32} />
+            </Link>
+          ),
+        },
+        {
+          id: 'distinctIds',
+          label: t(labels.distinctId),
+          width: '200px',
+          render: row => (
+            <span style={{ overflowWrap: 'anywhere' }}>{row.distinctIds?.join(', ')}</span>
+          ),
+        },
+        {
+          id: 'duration',
+          label: t(labels.duration),
+          width: '100px',
+          render: row => formatDuration(row.duration || 0),
+        },
+        {
+          id: 'eventCount',
+          label: t(labels.actions),
+          width: '80px',
+          render: row => row.eventCount,
+        },
+        {
+          id: 'location',
+          label: t(labels.location),
+          render: row => (
+            <TypeIcon type="country" value={row.country}>
+              {row.city ? `${row.city}, ` : ''}
+              {formatValue(row.country, 'country')}
+            </TypeIcon>
+          ),
+        },
+        {
+          id: 'browser',
+          label: t(labels.browser),
+          width: '140px',
+          render: row => (
+            <TypeIcon type="browser" value={row.browser}>
+              {formatValue(row.browser, 'browser')}
+            </TypeIcon>
+          ),
+        },
+        {
+          id: 'os',
+          label: t(labels.os),
+          width: '140px',
+          render: row => (
+            <TypeIcon type="os" value={row.os}>
+              {formatValue(row.os, 'os')}
+            </TypeIcon>
+          ),
+        },
+        {
+          id: 'device',
+          label: t(labels.device),
+          width: '140px',
+          render: row => (
+            <TypeIcon type="device" value={row.device}>
+              {formatValue(row.device, 'device')}
+            </TypeIcon>
+          ),
+        },
+        {
+          id: 'createdAt',
+          label: t(labels.recorded),
+          width: '160px',
+          render: row => <DateDistance date={new Date(row.createdAt)} />,
+        },
+      ]}
+    />
   );
 }

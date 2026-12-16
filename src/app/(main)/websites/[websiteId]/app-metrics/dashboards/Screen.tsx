@@ -1,18 +1,8 @@
 'use client';
 
-import {
-  Button,
-  Column,
-  Form,
-  FormField,
-  FormSubmitButton,
-  Heading,
-  Loading,
-  Row,
-  Text,
-  TextField,
-} from '@umami/react-zen';
+import { Button, Field, Input, Stack, Text } from '@grafana/ui';
 import { useMemo, useState } from 'react';
+import { useForm } from 'react-hook-form';
 import { v4 as uuid } from 'uuid';
 import { BoardViewBody } from '@/app/(main)/boards/[boardId]/BoardViewBody';
 import { BoardProvider } from '@/app/(main)/boards/BoardProvider';
@@ -212,33 +202,41 @@ function NewDashboardForm({
   onCancel: () => void;
   onSubmit: (data: { name: string }) => void;
 }) {
+  const {
+    register,
+    handleSubmit,
+    formState: { errors },
+  } = useForm({ defaultValues: { name: '' } });
   return (
-    <Form onSubmit={onSubmit} error={error} defaultValues={{ name: '' }}>
-      <FormField
-        name="name"
-        label="Name"
-        rules={{
-          required: 'Required',
-          validate: value => !!value.trim() || 'Enter a dashboard name.',
-        }}
-      >
-        <TextField autoFocus autoComplete="off" maxLength={100} />
-      </FormField>
-      <Row
+    <form onSubmit={handleSubmit(onSubmit)}>
+      {error && (
+        <p className={styles.error} role="alert">
+          {error}
+        </p>
+      )}
+      <Field label="Name" invalid={!!errors.name} error={errors.name?.message}>
+        <Input
+          autoFocus
+          autoComplete="off"
+          maxLength={100}
+          {...register('name', {
+            required: 'Required',
+            validate: value => !!value.trim() || 'Enter a dashboard name.',
+          })}
+        />
+      </Field>
+      <div
         className={styles.formActions}
-        justifyContent="flex-end"
-        wrap="wrap"
-        gap="2"
-        paddingTop="3"
+        style={{ display: 'flex', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 8 }}
       >
-        <Button type="button" variant="quiet" isDisabled={isPending} onPress={onCancel}>
+        <Button variant="secondary" fill="text" disabled={isPending} onClick={onCancel}>
           Cancel
         </Button>
-        <FormSubmitButton variant="primary" isDisabled={isPending}>
+        <Button type="submit" disabled={isPending}>
           Create
-        </FormSubmitButton>
-      </Row>
-    </Form>
+        </Button>
+      </div>
+    </form>
   );
 }
 
@@ -280,7 +278,7 @@ function ImportDashboardForm({
         void submit();
       }}
     >
-      <Column gap="3">
+      <Stack direction="column" gap={1.5}>
         <label className={styles.fileField}>
           Dashboard export file (.json)
           <input
@@ -293,7 +291,7 @@ function ImportDashboardForm({
             }}
           />
         </label>
-        <Text size="sm" color="muted">
+        <Text variant="bodySmall" color="secondary">
           Use a version 1 Maap Board JSON export. TelemetryDeck exports are not supported.
         </Text>
         {error && (
@@ -301,15 +299,18 @@ function ImportDashboardForm({
             {error}
           </p>
         )}
-        <Row className={styles.formActions} justifyContent="flex-end" wrap="wrap" gap="2">
-          <Button type="button" variant="quiet" isDisabled={pending} onPress={onClose}>
+        <div
+          className={styles.formActions}
+          style={{ display: 'flex', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 8 }}
+        >
+          <Button variant="secondary" fill="text" disabled={pending} onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" variant="primary" isDisabled={!file || pending}>
+          <Button type="submit" disabled={!file || pending}>
             Import
           </Button>
-        </Row>
-      </Column>
+        </div>
+      </Stack>
     </form>
   );
 }
@@ -395,22 +396,28 @@ export default function DashboardsScreen({ websiteId }: { websiteId: string }) {
   const error = websiteError || boardsQuery.error;
 
   return (
-    <Column className={styles.screen} gap="4">
-      <Row
+    <div className={styles.screen} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <div
         className={styles.pageHeader}
-        justifyContent="space-between"
-        alignItems="center"
-        wrap="wrap"
-        gap="3"
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: 12,
+        }}
       >
-        <Column className={styles.titleBlock} gap="1">
-          <Heading as="h2" size="lg">
+        <div className={styles.titleBlock} style={{ display: 'grid', gap: 4 }}>
+          <Text element="h2" variant="h4">
             Dashboards
-          </Heading>
-          <Text color="muted">Build app-scoped views from Maap Board components.</Text>
-        </Column>
+          </Text>
+          <Text color="secondary">Build app-scoped views from Maap Board components.</Text>
+        </div>
         {canCreate && (
-          <Row className={styles.headerActions} alignItems="center" wrap="wrap" gap="2">
+          <div
+            className={styles.headerActions}
+            style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}
+          >
             <DialogButton
               icon={<Plus />}
               label="New Dashboard"
@@ -452,9 +459,9 @@ export default function DashboardsScreen({ websiteId }: { websiteId: string }) {
                 />
               )}
             </DialogButton>
-          </Row>
+          </div>
         )}
-      </Row>
+      </div>
 
       {boards.length > 0 && (
         <nav className={styles.boardBar} aria-label="Saved dashboards">
@@ -474,7 +481,9 @@ export default function DashboardsScreen({ websiteId }: { websiteId: string }) {
 
       <Panel className={styles.canvas} minHeight="440px">
         {loading ? (
-          <Loading placement="center" />
+          <Stack justifyContent="center" alignItems="center" minHeight="360px">
+            <progress aria-label="Loading" />
+          </Stack>
         ) : error ? (
           <EmptyPlaceholder
             title="Dashboards could not be loaded"
@@ -482,9 +491,10 @@ export default function DashboardsScreen({ websiteId }: { websiteId: string }) {
             minHeight="360px"
           >
             <Button
-              variant="outline"
-              isDisabled={boardsQuery.isFetching}
-              onPress={() => {
+              variant="secondary"
+              fill="outline"
+              disabled={boardsQuery.isFetching}
+              onClick={() => {
                 if (websiteError) {
                   void refetchWebsite();
                 } else {
@@ -496,22 +506,25 @@ export default function DashboardsScreen({ websiteId }: { websiteId: string }) {
             </Button>
           </EmptyPlaceholder>
         ) : selectedBoard ? (
-          <Column gap="4">
-            <Row
+          <Stack direction="column" gap={2}>
+            <div
               className={styles.boardHeader}
-              justifyContent="space-between"
-              alignItems="center"
-              wrap="wrap"
-              gap="3"
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                gap: 12,
+              }}
             >
-              <Column className={styles.titleBlock} gap="1">
-                <Heading as="h3" size="base">
+              <div className={styles.titleBlock} style={{ display: 'grid', gap: 4 }}>
+                <Text element="h3" variant="h5">
                   {selectedBoard.name}
-                </Heading>
+                </Text>
                 {selectedBoard.description && (
-                  <Text color="muted">{selectedBoard.description}</Text>
+                  <Text color="secondary">{selectedBoard.description}</Text>
                 )}
-              </Column>
+              </div>
               {canCreate && (
                 <LinkButton
                   className={styles.boardAction}
@@ -521,12 +534,12 @@ export default function DashboardsScreen({ websiteId }: { websiteId: string }) {
                   Design dashboard
                 </LinkButton>
               )}
-            </Row>
+            </div>
             <WebsiteControls websiteId={websiteId} allowDateFilter={false} />
             <BoardProvider key={selectedBoard.id} boardId={selectedBoard.id}>
               <BoardViewBody showEntityBadges={false} />
             </BoardProvider>
-          </Column>
+          </Stack>
         ) : (
           <EmptyPlaceholder
             icon={<Gauge />}
@@ -542,6 +555,6 @@ export default function DashboardsScreen({ websiteId }: { websiteId: string }) {
           />
         )}
       </Panel>
-    </Column>
+    </div>
   );
 }

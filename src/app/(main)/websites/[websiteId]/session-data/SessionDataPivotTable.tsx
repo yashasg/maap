@@ -1,5 +1,6 @@
 'use client';
-import { Column, DataColumn, DataTable, Row, Text } from '@umami/react-zen';
+
+import { Stack, Text } from '@grafana/ui';
 import { useMemo } from 'react';
 import { Avatar } from '@/components/common/Avatar';
 import { DateDistance } from '@/components/common/DateDistance';
@@ -7,13 +8,14 @@ import { Empty } from '@/components/common/Empty';
 import Link from '@/components/common/Link';
 import { LoadingPanel } from '@/components/common/LoadingPanel';
 import { Pager } from '@/components/common/Pager';
+import { RecordsTable } from '@/components/common/RecordsTable';
 import {
   useMessages,
   useMobile,
   useNavigation,
   useSessionDataPivotQuery,
 } from '@/components/hooks';
-import type { PropertyFilter } from '@/lib/types';
+import type { PropertyFilter, SessionDataPivotRow } from '@/lib/types';
 
 export function SessionDataPivotTable({
   websiteId,
@@ -45,27 +47,11 @@ export function SessionDataPivotTable({
   const tableData = useMemo(() => {
     if (!pivotQuery.data?.data) return [];
 
-    return pivotQuery.data.data.map(
-      (row: {
-        sessionId: string;
-        distinctId: string;
-        createdAt: string;
-        propertyKeys: string[];
-        propertyValues: string[];
-      }) => {
-        const flat: Record<string, any> = {
-          sessionId: row.sessionId,
-          distinctId: row.distinctId,
-          createdAt: row.createdAt,
-        };
-
-        row.propertyKeys.forEach((key, i) => {
-          flat[key] = row.propertyValues[i] ?? '';
-        });
-
-        return flat;
-      },
-    );
+    const rows: SessionDataPivotRow[] = pivotQuery.data.data;
+    return rows.map(({ propertyKeys, propertyValues, ...row }) => ({
+      ...row,
+      properties: new Map(propertyKeys.map((key, i) => [key, propertyValues[i]])),
+    }));
   }, [pivotQuery.data]);
 
   const tableQuery = useMemo(
@@ -80,38 +66,57 @@ export function SessionDataPivotTable({
   };
 
   const renderTruncatedText = (value: string) => (
-    <Row overflow="hidden" minWidth="0" width="100%">
-      <Text truncate title={value} style={{ maxWidth: '100%' }}>
-        {value}
-      </Text>
-    </Row>
+    <div style={{ display: 'flex', minWidth: '0', width: '100%', overflow: 'hidden' }}>
+      <span style={{ display: 'flex', minWidth: 0, maxWidth: '100%' }}>
+        <Text truncate title={value}>
+          {value}
+        </Text>
+      </span>
+    </div>
   );
 
   const renderTable = (displayMode: 'cards' | 'table') => (
-    <DataTable data={tableQuery?.data} style={{ width: '100%' }} displayMode={displayMode}>
-      <DataColumn id="session" label={t(labels.session)} width="72px">
-        {(row: any) => (
-          <Link href={updateParams({ session: row.sessionId })}>
-            <Avatar seed={row.sessionId} size={32} />
-          </Link>
-        )}
-      </DataColumn>
-      {propertyKeys.map(key => (
-        <DataColumn key={key} id={key} label={key} width="160px">
-          {(row: any) => renderTruncatedText(row[key] ?? '')}
-        </DataColumn>
-      ))}
-      <DataColumn id="distinctId" label="Distinct ID" width="220px">
-        {(row: any) => renderTruncatedText(row.distinctId || '')}
-      </DataColumn>
-      <DataColumn id="createdAt" label={t(labels.created)} width="180px">
-        {(row: any) => <DateDistance date={new Date(row.createdAt)} />}
-      </DataColumn>
-    </DataTable>
+    <RecordsTable
+      data={tableData}
+      getRowId={row => row.sessionId}
+      style={{ width: '100%' }}
+      displayMode={displayMode}
+      columns={[
+        {
+          id: 'session',
+          label: t(labels.session),
+          width: '72px',
+          render: row => (
+            <Link href={updateParams({ session: row.sessionId })}>
+              <Avatar seed={row.sessionId} size={32} />
+            </Link>
+          ),
+        },
+        ...propertyKeys.map(key => ({
+          id: `property:${key}`,
+          label: key,
+          width: '160px',
+          render: (row: (typeof tableData)[number]) =>
+            renderTruncatedText(row.properties.get(key) ?? ''),
+        })),
+        {
+          id: 'distinctId',
+          label: 'Distinct ID',
+          width: '220px',
+          render: row => renderTruncatedText(row.distinctId || ''),
+        },
+        {
+          id: 'createdAt',
+          label: t(labels.created),
+          width: '180px',
+          render: row => <DateDistance date={new Date(row.createdAt)} />,
+        },
+      ]}
+    />
   );
 
   return (
-    <Column gap="4" minWidth="0" width="100%" maxWidth="100%">
+    <Stack direction="column" gap={2} minWidth="0" width="100%" maxWidth="100%">
       <LoadingPanel
         data={tableQuery?.data}
         isLoading={pivotQuery.isLoading}
@@ -119,7 +124,7 @@ export function SessionDataPivotTable({
         error={pivotQuery.error}
         renderEmpty={() => <Empty />}
       >
-        <Column gap="4" minWidth="0" width="100%" maxWidth="100%">
+        <Stack direction="column" gap={2} minWidth="0" width="100%" maxWidth="100%">
           {isMobile ? (
             renderTable('cards')
           ) : (
@@ -132,17 +137,17 @@ export function SessionDataPivotTable({
             </div>
           )}
           {showPager && tableQuery && (
-            <Row marginTop="6">
+            <div style={{ display: 'flex', marginTop: 24 }}>
               <Pager
                 page={tableQuery.page}
                 pageSize={tableQuery.pageSize}
                 count={tableQuery.count}
                 onPageChange={handlePageChange}
               />
-            </Row>
+            </div>
           )}
-        </Column>
+        </Stack>
       </LoadingPanel>
-    </Column>
+    </Stack>
   );
 }

@@ -1,15 +1,7 @@
-import {
-  Button,
-  Column,
-  Form,
-  FormButtons,
-  FormField,
-  FormSubmitButton,
-  Loading,
-  Text,
-  TextField,
-} from '@umami/react-zen';
+import { Button, Field, Input, Stack, Text } from '@grafana/ui';
 import { useEffect, useState } from 'react';
+import { Controller, useForm } from 'react-hook-form';
+import { PageLoading } from '@/app/PageLoading';
 import { useMessages, useUpdateQuery, useWebsiteSegmentQuery } from '@/components/hooks';
 import { FieldFilters } from '@/components/input/FieldFilters';
 import { PropertyFilters } from '@/components/property-data/PropertyFilters';
@@ -32,7 +24,11 @@ export function SegmentEditForm({
   onSave?: () => void;
   onClose?: () => void;
 }) {
-  const { data } = useWebsiteSegmentQuery(websiteId, segmentId);
+  const {
+    data,
+    error: loadError,
+    isPlaceholderData,
+  } = useWebsiteSegmentQuery(websiteId, segmentId);
   const { t, labels, messages, getErrorMessage } = useMessages();
   const [currentMatch, setCurrentMatch] = useState<string>('all');
 
@@ -40,15 +36,28 @@ export function SegmentEditForm({
     setCurrentMatch((data?.parameters as any)?.match || 'all');
   }, [data]);
 
-  const { mutateAsync, error, isPending, touch, toast } = useUpdateQuery(
+  const { mutate, error, isPending, touch, toast } = useUpdateQuery(
     `/websites/${websiteId}/segments${segmentId ? `/${segmentId}` : ''}`,
     {
       type: 'segment',
     },
   );
 
-  const handleSubmit = async (formData: any) => {
-    await mutateAsync(
+  const {
+    register,
+    control,
+    handleSubmit,
+    formState: { errors },
+  } = useForm<{
+    name: string;
+    parameters: { filters: typeof filters; sessionPropertyFilters: SessionPropertyFilter[] };
+  }>({
+    values: segmentId ? data : undefined,
+    defaultValues: { name: '', parameters: { filters, sessionPropertyFilters } },
+  });
+
+  const submit = handleSubmit(formData => {
+    mutate(
       {
         ...formData,
         parameters: {
@@ -65,59 +74,57 @@ export function SegmentEditForm({
         },
       },
     );
-  };
-
-  if (segmentId && !data) {
-    return <Loading placement="absolute" />;
-  }
-
+  });
+  if (segmentId && loadError) return <div role="alert">{getErrorMessage(loadError)}</div>;
+  if (segmentId && (!data || isPlaceholderData)) return <PageLoading />;
   return (
-    <Form
-      onSubmit={handleSubmit}
-      defaultValues={data || { name: '', parameters: { filters, sessionPropertyFilters } }}
-      error={getErrorMessage(error)}
-    >
-      <Column gap="4">
-        <FormField name="name" label={t(labels.name)} rules={{ required: t(labels.required) }}>
-          <TextField autoFocus={!segmentId} />
-        </FormField>
+    <form onSubmit={submit}>
+      <Stack direction="column" gap={2}>
+        {error && <div role="alert">{getErrorMessage(error)}</div>}
+        <Field label={t(labels.name)} invalid={!!errors.name} error={errors.name?.message}>
+          <Input autoFocus={!segmentId} {...register('name', { required: t(labels.required) })} />
+        </Field>
         {showFilters && (
-          <Column gap="4">
-            <Column gap="1">
-              <Text weight="bold">{t(labels.filters)}</Text>
-              <FormField name="parameters.filters">
+          <>
+            <Text weight="bold">{t(labels.filters)}</Text>
+            <Controller
+              name="parameters.filters"
+              control={control}
+              render={({ field }) => (
                 <FieldFilters
                   websiteId={websiteId}
+                  value={field.value}
+                  onChange={field.onChange}
                   match={currentMatch}
                   onMatchChange={setCurrentMatch}
                 />
-              </FormField>
-            </Column>
+              )}
+            />
 
-            <Column gap="1">
-              <Text weight="bold">{t(labels.sessionData)}</Text>
-              <FormField name="parameters.sessionPropertyFilters">
-                {({ field }) => (
-                  <PropertyFilters
-                    source="session"
-                    websiteId={websiteId}
-                    value={field.value ?? []}
-                    onChange={field.onChange}
-                  />
-                )}
-              </FormField>
-            </Column>
-          </Column>
+            <Text weight="bold">{t(labels.sessionData)}</Text>
+            <Controller
+              name="parameters.sessionPropertyFilters"
+              control={control}
+              render={({ field }) => (
+                <PropertyFilters
+                  source="session"
+                  websiteId={websiteId}
+                  value={field.value ?? []}
+                  onChange={field.onChange}
+                />
+              )}
+            />
+          </>
         )}
-        <FormButtons>
-          <Button isDisabled={isPending} onPress={onClose}>
+        <Stack justifyContent="flex-end" gap={1.5}>
+          <Button variant="secondary" disabled={isPending} onClick={onClose}>
             {t(labels.cancel)}
           </Button>
-          <FormSubmitButton variant="primary" data-test="button-submit" isDisabled={isPending}>
+          <Button type="submit" data-test="button-submit" disabled={isPending}>
             {t(labels.save)}
-          </FormSubmitButton>
-        </FormButtons>
-      </Column>
-    </Form>
+          </Button>
+        </Stack>
+      </Stack>
+    </form>
   );
 }
