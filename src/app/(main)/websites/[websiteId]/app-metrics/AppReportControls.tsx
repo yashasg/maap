@@ -143,7 +143,12 @@ export function AppReportControls({
             disabled={refreshing}
             onClick={refresh}
           >
-            {refreshing ? t('refreshing') : label('refresh')}
+            <span
+              className={overview.refreshLabel}
+              data-alternate={refreshing ? label('refresh') : t('refreshing')}
+            >
+              <span>{refreshing ? t('refreshing') : label('refresh')}</span>
+            </span>
           </Button>
           {showTimezone && (
             <Modal isOpen title={label('timezone')} onDismiss={() => setShowTimezone(false)}>

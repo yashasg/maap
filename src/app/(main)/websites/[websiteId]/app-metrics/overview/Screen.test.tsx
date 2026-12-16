@@ -651,6 +651,10 @@ test('refreshes both periods without hiding loaded results or allowing duplicate
   expect(button).toHaveAttribute('aria-busy', 'true');
   expect(button).toHaveTextContent('Refreshing…');
   expect(screen.getByRole('listbox')).toBeVisible();
+  overviewState.isFetching = false;
+  rerender(<OverviewScreen websiteId="website-1" />);
+  expect(button).toBeEnabled();
+  expect(button).toHaveTextContent(/^Refresh$/);
 });
 
 test('shows explicit period comparison labels, KPI deltas, paired chart data, and non-causality reminder', async () => {
@@ -683,18 +687,21 @@ test('shows explicit period comparison labels, KPI deltas, paired chart data, an
   expect(within(table).getByText('Nov 16: 1')).toBeVisible();
 });
 
-test('renders timeline annotations when present and omits them when empty', async () => {
-  const { unmount } = render(<OverviewScreen websiteId="website-1" />);
+test('keeps the table action usable as timeline annotations arrive independently', async () => {
+  const { user, rerender } = render(<OverviewScreen websiteId="website-1" />);
   expect(screen.queryByRole('list', { name: 'Timeline markers' })).not.toBeInTheDocument();
-  unmount();
+  const action = screen.getByRole('button', { name: 'View daily data table' });
+  action.focus();
 
   overviewState.annotations = [
     { id: 'ann-1', date: '2026-11-19T18:00:00.000Z', note: 'Shipped v2.0.0' },
   ];
-  const { user } = render(<OverviewScreen websiteId="website-1" />);
+  rerender(<OverviewScreen websiteId="website-1" />);
+  expect(action).toHaveFocus();
   const markers = screen.getByRole('list', { name: 'Timeline markers' });
+  expect(action).toAppearBefore(markers);
   expect(markers).toHaveTextContent('Nov 19 — Shipped v2.0.0');
-  await user.click(screen.getByText('View daily data table'));
+  await user.keyboard('{Enter}');
   const table = screen.getByRole('table');
   expect(within(table).getAllByRole('columnheader')).toHaveLength(3);
   expect(within(table).getByRole('cell', { name: 'Shipped v2.0.0' })).toHaveAttribute(
