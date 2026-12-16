@@ -23,6 +23,20 @@ beforeEach(() => {
   get.mockReset().mockReturnValue(new Promise(() => {}));
 });
 
+test('distinguishes unsupported widgets, missing websites and standalone text without fetching', () => {
+  render(
+    <>
+      <BoardComponentRenderer config={{ type: 'RetiredWidget' }} />
+      <BoardComponentRenderer config={{ type: 'EventStatCard' }} />
+      <BoardComponentRenderer config={{ type: 'TextBlock', props: { text: 'Board notes' } }} />
+    </>,
+  );
+  expect(screen.getByText('Unknown component: RetiredWidget')).toBeVisible();
+  expect(screen.getByText('Select a website')).toBeVisible();
+  expect(screen.getByText('Board notes')).toBeVisible();
+  expect(get).not.toHaveBeenCalled();
+});
+
 test('combines sparse dashboard filters with each side of a ratio, series and breakdowns', () => {
   const local = [{ property: 'platform', operator: 'eq', value: 'web' }];
   const dimension = { eventName: 'finish', propertyName: 'duration' };

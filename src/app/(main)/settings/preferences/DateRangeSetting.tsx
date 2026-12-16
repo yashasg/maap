@@ -1,4 +1,4 @@
-import { Button, Row } from '@umami/react-zen';
+import { Button } from '@grafana/ui';
 import { useState } from 'react';
 import { useMessages } from '@/components/hooks';
 import { DateFilter } from '@/components/input/DateFilter';
@@ -20,13 +20,15 @@ export function DateRangeSetting() {
   };
 
   return (
-    <Row gap="3">
+    <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
       <DateFilter
         value={date}
         onChange={handleChange}
         buttonProps={{ style: { minWidth: '250px' } }}
       />
-      <Button onPress={handleReset}>{t(labels.reset)}</Button>
-    </Row>
+      <Button variant="secondary" onClick={handleReset}>
+        {t(labels.reset)}
+      </Button>
+    </div>
   );
 }

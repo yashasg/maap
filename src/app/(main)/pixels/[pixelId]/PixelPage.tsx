@@ -1,5 +1,4 @@
 'use client';
-import { Column, Grid } from '@umami/react-zen';
 import { PixelControls } from '@/app/(main)/pixels/[pixelId]/PixelControls';
 import { PixelHeader } from '@/app/(main)/pixels/[pixelId]/PixelHeader';
 import { PixelMetricsBar } from '@/app/(main)/pixels/[pixelId]/PixelMetricsBar';
@@ -21,8 +20,8 @@ export function PixelPage({
 }) {
   return (
     <PixelProvider pixelId={pixelId}>
-      <Grid width="100%" height="100%">
-        <Column margin="2">
+      <div style={{ display: 'grid', width: '100%', height: '100%' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', margin: 8 }}>
           <PageBody gap>
             <PixelHeader showActions={showHeaderActions} />
             <PixelControls pixelId={pixelId} />
@@ -33,8 +32,8 @@ export function PixelPage({
             <PixelPanels pixelId={pixelId} />
           </PageBody>
           <ExpandedViewModal websiteId={pixelId} excludedIds={excludedIds} />
-        </Column>
-      </Grid>
+        </div>
+      </div>
     </PixelProvider>
   );
 }

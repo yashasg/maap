@@ -1,6 +1,6 @@
 'use client';
 
-import { Button, Loading } from '@umami/react-zen';
+import { Button, Spinner } from '@grafana/ui';
 import { useCallback, useMemo } from 'react';
 import { DistributionBarChart } from '@/components/charts/DistributionBarChart';
 import { PieChart } from '@/components/charts/PieChart';
@@ -113,7 +113,7 @@ export function EventPropertyBreakdown({
   if (query.isLoading) {
     return (
       <div className={styles.state} role="status" aria-label="Loading event property breakdown">
-        <Loading icon="dots" placement="center" />
+        <Spinner />
       </div>
     );
   }
@@ -127,7 +127,7 @@ export function EventPropertyBreakdown({
         description={errorInfo.description}
       >
         {errorInfo.retryable && query.refetch && (
-          <Button size="sm" variant="quiet" onPress={() => query.refetch()}>
+          <Button size="sm" fill="text" onClick={() => query.refetch()}>
             Try again
           </Button>
         )}

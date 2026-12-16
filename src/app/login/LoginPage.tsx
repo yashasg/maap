@@ -1,7 +1,7 @@
 'use client';
-import { Column, Loading } from '@umami/react-zen';
 import { usePathname, useRouter } from 'next/navigation';
 import { type PropsWithChildren, useEffect } from 'react';
+import { PageLoading } from '@/app/PageLoading';
 import { useLoginQuery } from '@/components/hooks';
 import { LogoutPage } from '../logout/LogoutPage';
 import { LoginForm } from './LoginForm';
@@ -17,19 +17,21 @@ export function LoginPageWrapper({ children }: PropsWithChildren) {
   }, [user, router]);
 
   if (isLoading || user) {
-    return <Loading placement="absolute" />;
+    return <PageLoading />;
   }
 
   return (
-    <Column
-      alignItems="center"
-      justifyContent="flex-start"
-      height="100vh"
-      backgroundColor="surface-raised"
-      style={{ paddingTop: '15vh' }}
+    <main
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        minHeight: '100vh',
+        paddingTop: '15vh',
+      }}
     >
       {children}
-    </Column>
+    </main>
   );
 }
 

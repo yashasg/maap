@@ -1,5 +1,5 @@
-import { Loading } from '@umami/react-zen';
 import { createContext, type ReactNode } from 'react';
+import { PageLoading } from '@/app/PageLoading';
 import { useUserQuery } from '@/components/hooks/queries/useUserQuery';
 import type { User } from '@/generated/prisma/client';
 
@@ -9,7 +9,7 @@ export function UserProvider({ userId, children }: { userId: string; children: R
   const { data: user, isFetching, isLoading } = useUserQuery(userId);
 
   if (isFetching && isLoading) {
-    return <Loading placement="absolute" />;
+    return <PageLoading />;
   }
 
   if (!user) {

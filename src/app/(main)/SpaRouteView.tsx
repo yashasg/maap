@@ -1,9 +1,7 @@
 'use client';
 import { usePathname } from 'next/navigation';
-import { type ComponentType, type ReactNode, useContext, useEffect } from 'react';
-import { LinkEditPage } from '@/app/(main)/links/[linkId]/edit/LinkEditPage';
+import { type ComponentType, lazy, type ReactNode, Suspense, useContext, useEffect } from 'react';
 import { LinkPage } from '@/app/(main)/links/[linkId]/LinkPage';
-import { PixelEditPage } from '@/app/(main)/pixels/[pixelId]/edit/PixelEditPage';
 import { PixelPage } from '@/app/(main)/pixels/[pixelId]/PixelPage';
 import { AttributionPage } from '@/app/(main)/websites/[websiteId]/(reports)/attribution/AttributionPage';
 import { BreakdownPage } from '@/app/(main)/websites/[websiteId]/(reports)/breakdown/BreakdownPage';
@@ -23,6 +21,7 @@ import { SessionsPage } from '@/app/(main)/websites/[websiteId]/sessions/Session
 import { SettingsPage } from '@/app/(main)/websites/[websiteId]/settings/SettingsPage';
 import { WebsiteLayout } from '@/app/(main)/websites/[websiteId]/WebsiteLayout';
 import NotFound from '@/app/not-found';
+import { PageLoading } from '@/app/PageLoading';
 import {
   SpaNavigationContext,
   SpaNavigationRegisterContext,
@@ -30,10 +29,6 @@ import {
 import { AdminLayout } from './admin/AdminLayout';
 import { AdminTeamPage } from './admin/teams/[teamId]/AdminTeamPage';
 import { UserPage } from './admin/users/[userId]/UserPage';
-import { BoardDesignPage } from './boards/[boardId]/BoardEditPage';
-import { BoardViewPage } from './boards/[boardId]/BoardViewPage';
-import { BoardEditPage } from './boards/[boardId]/edit/BoardEditPage';
-import { TestConsolePage } from './console/[websiteId]/TestConsolePage';
 import { SettingsLayout } from './settings/SettingsLayout';
 import { TeamSettingsPage } from './settings/teams/[teamId]/TeamSettingsPage';
 import { WebsiteSettingsPage } from './settings/websites/[websiteId]/WebsiteSettingsPage';
@@ -47,6 +42,25 @@ import { GoogleAdsPage } from './websites/[websiteId]/google-ads/GoogleAdsPage';
 import { ReplayPlayback } from './websites/[websiteId]/replays/[replayId]/ReplayPlayback';
 import { ReplaysPage } from './websites/[websiteId]/replays/ReplaysPage';
 import { SearchConsolePage } from './websites/[websiteId]/search-console/SearchConsolePage';
+
+const LinkEditPage = lazy(async () => ({
+  default: (await import('./links/[linkId]/edit/LinkEditPage')).LinkEditPage,
+}));
+const PixelEditPage = lazy(async () => ({
+  default: (await import('./pixels/[pixelId]/edit/PixelEditPage')).PixelEditPage,
+}));
+const BoardDesignPage = lazy(async () => ({
+  default: (await import('./boards/[boardId]/BoardEditPage')).BoardDesignPage,
+}));
+const BoardViewPage = lazy(async () => ({
+  default: (await import('./boards/[boardId]/BoardViewPage')).BoardViewPage,
+}));
+const BoardEditPage = lazy(async () => ({
+  default: (await import('./boards/[boardId]/edit/BoardEditPage')).BoardEditPage,
+}));
+const TestConsolePage = lazy(async () => ({
+  default: (await import('./console/[websiteId]/TestConsolePage')).TestConsolePage,
+}));
 
 const WEBSITE_PAGES: Record<string, ComponentType<{ websiteId: string }>> = {
   '': PropertyHome,
@@ -81,7 +95,9 @@ export function SpaRouteView({ children }: { children: ReactNode }) {
 
   return (
     <SpaNavigationContext.Provider value={true}>
-      <RouteView>{children}</RouteView>
+      <Suspense fallback={<PageLoading />}>
+        <RouteView>{children}</RouteView>
+      </Suspense>
     </SpaNavigationContext.Provider>
   );
 }

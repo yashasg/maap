@@ -1,9 +1,7 @@
-import { Button, Column, Heading, Row, Text } from '@umami/react-zen';
+import { Button } from '@grafana/ui';
 import { useState } from 'react';
-import { IconLabel } from '@/components/common/IconLabel';
 import { LoadingPanel } from '@/components/common/LoadingPanel';
 import { useLinkSharesQuery, useMessages } from '@/components/hooks';
-import { Plus } from '@/components/icons';
 import { SimpleShareCreateForm } from '@/components/share/SimpleShareCreateForm';
 import { SimpleSharesTable } from '@/components/share/SimpleSharesTable';
 
@@ -33,15 +31,15 @@ function LinkShareFormContent({
   const showCreateForm = isCreating;
 
   return (
-    <Column gap="4">
-      <Row justifyContent="space-between" alignItems="center">
-        <Heading>{t(labels.share)}</Heading>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <h2 style={{ fontSize: '1rem', fontWeight: 600 }}>{t(labels.share)}</h2>
         {!isCreating && (
-          <Button variant="primary" onPress={() => setIsCreating(true)}>
-            <IconLabel icon={<Plus size={16} />} label={t(labels.add)} />
+          <Button icon="plus" onClick={() => setIsCreating(true)}>
+            {t(labels.add)}
           </Button>
         )}
-      </Row>
+      </div>
       {showCreateForm && (
         <SimpleShareCreateForm
           createPath={`/links/${linkId}/shares`}
@@ -49,13 +47,13 @@ function LinkShareFormContent({
           onCancel={() => setIsCreating(false)}
         />
       )}
-      {hasShares && <Text>{t(messages.shareUrl)}</Text>}
+      {hasShares && <span>{t(messages.shareUrl)}</span>}
       {!showCreateForm &&
         (hasShares ? (
           <SimpleSharesTable data={shares} />
         ) : (
-          <Text color="muted">{t(messages.noDataAvailable)}</Text>
+          <span style={{ color: 'var(--zen-fg-muted)' }}>{t(messages.noDataAvailable)}</span>
         ))}
-    </Column>
+    </div>
   );
 }

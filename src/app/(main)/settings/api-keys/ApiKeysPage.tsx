@@ -1,5 +1,4 @@
 'use client';
-import { Column } from '@umami/react-zen';
 import { PageBody } from '@/components/common/PageBody';
 import { PageHeader } from '@/components/common/PageHeader';
 import { Panel } from '@/components/common/Panel';
@@ -17,14 +16,14 @@ export function ApiKeysPage() {
 
   return (
     <PageBody>
-      <Column gap="6">
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
         <PageHeader title={t(labels.apiKeys)}>
           <ApiKeyAddButton />
         </PageHeader>
         <Panel>
           <ApiKeysTable />
         </Panel>
-      </Column>
+      </div>
     </PageBody>
   );
 }

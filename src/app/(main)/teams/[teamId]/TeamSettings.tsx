@@ -1,4 +1,3 @@
-import { Column, Heading, Row } from '@umami/react-zen';
 import { TeamLeaveButton } from '@/app/(main)/teams/TeamLeaveButton';
 import { PageHeader } from '@/components/common/PageHeader';
 import { Panel } from '@/components/common/Panel';
@@ -32,7 +31,7 @@ export function TeamSettings({ teamId }: { teamId: string }) {
       user.role !== ROLES.viewOnly);
 
   return (
-    <Column gap="6">
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
       <PageHeader title={team?.name} icon={<Users />}>
         {!isTeamOwner && !isAdmin && <TeamLeaveButton teamId={team.id} teamName={team.name} />}
       </PageHeader>
@@ -40,10 +39,10 @@ export function TeamSettings({ teamId }: { teamId: string }) {
         <TeamEditForm teamId={teamId} allowEdit={canEdit} showAccessCode={canEdit} />
       </Panel>
       <Panel>
-        <Row alignItems="center" justifyContent="space-between">
-          <Heading size="base">{t(labels.members)}</Heading>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <h2 style={{ fontWeight: 600 }}>{t(labels.members)}</h2>
           {isAdmin && <TeamsMemberAddButton teamId={teamId} />}
-        </Row>
+        </div>
         <TeamMembersDataTable teamId={teamId} allowEdit={canEdit} />
       </Panel>
       {isAdmin && (
@@ -56,6 +55,6 @@ export function TeamSettings({ teamId }: { teamId: string }) {
           <TeamManage teamId={teamId} />
         </Panel>
       )}
-    </Column>
+    </div>
   );
 }

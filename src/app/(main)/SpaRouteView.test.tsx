@@ -26,6 +26,15 @@ vi.mock('./websites/[websiteId]/errors/[issueId]/ErrorIssuePage', () => ({
 vi.mock('./websites/[websiteId]/(reports)/performance/PerformancePage', () => ({
   PerformancePage: () => <h1>Core Web Vitals</h1>,
 }));
+vi.mock('./boards/[boardId]/BoardEditPage', () => ({
+  BoardDesignPage: ({ boardId }: { boardId: string }) => <h1>Design {boardId}</h1>,
+}));
+vi.mock('./boards/[boardId]/edit/BoardEditPage', () => ({
+  BoardEditPage: ({ boardId }: { boardId: string }) => <h1>Edit {boardId}</h1>,
+}));
+vi.mock('./boards/[boardId]/BoardViewPage', () => ({
+  BoardViewPage: ({ boardId }: { boardId: string }) => <h1>View {boardId}</h1>,
+}));
 vi.mock('./MobileNav', () => ({ MobileNav: () => null }));
 vi.mock('./SideNav', () => ({ SideNav: () => <aside>SideNav</aside> }));
 vi.mock('./UpdateNotice', () => ({ UpdateNotice: () => null }));
@@ -96,6 +105,22 @@ test.each([
   expect(screen.getByRole('heading', { name: title })).toBeVisible();
 });
 
+test.each([
+  ['', 'View'],
+  ['/edit', 'Edit'],
+  ['/design', 'Design'],
+])('loads the team board%s route without replacing the shell', async (suffix, action) => {
+  render(
+    <App>
+      <SpaRouteView>Workspace</SpaRouteView>
+    </App>,
+    { route: `/teams/${teamId}/boards/${websiteA}${suffix}` },
+  );
+  expect(screen.getByRole('status', { name: 'Loading' })).toBeVisible();
+  expect(await screen.findByRole('heading', { name: `${action} ${websiteA}` })).toBeVisible();
+  expect(mocks.topNavMounts).toBe(1);
+});
+
 test('TopNav switches apps and returns to /websites via history.pushState without unmounting TopNav', async () => {
   const pushSpy = vi.spyOn(window.history, 'pushState');
   const queryClient = createTestQueryClient();
@@ -156,7 +181,7 @@ test('shows loading on a cold property load and keeps TopNav mounted when switch
     { route: `/websites/${websiteB}` },
   );
 
-  expect(document.querySelector('[data-slot="loading"]')).toBeVisible();
+  expect(screen.getByRole('status', { name: 'Loading' })).toBeVisible();
   expect(mocks.topNavMounts).toBe(0);
   unmount();
 

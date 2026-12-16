@@ -15,6 +15,7 @@ import {
 import { NumericPropertyStats } from './NumericPropertyStats';
 
 const mocks = vi.hoisted(() => ({
+  retry: vi.fn(),
   breakdown: [] as Array<{ value: string | null; total: number }>,
   breakdownError: null as Error | null,
   eventCounts: {
@@ -108,7 +109,12 @@ vi.mock('@/components/hooks/queries/usePropertyNumericStatsQuery', () => ({
 vi.mock('@/components/hooks/queries/useAnalyticsQuery', () => ({
   useAnalyticsQuery: (_path: string, params: { dimension?: string }) => {
     if (mocks.appMode === 'error') {
-      return { data: undefined, error: new Error('failed'), isLoading: false };
+      return {
+        data: undefined,
+        error: new Error('failed'),
+        isLoading: false,
+        refetch: mocks.retry,
+      };
     }
 
     return {
@@ -316,8 +322,8 @@ test('renders numeric stats with measured zeros and separates missing samples', 
   expect(screen.queryByText('Average')).not.toBeInTheDocument();
 });
 
-test('renders app version and build reports plus empty and error states', () => {
-  const { rerender } = render(
+test('renders app version and build reports and retries a failed report', async () => {
+  const { rerender, user } = render(
     <AppReportPanel websiteId="website-1" report="versions" dimension="appVersion" />,
   );
   expect(screen.getByText('App Versions')).toBeInTheDocument();
@@ -335,6 +341,8 @@ test('renders app version and build reports plus empty and error states', () => 
   mocks.appMode = 'error';
   rerender(<AppReportPanel websiteId="website-1" report="versions" />);
   expect(screen.getByText('Could not load versions report')).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Try again' }));
+  expect(mocks.retry).toHaveBeenCalledTimes(1);
 });
 
 test('passes event names, property filters, and grouping to the events series query', () => {

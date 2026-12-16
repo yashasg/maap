@@ -1,4 +1,3 @@
-import { Column, Heading, Row, Text } from '@umami/react-zen';
 import { Empty } from '@/components/common/Empty';
 import { Panel } from '@/components/common/Panel';
 import { useBoard } from '@/components/hooks';
@@ -35,29 +34,43 @@ export function BoardViewColumn({
 
   return (
     <Panel height="100%">
-      {showBadge ? (
-        <Row justifyContent={title ? 'space-between' : 'flex-end'} alignItems="center">
-          {title && <Heading>{title}</Heading>}
-          <BoardEntityBadge {...entityBadge} />
-        </Row>
-      ) : (
-        title && <Heading>{title}</Heading>
+      {(title || showBadge) && (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: title ? 'space-between' : 'flex-end',
+            flexWrap: 'wrap',
+            gap: 8,
+          }}
+        >
+          {title && (
+            <h2 style={{ fontSize: '1rem', fontWeight: 600, overflowWrap: 'anywhere' }}>{title}</h2>
+          )}
+          {showBadge && <BoardEntityBadge {...entityBadge} />}
+        </div>
       )}
-      {description && <Text color="muted">{description}</Text>}
-      <Column width="100%" height="100%" style={{ minHeight: 0 }}>
-        <Column width="100%" flexGrow={1} style={{ minHeight: 0 }}>
-          {!isLoading &&
-            (isUnavailable ? (
-              <Empty message="Selected item is no longer available." />
-            ) : (
-              <BoardComponentRenderer
-                config={component}
-                websiteId={entityId}
-                entityType={entityType}
-              />
-            ))}
-        </Column>
-      </Column>
+      {description && <p style={{ color: 'var(--zen-fg-muted)' }}>{description}</p>}
+      <div
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          width: '100%',
+          height: '100%',
+          minHeight: 0,
+        }}
+      >
+        {!isLoading &&
+          (isUnavailable ? (
+            <Empty message="Selected item is no longer available." />
+          ) : (
+            <BoardComponentRenderer
+              config={component}
+              websiteId={entityId}
+              entityType={entityType}
+            />
+          ))}
+      </div>
     </Panel>
   );
 }

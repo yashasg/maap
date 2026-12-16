@@ -1,4 +1,3 @@
-import { Row } from '@umami/react-zen';
 import { PageHeader } from '@/components/common/PageHeader';
 import { useLoginQuery, useMessages } from '@/components/hooks';
 import { ROLES } from '@/lib/constants';
@@ -17,10 +16,10 @@ export function TeamsHeader({
 
   return (
     <PageHeader title={t(labels.teams)}>
-      <Row gap="3">
+      <div style={{ display: 'flex', gap: 12 }}>
         {allowJoin && <TeamsJoinButton />}
         {allowCreate && user.role !== ROLES.viewOnly && <TeamsAddButton />}
-      </Row>
+      </div>
     </PageHeader>
   );
 }

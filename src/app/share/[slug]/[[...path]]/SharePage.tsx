@@ -1,8 +1,7 @@
 'use client';
 import { Column, Grid, Row, useTheme } from '@umami/react-zen';
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
-import { BoardViewPage } from '@/app/(main)/boards/[boardId]/BoardViewPage';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { LinkPage } from '@/app/(main)/links/[linkId]/LinkPage';
 import { PixelPage } from '@/app/(main)/pixels/[pixelId]/PixelPage';
 import { AttributionPage } from '@/app/(main)/websites/[websiteId]/(reports)/attribution/AttributionPage';
@@ -21,6 +20,8 @@ import { SessionsPage } from '@/app/(main)/websites/[websiteId]/sessions/Session
 import { WebsiteHeader } from '@/app/(main)/websites/[websiteId]/WebsiteHeader';
 import { WebsitePage } from '@/app/(main)/websites/[websiteId]/WebsitePage';
 import { WebsiteProvider } from '@/app/(main)/websites/WebsiteProvider';
+import { GrafanaTheme } from '@/app/GrafanaTheme';
+import { PageLoading } from '@/app/PageLoading';
 import { PageBody } from '@/components/common/PageBody';
 import { useShare } from '@/components/hooks';
 import { MobileMenuButton } from '@/components/input/MobileMenuButton';
@@ -28,6 +29,10 @@ import { ENTITY_TYPE } from '@/lib/constants';
 import { getShareTheme } from '@/lib/share';
 import { ShareFooter } from './ShareFooter';
 import { ShareNav } from './ShareNav';
+
+const BoardViewPage = lazy(async () => ({
+  default: (await import('@/app/(main)/boards/[boardId]/BoardViewPage')).BoardViewPage,
+}));
 
 const PAGE_COMPONENTS: Record<string, React.ComponentType<{ websiteId: string }>> = {
   '': WebsitePage,
@@ -60,6 +65,14 @@ function getSharePath(pathname: string) {
 }
 
 export function SharePage() {
+  return (
+    <GrafanaTheme>
+      <ShareContent />
+    </GrafanaTheme>
+  );
+}
+
+function ShareContent() {
   const [navCollapsed, setNavCollapsed] = useState(
     () => typeof window !== 'undefined' && localStorage.getItem('share:navCollapsed') === 'true',
   );
@@ -107,7 +120,7 @@ export function SharePage() {
   if (entityPage) {
     return (
       <Column>
-        {entityPage}
+        <Suspense fallback={<PageLoading />}>{entityPage}</Suspense>
         <ShareFooter />
       </Column>
     );

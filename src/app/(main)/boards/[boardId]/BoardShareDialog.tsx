@@ -1,10 +1,8 @@
-import { Button, Column, Heading, Row, Text } from '@umami/react-zen';
+import { Button } from '@grafana/ui';
 import { useState } from 'react';
 import { Empty } from '@/components/common/Empty';
-import { IconLabel } from '@/components/common/IconLabel';
 import { LoadingPanel } from '@/components/common/LoadingPanel';
 import { useBoardSharesQuery, useMessages } from '@/components/hooks';
-import { Plus } from '@/components/icons';
 import { BoardShareCreateForm } from './BoardShareCreateForm';
 import { BoardSharesTable } from './BoardSharesTable';
 
@@ -34,15 +32,15 @@ function BoardShareDialogContent({
   const showCreateForm = isCreating;
 
   return (
-    <Column gap="4">
-      <Row justifyContent="space-between" alignItems="center">
-        <Heading>{t(labels.share)}</Heading>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <h2 style={{ fontSize: '1rem', fontWeight: 600 }}>{t(labels.share)}</h2>
         {!isCreating && (
-          <Button variant="primary" onPress={() => setIsCreating(true)}>
-            <IconLabel icon={<Plus size={16} />} label={t(labels.add)} />
+          <Button icon="plus" onClick={() => setIsCreating(true)}>
+            {t(labels.add)}
           </Button>
         )}
-      </Row>
+      </div>
       {showCreateForm && (
         <BoardShareCreateForm
           boardId={boardId}
@@ -50,13 +48,8 @@ function BoardShareDialogContent({
           onCancel={() => setIsCreating(false)}
         />
       )}
-      {hasShares && <Text>{t(messages.shareUrl)}</Text>}
-      {!showCreateForm &&
-        (hasShares ? (
-          <BoardSharesTable data={shares} />
-        ) : (
-          <Empty />
-        ))}
-    </Column>
+      {hasShares && <span>{t(messages.shareUrl)}</span>}
+      {!showCreateForm && (hasShares ? <BoardSharesTable data={shares} /> : <Empty />)}
+    </div>
   );
 }

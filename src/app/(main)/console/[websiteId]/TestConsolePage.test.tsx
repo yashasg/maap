@@ -28,6 +28,14 @@ test('console clicks and remounts never install collectors or send production an
     expect(screen.getByRole('heading', { name: 'Local events (1)' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Run script' }));
     expect(screen.getByRole('heading', { name: 'Local events (4)' })).toBeInTheDocument();
+    await user.click(screen.getByText('Button with div'));
+    expect(screen.getByRole('heading', { name: 'Local events (5)' })).toBeInTheDocument();
+    expect(
+      JSON.parse(screen.getByLabelText('Local events').textContent).at(-1).payload,
+    ).toMatchObject({
+      name: 'button-click',
+      data: { name: 'bob', id: '123' },
+    });
     await user.click(screen.getByRole('button', { name: 'Run identify' }));
     await user.click(screen.getByRole('button', { name: 'Revenue script' }));
     expect(
