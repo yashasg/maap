@@ -1,5 +1,5 @@
 'use client';
-import { Button } from '@grafana/ui';
+import { Button, Text } from '@grafana/ui';
 import { type MouseEvent, useState } from 'react';
 import Link from '@/components/common/Link';
 import { PageBody } from '@/components/common/PageBody';
@@ -153,7 +153,9 @@ export function TestConsolePage({ websiteId }: { websiteId: string }) {
               }}
             >
               <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                <h2 style={{ fontSize: '1rem', fontWeight: 600 }}>Page links</h2>
+                <Text element="h2" variant="h6">
+                  Page links
+                </Text>
                 <div>
                   <Link
                     href={`/console/${websiteId}?page=1`}
@@ -187,7 +189,9 @@ export function TestConsolePage({ websiteId }: { websiteId: string }) {
                 </div>
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                <h2 style={{ fontSize: '1rem', fontWeight: 600 }}>Click events</h2>
+                <Text element="h2" variant="h6">
+                  Click events
+                </Text>
                 <Button id="send-event-button" data-umami-event="button-click">
                   Send event
                 </Button>
@@ -223,7 +227,9 @@ export function TestConsolePage({ websiteId }: { websiteId: string }) {
                 </div>
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                <h2 style={{ fontSize: '1rem', fontWeight: 600 }}>Javascript events</h2>
+                <Text element="h2" variant="h6">
+                  Javascript events
+                </Text>
                 <Button id="manual-button" onClick={handleRunScript}>
                   Run script
                 </Button>
@@ -237,7 +243,9 @@ export function TestConsolePage({ websiteId }: { websiteId: string }) {
             </div>
           </div>
         </Panel>
-        <h2 style={{ fontSize: '1rem', fontWeight: 600 }}>Local events ({events.length})</h2>
+        <Text element="h2" variant="h6">
+          Local events ({events.length})
+        </Text>
         <Panel>
           <pre
             aria-label="Local events"

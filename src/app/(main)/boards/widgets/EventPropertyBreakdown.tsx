@@ -1,6 +1,6 @@
 'use client';
 
-import { Button } from '@grafana/ui';
+import { Button, useTheme2 } from '@grafana/ui';
 import { useCallback, useMemo } from 'react';
 import { clientComponent } from '@/app/clientComponent';
 import { EmptyPlaceholder } from '@/components/common/EmptyPlaceholder';
@@ -8,7 +8,7 @@ import { useApi } from '@/components/hooks/useApi';
 import { useDateParameters } from '@/components/hooks/useDateParameters';
 import { useFilterParameters } from '@/components/hooks/useFilterParameters';
 import { ListTable } from '@/components/metrics/ListTable';
-import { CHART_COLORS } from '@/lib/constants';
+import { getSeriesColors } from '@/lib/colors';
 import { formatLongNumber } from '@/lib/format';
 import type { EventFilterSpec } from '@/lib/types';
 import styles from './BoardTelemetryWidgets.module.css';
@@ -96,24 +96,21 @@ export function EventPropertyBreakdown({
     [rows],
   );
 
-  const chartData = useMemo(
-    () =>
-      display === 'donut'
-        ? {
-            labels: displayedRows.map(row => row.label),
-            datasets: [
-              {
-                data: displayedRows.map(row => row.count),
-                backgroundColor: displayedRows.map(
-                  (_, index) => CHART_COLORS[index % CHART_COLORS.length],
-                ),
-                borderWidth: 0,
-              },
-            ],
-          }
-        : undefined,
-    [display, displayedRows],
-  );
+  const theme = useTheme2();
+  const chartData = useMemo(() => {
+    if (display !== 'donut') return;
+    const palette = getSeriesColors(theme);
+    return {
+      labels: displayedRows.map(row => row.label),
+      datasets: [
+        {
+          data: displayedRows.map(row => row.count),
+          backgroundColor: displayedRows.map((_, index) => palette[index % palette.length]),
+          borderWidth: 0,
+        },
+      ],
+    };
+  }, [display, displayedRows, theme]);
 
   if (!eventName || !propertyName) {
     return (
@@ -184,7 +181,7 @@ export function EventPropertyBreakdown({
             renderLabel={renderLabel}
           />
         </div>
-      ) : display === 'donut' ? (
+      ) : chartData ? (
         <div className={styles.donutLayout}>
           <PieChart type="doughnut" chartData={chartData} height="260px" />
           <ul className={styles.legend} aria-label={`${propertyName} breakdown`}>
@@ -192,7 +189,7 @@ export function EventPropertyBreakdown({
               <li className={styles.legendRow} key={row.label}>
                 <span
                   className={styles.swatch}
-                  style={{ backgroundColor: CHART_COLORS[index % CHART_COLORS.length] }}
+                  style={{ backgroundColor: chartData.datasets[0].backgroundColor[index] }}
                   aria-hidden="true"
                 />
                 <span className={styles.truncate} title={row.label}>

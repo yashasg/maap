@@ -1,4 +1,4 @@
-import { Button } from '@grafana/ui';
+import { Button, Text } from '@grafana/ui';
 import { useState } from 'react';
 import { LoadingPanel } from '@/components/common/LoadingPanel';
 import { useLinkSharesQuery, useMessages } from '@/components/hooks';
@@ -33,7 +33,9 @@ function LinkShareFormContent({
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <h2 style={{ fontSize: '1rem', fontWeight: 600 }}>{t(labels.share)}</h2>
+        <Text element="h2" variant="h6">
+          {t(labels.share)}
+        </Text>
         {!isCreating && (
           <Button icon="plus" onClick={() => setIsCreating(true)}>
             {t(labels.add)}
@@ -52,7 +54,7 @@ function LinkShareFormContent({
         (hasShares ? (
           <SimpleSharesTable data={shares} />
         ) : (
-          <span style={{ color: 'var(--zen-fg-muted)' }}>{t(messages.noDataAvailable)}</span>
+          <Text color="secondary">{t(messages.noDataAvailable)}</Text>
         ))}
     </div>
   );

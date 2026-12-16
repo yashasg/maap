@@ -18,8 +18,9 @@
   display: flex;
   gap: 4px;
   padding: 8px;
-  border-radius: 4px;
-  background: var(--zen-surface-sunken);
+  border-radius: var(--gf-radius-sm);
+  background: var(--gf-background-elevated);
+  border: 1px solid var(--gf-border-medium);
 }
 
 .rowActions {

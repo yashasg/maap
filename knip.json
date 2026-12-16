@@ -10,7 +10,8 @@
         "docker/proxy.ts",
         ".eloqnt/config.ts"
       ],
-      "project": ["src/**/*.{ts,tsx,js,jsx,css}"]
+      "project": ["src/**/*.{ts,tsx,js,jsx}"],
+      "ignoreDependencies": ["@fontsource-variable/inter", "@fontsource-variable/roboto-mono"]
     }
   }
 }

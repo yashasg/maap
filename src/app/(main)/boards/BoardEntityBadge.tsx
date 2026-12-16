@@ -1,3 +1,4 @@
+import { useTheme2 } from '@grafana/ui';
 import { Favicon } from '@/components/common/Favicon';
 import { Grid2x2, Link } from '@/components/icons';
 import type { BoardEntityType } from '@/lib/boards';
@@ -11,6 +12,7 @@ export function BoardEntityBadge({
   name: string;
   domain?: string;
 }) {
+  const { colors, shape } = useTheme2();
   return (
     <span
       style={{
@@ -18,8 +20,8 @@ export function BoardEntityBadge({
         alignItems: 'center',
         gap: 8,
         padding: '4px 8px',
-        border: '1px solid var(--zen-border)',
-        borderRadius: 4,
+        border: `1px solid ${colors.border.weak}`,
+        borderRadius: shape.radius.sm,
         overflowWrap: 'anywhere',
       }}
     >

@@ -1,8 +1,10 @@
 'use client';
+import { useTheme2 } from '@grafana/ui';
 import { useShare } from '@/components/hooks';
 import { ShareBranding } from './ShareBranding';
 
 export function ShareFooter() {
+  const { colors } = useTheme2();
   const share = useShare();
 
   if (!share?.whiteLabel) {
@@ -22,7 +24,7 @@ export function ShareFooter() {
         style={{
           display: 'flex',
           justifyContent: 'flex-end',
-          borderTop: '1px solid var(--zen-border)',
+          borderTop: `1px solid ${colors.border.weak}`,
           paddingBlock: 16,
         }}
       >

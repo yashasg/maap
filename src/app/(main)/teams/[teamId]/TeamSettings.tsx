@@ -1,3 +1,4 @@
+import { Text } from '@grafana/ui';
 import { TeamLeaveButton } from '@/app/(main)/teams/TeamLeaveButton';
 import { PageHeader } from '@/components/common/PageHeader';
 import { Panel } from '@/components/common/Panel';
@@ -40,7 +41,9 @@ export function TeamSettings({ teamId }: { teamId: string }) {
       </Panel>
       <Panel>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <h2 style={{ fontWeight: 600 }}>{t(labels.members)}</h2>
+          <Text element="h2" variant="h6">
+            {t(labels.members)}
+          </Text>
           {isAdmin && <TeamsMemberAddButton teamId={teamId} />}
         </div>
         <TeamMembersDataTable teamId={teamId} allowEdit={canEdit} />

@@ -1,3 +1,4 @@
+import { createTheme, ThemeContext } from '@grafana/data';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { EventsChart } from '@/components/metrics/EventsChart';
 import { render, screen } from '@/test/render';
@@ -157,7 +158,11 @@ vi.mock('@/components/charts/DistributionBarChart', () => {
 
 vi.mock('@/components/charts/PieChart', () => {
   mocks.loadPie();
-  return { PieChart: () => <div data-test="pie-chart" /> };
+  return {
+    PieChart: ({ chartData }) => (
+      <div data-test="pie-chart" data-colors={chartData.datasets[0].backgroundColor.join(',')} />
+    ),
+  };
 });
 
 vi.mock('@/components/charts/BarChart', () => ({
@@ -259,6 +264,32 @@ test('renders breakdown data immediately and loads only the selected chart mode'
 
   rerender(<EventPropertyBreakdown websiteId="website-1" />);
   expect(screen.getByText('Configure breakdown')).toBeInTheDocument();
+});
+
+test('the donut and its legend follow the active Grafana palette together', async () => {
+  const widget = (
+    <EventPropertyBreakdown
+      websiteId="website-1"
+      eventName="checkout"
+      propertyName="outcome"
+      display="donut"
+      limit={2}
+    />
+  );
+  const { rerender } = render(widget);
+  for (const mode of ['light', 'dark'] as const) {
+    const theme = createTheme({ colors: { mode } });
+    rerender(<ThemeContext.Provider value={theme}>{widget}</ThemeContext.Provider>);
+    const { palette, getColorByName } = theme.visualization;
+    const colors = palette.slice(0, 3).map(getColorByName);
+    expect(await screen.findByTestId('pie-chart')).toHaveAttribute('data-colors', colors.join(','));
+    const legend = screen.getByRole('list', { name: 'outcome breakdown' });
+    const swatches = legend.querySelectorAll('[aria-hidden="true"]');
+    expect(swatches).toHaveLength(colors.length);
+    for (const [index, color] of colors.entries()) {
+      expect(swatches[index]).toHaveStyle({ backgroundColor: color });
+    }
+  }
 });
 
 test('renders event count, ratios above 100%, and unavailable zero-denominator ratios', () => {

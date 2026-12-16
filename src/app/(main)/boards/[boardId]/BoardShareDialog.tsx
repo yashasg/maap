@@ -1,4 +1,4 @@
-import { Button } from '@grafana/ui';
+import { Button, Text } from '@grafana/ui';
 import { useState } from 'react';
 import { Empty } from '@/components/common/Empty';
 import { LoadingPanel } from '@/components/common/LoadingPanel';
@@ -34,7 +34,9 @@ function BoardShareDialogContent({
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <h2 style={{ fontSize: '1rem', fontWeight: 600 }}>{t(labels.share)}</h2>
+        <Text element="h2" variant="h6">
+          {t(labels.share)}
+        </Text>
         {!isCreating && (
           <Button icon="plus" onClick={() => setIsCreating(true)}>
             {t(labels.add)}
