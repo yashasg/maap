@@ -1,5 +1,5 @@
-import { useTheme2 } from '@grafana/ui';
 import type { CSSProperties, Key, ReactNode } from 'react';
+import styles from './RecordsTable.module.css';
 
 export interface RecordColumn<T> {
   id: string;
@@ -24,50 +24,20 @@ export function RecordsTable<T>({
   columns,
   getRowId,
   displayMode = 'table',
+  className,
   style,
   ...props
 }: RecordsTableProps<T>) {
-  const theme = useTheme2();
-  const border = `1px solid ${theme.colors.border.weak}`;
-  const padding = theme.spacing(1, 1.5);
+  const classes = [styles[displayMode], className].filter(Boolean).join(' ');
   if (displayMode === 'cards') {
     return (
-      <ul
-        {...props}
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'minmax(0, 1fr)',
-          gap: theme.spacing(2),
-          listStyle: 'none',
-          margin: 0,
-          padding: 0,
-          ...style,
-        }}
-      >
+      <ul {...props} className={classes} style={style}>
         {data.map((row, index) => (
-          <li
-            key={getRowId?.(row, index) ?? index}
-            style={{
-              border,
-              borderRadius: theme.shape.radius.default,
-              background: theme.colors.background.primary,
-              overflowWrap: 'anywhere',
-            }}
-          >
-            {columns.map(column => (
-              <div
-                key={column.id}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  flexWrap: 'wrap',
-                  justifyContent: column.label ? 'space-between' : 'flex-end',
-                  gap: theme.spacing(1),
-                  padding,
-                }}
-              >
-                {column.label && <strong>{column.label}</strong>}
-                <div style={{ minWidth: 0, maxWidth: '100%' }}>{column.render(row, index)}</div>
+          <li key={getRowId?.(row, index) ?? index}>
+            {columns.map(({ id, label, render }) => (
+              <div key={id} className={styles.field}>
+                {label && <strong>{label}</strong>}
+                <div>{render(row, index)}</div>
               </div>
             ))}
           </li>
@@ -76,39 +46,29 @@ export function RecordsTable<T>({
     );
   }
 
-  const tracks: CSSProperties = {
-    display: 'grid',
-    gridTemplateColumns: 'subgrid',
-    gridColumn: '1 / -1',
-  };
-  const rowStyle: CSSProperties = { ...tracks, alignItems: 'center', borderBottom: border };
   return (
     <table
       {...props}
+      className={classes}
       style={{
-        display: 'grid',
-        width: '100%',
         gridTemplateColumns: columns.map(column => column.width ?? 'minmax(0, 1fr)').join(' '),
         ...style,
       }}
     >
-      <thead style={tracks}>
-        <tr style={rowStyle}>
-          {columns.map(({ id, label, align = 'start' }) => (
-            <th key={id} scope="col" style={{ textAlign: align, padding, minWidth: 0 }}>
+      <thead>
+        <tr className={styles.row}>
+          {columns.map(({ id, label, align }) => (
+            <th key={id} scope="col" style={align && { textAlign: align }}>
               {label}
             </th>
           ))}
         </tr>
       </thead>
-      <tbody style={tracks}>
+      <tbody>
         {data.map((row, index) => (
-          <tr key={getRowId?.(row, index) ?? index} style={rowStyle}>
-            {columns.map(({ id, render, align = 'start' }) => (
-              <td
-                key={id}
-                style={{ textAlign: align, padding, minWidth: 0, overflowWrap: 'anywhere' }}
-              >
+          <tr key={getRowId?.(row, index) ?? index} className={styles.row}>
+            {columns.map(({ id, render, align }) => (
+              <td key={id} style={align && { textAlign: align }}>
                 {render(row, index)}
               </td>
             ))}
