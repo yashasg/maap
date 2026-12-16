@@ -1,6 +1,6 @@
 'use client';
 import { Button, Stack, Text, Toggletip } from '@grafana/ui';
-import { Bookmark } from 'lucide-react';
+import { Bookmark, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { SessionInfo } from '@/app/(main)/websites/[websiteId]/sessions/SessionInfo';
 import { Avatar } from '@/components/common/Avatar';
@@ -141,18 +141,20 @@ export function ReplayPlayback({
                   aria-label={`${t(labels.previous)} ${t(labels.replay).toLowerCase()}`}
                   variant="secondary"
                   fill="text"
-                  icon="angle-left"
                   disabled={!prevReplay}
                   onClick={() => prevReplay && navigateToReplay(getReplayId(prevReplay))}
-                />
+                >
+                  <ChevronLeft size={16} aria-hidden />
+                </Button>
                 <Button
                   aria-label={`${t(labels.continue)} ${t(labels.replay).toLowerCase()}`}
                   variant="secondary"
                   fill="text"
-                  icon="angle-right"
                   disabled={!nextReplay}
                   onClick={() => nextReplay && navigateToReplay(getReplayId(nextReplay))}
-                />
+                >
+                  <ChevronRight size={16} aria-hidden />
+                </Button>
                 {saved ? (
                   <Button
                     onClick={handleUnsave}
@@ -197,9 +199,10 @@ export function ReplayPlayback({
                     onClick={onClose}
                     variant="secondary"
                     fill="text"
-                    icon="times"
                     aria-label={t(labels.close)}
-                  />
+                  >
+                    <X size={16} aria-hidden />
+                  </Button>
                 )}
               </Stack>
             </Stack>

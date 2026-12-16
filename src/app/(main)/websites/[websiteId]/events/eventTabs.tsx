@@ -4,16 +4,10 @@ import { getItem } from '@/lib/storage';
 
 export const EVENTS_TAB_KEY = 'umami.events.tab';
 
-export function getEventsTab(): keyof typeof eventTabs {
+export function getEventsTab(): 'activity' | keyof typeof eventTabs {
   const tab = getItem(EVENTS_TAB_KEY);
   return tab === 'activity' || tab === 'properties' ? tab : 'chart';
 }
-
-const tabLoading = (
-  <div style={{ position: 'relative', minHeight: 300 }}>
-    <PageLoading />
-  </div>
-);
 
 export const eventTabs = {
   chart: clientComponent(
@@ -22,12 +16,10 @@ export const eventTabs = {
       <PageLoading />
     </div>,
   ),
-  activity: clientComponent(
-    async () => (await import('./EventsDataTable')).EventsDataTable,
-    tabLoading,
-  ),
   properties: clientComponent(
     async () => (await import('./EventProperties')).EventProperties,
-    tabLoading,
+    <div style={{ position: 'relative', minHeight: 300 }}>
+      <PageLoading />
+    </div>,
   ),
 };
