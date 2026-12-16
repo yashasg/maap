@@ -1,111 +1,107 @@
-import {
-  Form,
-  FormButtons,
-  FormField,
-  FormSubmitButton,
-  ListItem,
-  Select,
-  TextField,
-} from '@umami/react-zen';
+import { Button, Field, getInputStyles, Input, Stack, useTheme2 } from '@grafana/ui';
+import { useId } from 'react';
+import { useForm } from 'react-hook-form';
 import {
   detectPlatform,
   PLATFORM_DOMAINS,
   PLATFORM_STORE_PLACEHOLDERS,
 } from '@/app/(main)/websites/WebsiteAddForm';
+import { CopyButton } from '@/components/common/CopyButton';
 import { useMessages, useUpdateQuery, useWebsite } from '@/components/hooks';
 import { DOMAIN_REGEX } from '@/lib/constants';
 
 export function WebsiteEditForm({ websiteId, onSave }: { websiteId: string; onSave?: () => void }) {
   const website = useWebsite();
   const { t, labels, messages, getErrorMessage } = useMessages();
-  const { mutateAsync, error, touch, toast } = useUpdateQuery(`/websites/${websiteId}`);
+  const { mutate, isPending, error, touch, toast } = useUpdateQuery(`/websites/${websiteId}`);
   const initialPlatform = detectPlatform(website?.domain);
   const initialDomain = Object.values(PLATFORM_DOMAINS).includes(website?.domain)
     ? ''
     : (website?.domain ?? '');
 
-  const handleSubmit = async (data: any) => {
-    const { shareId, platform, ...updateData } = data;
-    const trimmed = updateData.domain?.trim();
-    updateData.domain = trimmed || PLATFORM_DOMAINS[platform] || updateData.domain;
-    await mutateAsync(updateData, {
-      onSuccess: async () => {
-        toast(t(messages.saved));
-        touch('websites');
-        touch(`website:${website.id}`);
-        onSave?.();
+  const input = getInputStyles({ theme: useTheme2() }).input;
+  const platformId = useId();
+  const {
+    register,
+    watch,
+    handleSubmit,
+    setValue,
+    formState: { errors },
+  } = useForm({ values: { name: website.name, domain: initialDomain, platform: initialPlatform } });
+  const isWebsite = watch('platform') === 'website';
+  const storeLabel = watch('platform') === 'android' ? 'Google Play URL' : 'App Store URL';
+  const submit = handleSubmit(({ domain, name, platform }) => {
+    mutate(
+      { name, domain: domain.trim() || PLATFORM_DOMAINS[platform] || domain },
+      {
+        onSuccess: async () => {
+          toast(t(messages.saved));
+          touch('websites');
+          touch(`website:${website.id}`);
+          onSave?.();
+        },
       },
-    });
-  };
-
+    );
+  });
   return (
-    <Form
-      onSubmit={handleSubmit}
-      error={getErrorMessage(error)}
-      values={{ ...website, platform: initialPlatform, domain: initialDomain }}
-    >
-      {({ watch, setValue }) => {
-        const platform = watch('platform') || initialPlatform;
-        const isWebsite = platform === 'website';
-        const storeLabel = platform === 'android' ? 'Google Play URL' : 'App Store URL';
-
-        const handlePlatformChange = (value: string | number | null) => {
-          const next = (value as string) || 'website';
-          setValue('platform', next, { shouldDirty: true });
-          if (next === 'website' && Object.values(PLATFORM_DOMAINS).includes(watch('domain'))) {
-            setValue('domain', '', { shouldDirty: true });
-          }
-        };
-
-        return (
-          <>
-            <FormField name="id" label={t(labels.websiteId)}>
-              <TextField data-test="text-field-websiteId" value={website?.id} isReadOnly allowCopy />
-            </FormField>
-            <FormField
-              label={t(labels.name)}
-              data-test="input-name"
-              name="name"
-              rules={{ required: t(labels.required) }}
-            >
-              <TextField />
-            </FormField>
-            <FormField label="Platform" name="platform" rules={{ required: t(labels.required) }}>
-              <Select
-                value={platform}
-                onChange={handlePlatformChange}
-                data-test="select-platform"
-              >
-                <ListItem id="ios">iOS</ListItem>
-                <ListItem id="macos">macOS</ListItem>
-                <ListItem id="android">Android</ListItem>
-                <ListItem id="website">{t(labels.website)}</ListItem>
-              </Select>
-            </FormField>
-            <FormField
-              label={isWebsite ? t(labels.domain) : storeLabel}
-              data-test="input-domain"
-              name="domain"
-              rules={{
-                ...(isWebsite ? { required: t(labels.required) } : {}),
-                pattern: {
-                  value: DOMAIN_REGEX,
-                  message: t(messages.invalidDomain),
-                },
-              }}
-            >
-              <TextField
-                placeholder={isWebsite ? 'example.com' : PLATFORM_STORE_PLACEHOLDERS[platform]}
-              />
-            </FormField>
-            <FormButtons>
-              <FormSubmitButton data-test="button-submit" variant="primary">
-                {t(labels.save)}
-              </FormSubmitButton>
-            </FormButtons>
-          </>
-        );
-      }}
-    </Form>
+    <form onSubmit={submit}>
+      {error && <div role="alert">{getErrorMessage(error)}</div>}
+      <Field label={t(labels.websiteId)}>
+        <Input
+          data-test="text-field-websiteId"
+          value={website.id}
+          readOnly
+          suffix={<CopyButton value={website.id} label={t(labels.copy)} />}
+        />
+      </Field>
+      <Field
+        data-test="input-name"
+        label={t(labels.name)}
+        invalid={!!errors.name}
+        error={errors.name?.message}
+      >
+        <Input {...register('name', { required: t(labels.required) })} />
+      </Field>
+      <Field label="Platform">
+        <select
+          id={platformId}
+          className={input}
+          data-test="select-platform"
+          {...register('platform', {
+            onChange: e => {
+              if (
+                e.target.value === 'website' &&
+                Object.values(PLATFORM_DOMAINS).includes(watch('domain'))
+              )
+                setValue('domain', '', { shouldDirty: true });
+            },
+          })}
+        >
+          <option value="ios">iOS</option>
+          <option value="macos">macOS</option>
+          <option value="android">Android</option>
+          <option value="website">{t(labels.website)}</option>
+        </select>
+      </Field>
+      <Field
+        label={isWebsite ? t(labels.domain) : storeLabel}
+        data-test="input-domain"
+        invalid={!!errors.domain}
+        error={errors.domain?.message}
+      >
+        <Input
+          placeholder={isWebsite ? 'example.com' : PLATFORM_STORE_PLACEHOLDERS[watch('platform')]}
+          {...register('domain', {
+            required: isWebsite && t(labels.required),
+            pattern: { value: DOMAIN_REGEX, message: t(messages.invalidDomain) },
+          })}
+        />
+      </Field>
+      <Stack justifyContent="flex-end">
+        <Button type="submit" disabled={isPending} data-test="button-submit">
+          {t(labels.save)}
+        </Button>
+      </Stack>
+    </form>
   );
 }

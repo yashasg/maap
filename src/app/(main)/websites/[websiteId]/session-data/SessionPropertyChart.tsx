@@ -1,12 +1,14 @@
 'use client';
-import { Column, DataColumn, DataTable, Grid, Row, Text } from '@umami/react-zen';
+
+import { Box, Stack, Text } from '@grafana/ui';
 import { useMemo } from 'react';
 import { DistributionBarChart } from '@/components/charts/DistributionBarChart';
 import { Empty } from '@/components/common/Empty';
 import { LoadingPanel } from '@/components/common/LoadingPanel';
+import { RecordsTable } from '@/components/common/RecordsTable';
 import { useMessages, useMobile, useSessionDataActivityStatsQuery } from '@/components/hooks';
 import { formatLongNumber } from '@/lib/format';
-import type { PropertyFilter } from '@/lib/types';
+import type { PropertyFilter, PropertyLeaderboardRow } from '@/lib/types';
 
 export function SessionPropertyChart({
   websiteId,
@@ -18,7 +20,7 @@ export function SessionPropertyChart({
   propertyFilters?: PropertyFilter[];
 }) {
   const statsQuery = useSessionDataActivityStatsQuery(websiteId, propertyName, propertyFilters);
-  const rows = statsQuery.data ?? [];
+  const rows: PropertyLeaderboardRow[] = statsQuery.data ?? [];
   const { t, labels } = useMessages();
   const { isPhone } = useMobile();
   const activeTable = useMemo(() => rows.filter(row => row.activity > 0).slice(0, 10), [rows]);
@@ -38,10 +40,10 @@ export function SessionPropertyChart({
 
   return (
     <LoadingPanel isLoading={statsQuery.isLoading} error={statsQuery.error} minHeight="300px">
-      <Column gap="6">
-        <Column minHeight="320px">
+      <Stack direction="column" gap={3}>
+        <Stack direction="column" gap={0} minHeight="320px">
           {chartData.length ? (
-            <Column gap="3">
+            <Stack direction="column" gap={1.5}>
               <Text weight="bold">{t(labels.activityByProperty)}</Text>
               <DistributionBarChart
                 labels={chartData.map(row => row.label)}
@@ -69,68 +71,115 @@ export function SessionPropertyChart({
                 ]}
                 stacked={true}
               />
-            </Column>
+            </Stack>
           ) : (
             <Empty />
           )}
-        </Column>
-        <Column>
-          <Grid columns="1fr" gap padding="2" alignItems="start">
-            <Column gap padding="2">
+        </Stack>
+        <Stack direction="column" gap={0}>
+          <div style={{ display: 'grid', padding: 8, alignItems: 'start' }}>
+            <Box display="flex" direction="column" gap={1.5} padding={1}>
               {activeTable.length === 0 ? (
                 <Empty />
               ) : isPhone ? (
-                <Column minWidth="0" width="100%">
-                  <DataTable data={activeTable} style={{ width: '100%' }}>
-                    <DataColumn id="label" label={propertyName} width="1fr" align="start">
-                      {row => (
-                        <Row overflow="hidden" minWidth="0" width="100%">
-                          <Text truncate style={{ maxWidth: '100%', width: '100%' }}>
-                            {row.label}
-                          </Text>
-                        </Row>
-                      )}
-                    </DataColumn>
-                  </DataTable>
-                </Column>
+                <Stack direction="column" gap={0} minWidth="0" width="100%">
+                  <RecordsTable
+                    data={activeTable}
+                    style={{ width: '100%' }}
+                    columns={[
+                      {
+                        id: 'label',
+                        label: propertyName,
+                        width: '1fr',
+                        align: 'start',
+                        render: row => (
+                          <div
+                            style={{
+                              display: 'flex',
+                              minWidth: '0',
+                              width: '100%',
+                              overflow: 'hidden',
+                            }}
+                          >
+                            <span
+                              style={{
+                                display: 'flex',
+                                minWidth: 0,
+                                maxWidth: '100%',
+                                width: '100%',
+                              }}
+                            >
+                              <Text truncate>{row.label}</Text>
+                            </span>
+                          </div>
+                        ),
+                      },
+                    ]}
+                  />
+                </Stack>
               ) : (
-                <Column overflow="auto" minHeight="0">
-                  <Column style={{ minWidth: '700px' }}>
-                    <DataTable data={activeTable}>
-                      <DataColumn
-                        id="label"
-                        label={propertyName}
-                        width="minmax(220px, 2fr)"
-                        align="start"
-                      >
-                        {row => (
-                          <Row overflow="hidden">
-                            <Text truncate style={{ maxWidth: '320px' }}>
-                              {row.label}
-                            </Text>
-                          </Row>
-                        )}
-                      </DataColumn>
-                      <DataColumn id="sessions" label={t(labels.visitors)} align="end" width="90px">
-                        {row => formatLongNumber(row.sessions)}
-                      </DataColumn>
-                      <DataColumn id="visits" label={t(labels.visits)} align="end" width="90px">
-                        {row => formatLongNumber(row.visits)}
-                      </DataColumn>
-                      <DataColumn id="views" label={t(labels.views)} align="end" width="90px">
-                        {row => formatLongNumber(row.views)}
-                      </DataColumn>
-                      <DataColumn id="events" label={t(labels.events)} align="end" width="90px">
-                        {row => formatLongNumber(row.events)}
-                      </DataColumn>
-                    </DataTable>
-                  </Column>
-                </Column>
+                <div
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    minHeight: '0',
+                    overflow: 'auto',
+                  }}
+                >
+                  <div style={{ display: 'flex', flexDirection: 'column', minWidth: '700px' }}>
+                    <RecordsTable
+                      data={activeTable}
+                      columns={[
+                        {
+                          id: 'label',
+                          label: propertyName,
+                          width: 'minmax(220px, 2fr)',
+                          align: 'start',
+                          render: row => (
+                            <div style={{ display: 'flex', overflow: 'hidden' }}>
+                              <span style={{ display: 'flex', minWidth: 0, maxWidth: '320px' }}>
+                                <Text truncate>{row.label}</Text>
+                              </span>
+                            </div>
+                          ),
+                        },
+                        {
+                          id: 'sessions',
+                          label: t(labels.visitors),
+                          align: 'end',
+                          width: '90px',
+                          render: row => formatLongNumber(row.sessions),
+                        },
+                        {
+                          id: 'visits',
+                          label: t(labels.visits),
+                          align: 'end',
+                          width: '90px',
+                          render: row => formatLongNumber(row.visits),
+                        },
+                        {
+                          id: 'views',
+                          label: t(labels.views),
+                          align: 'end',
+                          width: '90px',
+                          render: row => formatLongNumber(row.views),
+                        },
+                        {
+                          id: 'events',
+                          label: t(labels.events),
+                          align: 'end',
+                          width: '90px',
+                          render: row => formatLongNumber(row.events),
+                        },
+                      ]}
+                    />
+                  </div>
+                </div>
               )}
-            </Column>
-          </Grid>
-        </Column>
-      </Column>
+            </Box>
+          </div>
+        </Stack>
+      </Stack>
     </LoadingPanel>
   );
 }

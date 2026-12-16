@@ -85,6 +85,32 @@ test('keeps create actions in the header and omits saved-dashboards navigation w
 
 const dashboard = '/websites/app-1/app-reports/dashboards?dashboardId=board-1';
 
+test('rejects blank dashboard names and saves a trimmed name in the active app', async () => {
+  mocks.get.mockResolvedValue({ data: [], count: 0, page: 1, pageSize: 100 });
+  mocks.post.mockResolvedValue({ id: 'board-1' });
+  const { user } = render(<DashboardsScreen websiteId="app-1" />, {
+    route: `${dashboard}&testMode=true`,
+  });
+  await user.click(await screen.findByRole('button', { name: 'New Dashboard' }));
+  const name = screen.getByRole('textbox', { name: 'Name' });
+  await user.type(name, '  ');
+  await user.click(screen.getByRole('button', { name: 'Create' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Enter a dashboard name.');
+  expect(mocks.post).not.toHaveBeenCalled();
+  await user.type(name, 'Release');
+  await user.click(screen.getByRole('button', { name: 'Create' }));
+  expect(mocks.post).toHaveBeenCalledWith(
+    '/boards',
+    expect.objectContaining({
+      name: 'Release',
+      parameters: expect.objectContaining({ websiteId: 'app-1' }),
+    }),
+  );
+  expect(getTestRouter().push).toHaveBeenCalledWith(`${dashboard}&testMode=true`, {
+    scroll: false,
+  });
+});
+
 test('renders saved dashboards in a horizontal switcher bar and marks the selected dashboard', async () => {
   mocks.get.mockResolvedValue({ data: savedBoards, count: 2, page: 1, pageSize: 100 });
   const { user } = render(<DashboardsScreen websiteId="app-1" />, { route: dashboard });

@@ -3,6 +3,7 @@ import { render, screen } from '@/test/render';
 import { SegmentEditForm } from './SegmentEditForm';
 
 const messages = new Proxy({}, { get: (_, key) => String(key) });
+const mutate = vi.fn();
 let mockSegment: Record<string, any>;
 
 vi.mock('@/components/hooks', () => ({
@@ -13,7 +14,7 @@ vi.mock('@/components/hooks', () => ({
     getErrorMessage: () => undefined,
   }),
   useUpdateQuery: () => ({
-    mutateAsync: vi.fn(),
+    mutate,
     error: undefined,
     isPending: false,
     touch: vi.fn(),
@@ -40,15 +41,24 @@ vi.mock('@/components/hooks', () => ({
 test.each([
   ['saved before session property filters existed', {}],
   ['saved with session property filters', { sessionPropertyFilters: [] }],
-])('opens a segment %s', (_label, extra) => {
+])('opens and renames a segment %s without changing its filters', async (_label, extra) => {
   mockSegment = {
     id: 'segment-1',
     name: 'Blog performance',
     type: 'segment',
-    parameters: { filters: [{ name: 'path', value: '/blog', operator: 'c' }], ...extra },
+    parameters: {
+      filters: [{ name: 'path', value: '/blog', operator: 'c' }],
+      match: 'any',
+      ...extra,
+    },
   };
 
-  render(<SegmentEditForm websiteId="website-1" segmentId="segment-1" />);
+  const { user } = render(<SegmentEditForm websiteId="website-1" segmentId="segment-1" />);
 
-  expect(screen.getByDisplayValue('Blog performance')).toBeInTheDocument();
+  await user.type(screen.getByDisplayValue('Blog performance'), ' 2026');
+  await user.click(screen.getByRole('button', { name: 'save' }));
+  expect(mutate).toHaveBeenCalledWith(
+    expect.objectContaining({ name: 'Blog performance 2026', parameters: mockSegment.parameters }),
+    expect.any(Object),
+  );
 });

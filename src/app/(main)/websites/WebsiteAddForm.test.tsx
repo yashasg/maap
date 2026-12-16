@@ -17,6 +17,23 @@ beforeEach(() => {
   mockMutateAsync.mockReset();
 });
 
+test('switching to a website clears the store URL, requires a domain and retains a failed draft', async () => {
+  const { user } = render(<WebsiteAddForm />);
+  await user.type(screen.getByLabelText('Name'), 'Docs');
+  await user.type(screen.getByLabelText('App Store URL (optional)'), 'app.ios');
+  await user.selectOptions(screen.getByLabelText('Platform'), 'website');
+  const domain = screen.getByLabelText('Domain');
+  expect(domain).toHaveValue('');
+  await user.click(screen.getByRole('button', { name: 'Save' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Required');
+  expect(mockMutateAsync).not.toHaveBeenCalled();
+  mockMutateAsync.mockRejectedValueOnce(new Error('Could not create website'));
+  await user.type(domain, 'docs.example.org');
+  await user.click(screen.getByRole('button', { name: 'Save' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Could not create website');
+  expect(domain).toHaveValue('docs.example.org');
+});
+
 test('marks the native store URL optional and submits the platform fallback', async () => {
   mockMutateAsync.mockResolvedValue({ id: 'app-1' });
   const { user } = render(<WebsiteAddForm closeOnSave={false} />);

@@ -1,11 +1,10 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import type { ReactNode } from 'react';
 import { expect, test, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@/test/render';
 import Screen from './Screen';
 
-const websiteMutateAsync = vi.fn();
-const settingsMutateAsync = vi.fn();
+const websiteMutate = vi.fn();
+const settingsMutate = vi.fn();
 const deleteMutateAsync = vi.fn();
 const touch = vi.fn();
 const toast = vi.fn();
@@ -19,38 +18,10 @@ const post = vi.fn();
 
 const translations = new Proxy({}, { get: (_, key) => String(key) });
 
-vi.mock('@umami/react-zen', async importOriginal => {
-  const actual = await importOriginal<typeof import('@umami/react-zen')>();
-  return {
-    ...actual,
-    ListItem: ({ id, children }: { id: string; children: ReactNode }) => (
-      <option value={id}>{children}</option>
-    ),
-    Select: ({
-      value,
-      onChange,
-      children,
-      isDisabled,
-      'data-test': dataTest,
-    }: {
-      value?: string;
-      onChange?: (value: string) => void;
-      children: ReactNode;
-      isDisabled?: boolean;
-      'data-test'?: string;
-    }) => (
-      <select
-        data-test={dataTest}
-        value={value}
-        disabled={isDisabled}
-        onChange={event => onChange?.(event.target.value)}
-      >
-        {children}
-      </select>
-    ),
-    useToast: () => ({ toast }),
-  };
-});
+vi.mock('@/components/hooks/useToast', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/components/hooks/useToast')>()),
+  useToast: () => ({ toast }),
+}));
 
 vi.mock('@/components/hooks', () => ({
   useApi: () => ({ get, post, useMutation, useQuery }),
@@ -92,7 +63,7 @@ function mockSettings(canWrite: boolean) {
     refetch: vi.fn(),
   });
   useAppSettingsMutation.mockReturnValue({
-    mutateAsync: settingsMutateAsync,
+    mutate: settingsMutate,
     isPending: false,
     error: undefined,
     touch,
@@ -152,13 +123,13 @@ test('persists finite report preferences and keeps delete behind confirmation', 
   });
   mockSettings(true);
   useUpdateQuery.mockReturnValue({
-    mutateAsync: websiteMutateAsync,
+    mutate: websiteMutate,
     error: undefined,
     isPending: false,
     touch,
   });
-  websiteMutateAsync.mockImplementation(async (_data, options) => options?.onSuccess?.());
-  settingsMutateAsync.mockImplementation(async (_data, options) => options?.onSuccess?.());
+  websiteMutate.mockImplementation(async (_data, options) => options?.onSuccess?.());
+  settingsMutate.mockImplementation(async (_data, options) => options?.onSuccess?.());
 
   const { user } = render(<Screen websiteId="app-1" />);
 
@@ -166,7 +137,7 @@ test('persists finite report preferences and keeps delete behind confirmation', 
   await user.selectOptions(screen.getByTestId('settings-revenue-mode'), 'revenuecat');
   await user.click(screen.getByTestId('settings-save-preferences'));
 
-  expect(settingsMutateAsync).toHaveBeenCalledWith(
+  expect(settingsMutate).toHaveBeenCalledWith(
     {
       overviewLayout: 'application',
       colorScheme: 'high-contrast',
@@ -194,12 +165,12 @@ test('uses the scoped website write for the app name', async () => {
   });
   mockSettings(true);
   useUpdateQuery.mockReturnValue({
-    mutateAsync: websiteMutateAsync,
+    mutate: websiteMutate,
     error: undefined,
     isPending: false,
     touch,
   });
-  websiteMutateAsync.mockImplementation(async (_data, options) => options?.onSuccess?.());
+  websiteMutate.mockImplementation(async (_data, options) => options?.onSuccess?.());
 
   const { user } = render(<Screen websiteId="app-1" />);
   const name = screen.getByDisplayValue('Original App');
@@ -208,10 +179,30 @@ test('uses the scoped website write for the app name', async () => {
   await user.click(screen.getByTestId('settings-save-name'));
 
   expect(useUpdateQuery).toHaveBeenCalledWith('/websites/app-1');
-  expect(websiteMutateAsync).toHaveBeenCalledWith(
+  expect(websiteMutate).toHaveBeenCalledWith(
     { name: 'Renamed App' },
     expect.objectContaining({ onSuccess: expect.any(Function) }),
   );
+});
+
+test('changing app platform clears the store link and validates a website before rerouting', async () => {
+  useWebsite.mockReturnValue({ id: 'app-1', name: 'Original App', domain: 'app.ios' });
+  mockSettings(true);
+  useUpdateQuery.mockReturnValue({ mutate: websiteMutate, isPending: false, touch });
+  websiteMutate.mockImplementation((_data, options) => options.onSuccess());
+  const { user } = render(<Screen websiteId="app-1" />);
+  const region = within(screen.getByRole('form', { name: 'App Information' }));
+  await user.type(region.getByLabelText('App Store URL'), 'store.example.org');
+  await user.selectOptions(region.getByLabelText('Platform'), 'website');
+  const domain = region.getByLabelText('domain');
+  expect(domain).toHaveValue('');
+  await user.click(region.getByRole('button', { name: 'Save app information' }));
+  expect(await region.findByRole('alert')).toHaveTextContent('required');
+  expect(websiteMutate).not.toHaveBeenCalled();
+  await user.type(domain, 'docs.example.org');
+  await user.click(region.getByRole('button', { name: 'Save app information' }));
+  expect(websiteMutate).toHaveBeenCalledWith({ domain: 'docs.example.org' }, expect.any(Object));
+  expect(push).toHaveBeenCalledWith('/websites/app-1');
 });
 
 test('prevents a read-only member from changing or deleting app settings', () => {
@@ -224,7 +215,7 @@ test('prevents a read-only member from changing or deleting app settings', () =>
   });
   mockSettings(false);
   useUpdateQuery.mockReturnValue({
-    mutateAsync: websiteMutateAsync,
+    mutate: websiteMutate,
     error: undefined,
     isPending: false,
     touch,
@@ -238,6 +229,6 @@ test('prevents a read-only member from changing or deleting app settings', () =>
   expect(screen.getByTestId('settings-save-info')).toBeDisabled();
   expect(screen.getByTestId('settings-delete')).toBeDisabled();
   expect(screen.getByDisplayValue('Original App')).toHaveAttribute('readonly');
-  expect(settingsMutateAsync).not.toHaveBeenCalled();
-  expect(websiteMutateAsync).not.toHaveBeenCalled();
+  expect(settingsMutate).not.toHaveBeenCalled();
+  expect(websiteMutate).not.toHaveBeenCalled();
 });

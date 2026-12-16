@@ -1,7 +1,8 @@
-import { Column, DataColumn, DataTable, Text } from '@umami/react-zen';
+import { Text } from '@grafana/ui';
 import { useTranslations } from 'next-intl';
 import { Empty } from '@/components/common/Empty';
 import { LoadingPanel } from '@/components/common/LoadingPanel';
+import { RecordsTable } from '@/components/common/RecordsTable';
 import {
   type GoogleAdsDimension,
   type GoogleAdsRow,
@@ -56,41 +57,70 @@ export function GoogleAdsTable({
       {data?.rows?.length === 0 && <Empty />}
       {data?.rows?.length > 0 && (
         // Eight columns do not fit a phone, and the page clips rather than scrolls sideways.
-        <DataTable data={data.rows} displayMode={isPhone ? 'cards' : 'table'}>
-          {/* The header and each row are separate grids, so every column needs a size that does not
-              depend on its contents, or the columns drift out of line. */}
-          <DataColumn id="name" label={t(DIMENSION_LABELS[dimension])} width="minmax(160px, 1fr)">
-            {(row: GoogleAdsRow) => <RowName row={row} />}
-          </DataColumn>
-          <DataColumn id="cost" label={t('cost')} align="end" width="100px">
-            {(row: GoogleAdsRow) => formatMoney(row.cost, currency, locale)}
-          </DataColumn>
-          <DataColumn id="clicks" label={t('clicks')} align="end" width="90px">
-            {(row: GoogleAdsRow) => formatLongNumber(row.clicks)}
-          </DataColumn>
-          <DataColumn id="impressions" label={t('impressions')} align="end" width="110px">
-            {(row: GoogleAdsRow) => formatLongNumber(row.impressions)}
-          </DataColumn>
-          <DataColumn id="ctr" label={t('ctr')} align="end" width="80px">
-            {(row: GoogleAdsRow) => formatPercent(getCtr(row))}
-          </DataColumn>
-          <DataColumn id="conversions" label={t('conversions')} align="end" width="110px">
-            {(row: GoogleAdsRow) => formatConversions(row.conversions)}
-          </DataColumn>
-          <DataColumn
-            id="costPerConversion"
-            label={t('costPerConversion')}
-            align="end"
-            width="110px"
-          >
-            {(row: GoogleAdsRow) =>
-              row.conversions ? formatMoney(row.cost / row.conversions, currency, locale) : NO_VALUE
-            }
-          </DataColumn>
-          <DataColumn id="conversionsValue" label={t('conversionValue')} align="end" width="140px">
-            {(row: GoogleAdsRow) => formatMoney(row.conversionsValue, currency, locale)}
-          </DataColumn>
-        </DataTable>
+        <RecordsTable
+          data={data.rows}
+          displayMode={isPhone ? 'cards' : 'table'}
+          columns={[
+            {
+              id: 'name',
+              label: t(DIMENSION_LABELS[dimension]),
+              width: 'minmax(160px, 1fr)',
+              render: (row: GoogleAdsRow) => <RowName row={row} />,
+            },
+            {
+              id: 'cost',
+              label: t('cost'),
+              align: 'end',
+              width: '100px',
+              render: (row: GoogleAdsRow) => formatMoney(row.cost, currency, locale),
+            },
+            {
+              id: 'clicks',
+              label: t('clicks'),
+              align: 'end',
+              width: '90px',
+              render: (row: GoogleAdsRow) => formatLongNumber(row.clicks),
+            },
+            {
+              id: 'impressions',
+              label: t('impressions'),
+              align: 'end',
+              width: '110px',
+              render: (row: GoogleAdsRow) => formatLongNumber(row.impressions),
+            },
+            {
+              id: 'ctr',
+              label: t('ctr'),
+              align: 'end',
+              width: '80px',
+              render: (row: GoogleAdsRow) => formatPercent(getCtr(row)),
+            },
+            {
+              id: 'conversions',
+              label: t('conversions'),
+              align: 'end',
+              width: '110px',
+              render: (row: GoogleAdsRow) => formatConversions(row.conversions),
+            },
+            {
+              id: 'costPerConversion',
+              label: t('costPerConversion'),
+              align: 'end',
+              width: '110px',
+              render: (row: GoogleAdsRow) =>
+                row.conversions
+                  ? formatMoney(row.cost / row.conversions, currency, locale)
+                  : NO_VALUE,
+            },
+            {
+              id: 'conversionsValue',
+              label: t('conversionValue'),
+              align: 'end',
+              width: '140px',
+              render: (row: GoogleAdsRow) => formatMoney(row.conversionsValue, currency, locale),
+            },
+          ]}
+        />
       )}
     </LoadingPanel>
   );
@@ -104,15 +134,23 @@ function RowName({ row }: { row: GoogleAdsRow }) {
   const details = [row.parent, matchLabel && t(matchLabel)].filter(Boolean).join(' · ');
 
   return (
-    <Column overflow="hidden" minWidth="0" width="100%">
+    <div
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        minWidth: '0',
+        width: '100%',
+        overflow: 'hidden',
+      }}
+    >
       <Text truncate={!isPhone} title={row.name}>
         {row.name}
       </Text>
       {details && (
-        <Text truncate={!isPhone} size="sm" color="muted" title={details}>
+        <Text truncate={!isPhone} variant="bodySmall" color="secondary" title={details}>
           {details}
         </Text>
       )}
-    </Column>
+    </div>
   );
 }

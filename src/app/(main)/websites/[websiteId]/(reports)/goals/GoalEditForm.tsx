@@ -1,24 +1,16 @@
-import {
-  Button,
-  Column,
-  Form,
-  FormButtons,
-  FormField,
-  FormFieldArray,
-  FormSubmitButton,
-  Grid,
-  Icon,
-  Label,
-  Loading,
-  Row,
-  Text,
-  TextField,
-} from '@umami/react-zen';
+import { Button, Field, Input, Stack, Text } from '@grafana/ui';
+import { Controller, FormProvider, useFieldArray, useForm } from 'react-hook-form';
+import { PageLoading } from '@/app/PageLoading';
 import { useGoalDefinitionQuery, useMessages, useMobile, useUpdateQuery } from '@/components/hooks';
-import { Plus } from '@/components/icons';
 import { ActionSelect } from '@/components/input/ActionSelect';
 import { LookupField } from '@/components/input/LookupField';
+import type { EventFilterSpec } from '@/lib/types';
 import { EventDataFilterRow } from '../funnels/EventDataFilterRow';
+
+interface GoalValues {
+  name: string;
+  parameters: { type: string; value: string; filters: EventFilterSpec[] };
+}
 
 export function GoalEditForm({
   id,
@@ -31,162 +23,124 @@ export function GoalEditForm({
   onSave?: () => void;
   onClose?: () => void;
 }) {
-  const { t, labels } = useMessages();
+  const { t, labels, getErrorMessage } = useMessages();
   const { isMobile } = useMobile();
-  const { data } = useGoalDefinitionQuery(websiteId, id);
-  const { mutateAsync, error, isPending, touch } = useUpdateQuery(
+  const { data, error: loadError } = useGoalDefinitionQuery(websiteId, id);
+  const { mutate, error, isPending, touch } = useUpdateQuery(
     `/websites/${websiteId}/goals${id ? `/${id}` : ''}`,
   );
-
-  const handleSubmit = async (formData: Record<string, any>) => {
-    const { filters, ...parameters } = formData.parameters;
-    const sanitizedFilters =
-      parameters.type === 'event' && Array.isArray(filters)
+  const form = useForm<GoalValues>({
+    values: data ? { name: data.name, parameters: data.parameters } : undefined,
+    defaultValues: { name: '', parameters: { type: 'path', value: '', filters: [] } },
+  });
+  const {
+    control,
+    register,
+    handleSubmit,
+    watch,
+    formState: { errors },
+  } = form;
+  const { fields, append, remove } = useFieldArray({ name: 'parameters.filters', control });
+  const type = watch('parameters.type');
+  const eventName = watch('parameters.value');
+  const submit = handleSubmit(({ name, parameters: { filters, ...parameters } }) => {
+    const sanitized =
+      parameters.type === 'event'
         ? filters
-            .filter(({ property }: { property?: string }) => property?.trim())
-            .map((filter: { property: string; operator?: string; value?: string }) => ({
+            ?.filter(filter => filter.property?.trim())
+            .map(filter => ({
               property: filter.property.trim(),
               operator: filter.operator || 'eq',
               value: typeof filter.value === 'string' ? filter.value : '',
             }))
         : undefined;
-
-    await mutateAsync(
+    mutate(
       {
-        name: formData.name,
-        description: formData.description,
-        parameters: {
-          ...parameters,
-          ...(sanitizedFilters?.length ? { filters: sanitizedFilters } : {}),
-        },
+        name,
+        description: data?.description,
+        parameters: { ...parameters, ...(sanitized?.length ? { filters: sanitized } : {}) },
       },
       {
-        onSuccess: async () => {
+        onSuccess: () => {
           touch('websites:goals');
           onSave?.();
           onClose?.();
         },
       },
     );
-  };
-
-  if (id && !data) {
-    return <Loading placement="absolute" />;
-  }
-
-  const defaultValues = {
-    name: '',
-    parameters: { type: 'path', value: '' },
-  };
-
+  });
+  if (id && loadError) return <div role="alert">{getErrorMessage(loadError)}</div>;
+  if (id && !data) return <PageLoading />;
   return (
-    <Form onSubmit={handleSubmit} error={error?.message} defaultValues={data || defaultValues}>
-      {({ watch }) => {
-        const type = watch('parameters.type');
-        const eventName = watch('parameters.value');
-
-        return (
-          <>
-            <FormField name="name" label={t(labels.name)} rules={{ required: t(labels.required) }}>
-              <TextField autoFocus />
-            </FormField>
-            <Column gap="1">
-              <Label>{t(labels.action)}</Label>
-              {isMobile ? (
-                <Column gap style={{ minWidth: 0 }}>
-                  <FormField name="parameters.type" rules={{ required: t(labels.required) }}>
-                    <ActionSelect />
-                  </FormField>
-                  <FormField name="parameters.value" rules={{ required: t(labels.required) }}>
-                    {({ field }) => {
-                      return (
-                        <LookupField
-                          websiteId={websiteId}
-                          type={type}
-                          allowCustomValue
-                          {...field}
-                        />
-                      );
-                    }}
-                  </FormField>
-                </Column>
-              ) : (
-                <Grid columns="260px 1fr" gap>
-                  <Column style={{ minWidth: 0 }}>
-                    <FormField name="parameters.type" rules={{ required: t(labels.required) }}>
-                      <ActionSelect />
-                    </FormField>
-                  </Column>
-                  <Column style={{ minWidth: 0 }}>
-                    <FormField name="parameters.value" rules={{ required: t(labels.required) }}>
-                      {({ field }) => {
-                        return (
-                          <LookupField
-                            websiteId={websiteId}
-                            type={type}
-                            allowCustomValue
-                            {...field}
-                          />
-                        );
-                      }}
-                    </FormField>
-                  </Column>
-                </Grid>
+    <FormProvider {...form}>
+      <form onSubmit={submit}>
+        {error && <div role="alert">{getErrorMessage(error)}</div>}
+        <Field label={t(labels.name)} invalid={!!errors.name} error={errors.name?.message}>
+          <Input autoFocus {...register('name', { required: t(labels.required) })} />
+        </Field>
+        <Stack direction="column" gap={1.5}>
+          <Text weight="medium">{t(labels.action)}</Text>
+          <div
+            style={{
+              display: 'grid',
+              gap: 12,
+              gridTemplateColumns: isMobile ? '1fr' : '260px minmax(0,1fr)',
+            }}
+          >
+            <Controller
+              control={control}
+              name="parameters.type"
+              rules={{ required: t(labels.required) }}
+              render={({ field }) => <ActionSelect {...field} aria-label={t(labels.action)} />}
+            />
+            <Controller
+              control={control}
+              name="parameters.value"
+              rules={{ required: t(labels.required) }}
+              render={({ field, fieldState }) => (
+                <Field noMargin invalid={fieldState.invalid} error={fieldState.error?.message}>
+                  <LookupField {...field} websiteId={websiteId} type={type} allowCustomValue />
+                </Field>
               )}
-            </Column>
-            {type === 'event' && (
-              <FormFieldArray name="parameters.filters">
-                {({ fields, append, remove }) => (
-                  <Grid gap>
-                    {fields.map(
-                      (
-                        {
-                          id: filterId,
-                          property: initialProperty,
-                        }: {
-                          id: string;
-                          property?: string;
-                        },
-                        filterIndex: number,
-                      ) => (
-                        <EventDataFilterRow
-                          key={filterId}
-                          namePrefix="parameters.filters"
-                          filterIndex={filterIndex}
-                          websiteId={websiteId}
-                          eventName={eventName}
-                          initialProperty={initialProperty}
-                          onRemove={() => remove(filterIndex)}
-                        />
-                      ),
-                    )}
-                    {eventName && (
-                      <Row>
-                        <Button
-                          variant="quiet"
-                          onPress={() => append({ property: '', operator: 'eq', value: '' })}
-                        >
-                          <Icon size="sm">
-                            <Plus />
-                          </Icon>
-                          <Text>{t(labels.filter)}</Text>
-                        </Button>
-                      </Row>
-                    )}
-                  </Grid>
-                )}
-              </FormFieldArray>
-            )}
-
-            <FormButtons>
-              <Button onPress={onClose} isDisabled={isPending}>
-                {t(labels.cancel)}
-              </Button>
-              <FormSubmitButton>{t(labels.save)}</FormSubmitButton>
-            </FormButtons>
-          </>
-        );
-      }}
-    </Form>
+            />
+          </div>
+          {type === 'event' && (
+            <>
+              {fields.map((filter, index) => (
+                <EventDataFilterRow
+                  key={filter.id}
+                  websiteId={websiteId}
+                  eventName={eventName}
+                  namePrefix="parameters.filters"
+                  filterIndex={index}
+                  initialProperty={filter.property}
+                  onRemove={() => remove(index)}
+                />
+              ))}
+              {eventName && (
+                <Stack>
+                  <Button
+                    variant="secondary"
+                    fill="text"
+                    icon="plus"
+                    onClick={() => append({ property: '', operator: 'eq', value: '' })}
+                  >
+                    {t(labels.filter)}
+                  </Button>
+                </Stack>
+              )}
+            </>
+          )}
+          <Stack justifyContent="flex-end">
+            <Button variant="secondary" disabled={isPending} onClick={onClose}>
+              {t(labels.cancel)}
+            </Button>
+            <Button type="submit" disabled={isPending}>
+              {t(labels.save)}
+            </Button>
+          </Stack>
+        </Stack>
+      </form>
+    </FormProvider>
   );
 }

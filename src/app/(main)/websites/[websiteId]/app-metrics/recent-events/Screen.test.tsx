@@ -1,15 +1,18 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { getTestRouter, resetTestNavigation } from '@/test/navigation';
 import { render, screen, waitFor, within } from '@/test/render';
+import { EventsTable } from '../../events/EventsTable';
 import RecentEventsScreen from './Screen';
 
 const { useWebsiteEventsQuery } = vi.hoisted(() => ({
   useWebsiteEventsQuery: vi.fn(),
 }));
+const getEventData = vi.fn();
 
 vi.mock('@/components/hooks', async importOriginal => ({
   ...(await importOriginal<typeof import('@/components/hooks')>()),
   useWebsiteEventsQuery,
+  useEventDataQuery: (websiteId: string, eventId: string) => getEventData(websiteId, eventId),
 }));
 
 const event = {
@@ -33,6 +36,24 @@ const event = {
   eventName: 'checkout.completed',
   hasData: false,
 };
+
+test('Activity links to the scoped session and only requests properties on inspection', async () => {
+  getEventData.mockReturnValue({ data: [{ dataKey: 'plan', stringValue: 'pro' }] });
+  const { user } = render(
+    <EventsTable data={[{ ...event, hasData: true }]} displayMode="cards" />,
+    {
+      route: '/websites/website-1/events?date=30day',
+    },
+  );
+  expect(screen.getByRole('link', { name: 'Session' })).toHaveAttribute(
+    'href',
+    '/websites/website-1/events?date=30day&session=session-1',
+  );
+  expect(getEventData).not.toHaveBeenCalled();
+  await user.click(screen.getByRole('button', { name: /event data/i }));
+  expect(await screen.findByText('plan')).toBeVisible();
+  expect(getEventData).toHaveBeenCalledWith('website-1', 'event-1');
+});
 
 function mockQuery(overrides = {}) {
   return {

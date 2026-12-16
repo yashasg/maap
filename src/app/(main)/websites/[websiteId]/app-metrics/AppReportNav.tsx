@@ -1,5 +1,5 @@
 'use client';
-import { Menu, MenuItem, MenuTrigger, Popover, useTheme } from '@umami/react-zen';
+import { Dropdown, Menu, useTheme2 } from '@grafana/ui';
 import { useTranslations } from 'next-intl';
 import type { CSSProperties, ReactNode } from 'react';
 import Link from '@/components/common/Link';
@@ -13,7 +13,6 @@ import {
   LayoutDashboard,
   Settings,
   Users,
-  Wrench,
 } from '@/components/icons';
 import { overviewColors } from '@/lib/app-settings';
 import { AppReportControls } from './AppReportControls';
@@ -26,11 +25,6 @@ const groupIcons = {
   Metrics: ChartNoAxesCombined,
   Explore: Compass,
   Dashboards: LayoutDashboard,
-};
-
-const manageIcons = {
-  setup: Wrench,
-  settings: Settings,
 };
 
 const slugLabelKeys: Partial<Record<AppReport, string>> = {
@@ -74,7 +68,7 @@ export function AppReportNav({
   header?: ReactNode;
 }) {
   const { query, renderUrl } = useNavigation();
-  const dark = useTheme(state => state.theme === 'dark');
+  const dark = useTheme2().isDark;
   const leavingDashboard =
     screen === 'dashboards' ? { ...clearDashboardFilters(query), dashboardId: undefined } : {};
   const { t: tMsg, labels } = useMessages();
@@ -94,15 +88,11 @@ export function AppReportNav({
       items: items.map(slug => ({ id: slug, label: labelFor(slug), path: href(slug) })),
     };
   });
-  const manageItems = manageReports.map(slug => {
-    const Icon = manageIcons[slug];
-    return {
-      id: slug,
-      label: labelFor(slug),
-      icon: <Icon size={16} aria-hidden />,
-      path: href(slug),
-    };
-  });
+  const manageItems = manageReports.map(slug => ({
+    id: slug,
+    label: labelFor(slug),
+    path: href(slug),
+  }));
   return (
     <ReportNav
       style={screen === 'overview' ? overviewStyle(dark) : undefined}
@@ -183,7 +173,7 @@ function ReportNav({
     items: { id: string; label: string; path: string }[];
   }[];
   manageLabel?: string;
-  manageItems?: { id: string; label: string; icon: ReactNode; path: string }[];
+  manageItems?: { id: string; label: string; path: string }[];
   selectedKey?: string;
   navigationLabel: string;
   children: ReactNode;
@@ -215,9 +205,27 @@ function ReportNav({
             );
           })}
           {manageItems && manageItems.length > 0 && manageLabel && (
-            <MenuTrigger>
+            <Dropdown
+              placement="bottom-end"
+              overlay={
+                <Menu ariaLabel={manageLabel} style={{ minWidth: '10rem' }}>
+                  {manageItems.map(item => (
+                    <Menu.Item
+                      key={item.id}
+                      role="menuitemradio"
+                      label={item.label}
+                      icon={item.id === 'setup' ? 'wrench' : 'cog'}
+                      ariaChecked={item.id === selectedKey}
+                      active={item.id === selectedKey}
+                      onClick={() => router.push(item.path)}
+                    />
+                  ))}
+                </Menu>
+              }
+            >
               <button
                 type="button"
+                aria-haspopup="menu"
                 className={styles.manageTrigger}
                 aria-current={activeManageItem ? 'location' : undefined}
               >
@@ -225,26 +233,7 @@ function ReportNav({
                 {manageLabel}
                 <ChevronDown size={14} className={styles.chevron} aria-hidden />
               </button>
-              <Popover side="bottom" align="end">
-                <Menu
-                  aria-label={manageLabel}
-                  selectionMode="single"
-                  selectedKeys={activeManageItem ? [activeManageItem.id] : []}
-                  style={{ minWidth: '10rem' }}
-                >
-                  {manageItems.map(item => (
-                    <MenuItem
-                      key={item.id}
-                      id={item.id}
-                      icon={item.icon}
-                      onAction={() => router.push(item.path)}
-                    >
-                      {item.label}
-                    </MenuItem>
-                  ))}
-                </Menu>
-              </Popover>
-            </MenuTrigger>
+            </Dropdown>
           )}
         </div>
       </nav>
