@@ -107,7 +107,13 @@
     grid-template-columns: minmax(160px, 2fr) minmax(0, 3fr) auto;
     min-height: 7.25rem;
     gap: 4px 8px;
-    padding-inline: 8px;
+    padding: 3px 8px;
+  }
+
+  .workspaceTopBar button,
+  .workspaceTopBar .entityPicker > div,
+  .search input {
+    height: 44px;
   }
 
   .brand {
@@ -161,5 +167,6 @@
   .account {
     grid-column: 3;
     grid-row: 1;
+    width: 44px;
   }
 }
