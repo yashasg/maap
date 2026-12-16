@@ -17,7 +17,7 @@ import {
   subWeeks,
   subYears,
 } from 'date-fns';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import {
   alignCompareSeries,
   formatDate,
@@ -41,7 +41,7 @@ import {
   parseDateRange,
   parseDateValue,
 } from './date';
-import { setHour12 } from './lang';
+import { loadDateLocale, setHour12 } from './lang';
 
 // A fixed instant used across timezone-sensitive tests. All expected date
 // values are recomputed with the same date-fns helpers the implementation
@@ -563,6 +563,8 @@ describe('formatDate', () => {
 
 describe('formatDate clock format', () => {
   const date = new Date(2026, 9, 1, 13, 5, 9);
+
+  beforeAll(() => loadDateLocale('de-DE'));
 
   afterEach(() => {
     setHour12(undefined);
