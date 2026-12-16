@@ -49,6 +49,7 @@ test('creates an app dashboard from its visible trigger and reopens it after rel
     await page.getByRole('button', { name: 'Select component', exact: true }).click();
     await dialog.getByText('Events chart', { exact: true }).click();
     await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
     const changed = page.waitForResponse(
       r =>
         new URL(r.url()).pathname === `/api/boards/${boardId}` && r.request().method() === 'POST',
