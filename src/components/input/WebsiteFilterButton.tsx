@@ -1,12 +1,18 @@
 import { Button, Checkbox, Dropdown, Menu, Stack, Text } from '@grafana/ui';
 import { useState } from 'react';
+import { clientComponent } from '@/app/clientComponent';
 import { useFilters, useMessages, useNavigation, usePropertyValuesQuery } from '@/components/hooks';
 import { ChevronDown, ListFilter } from '@/components/icons';
 import { DialogButton } from '@/components/input/DialogButton';
-import { FilterEditForm, type FilterEditFormProps } from '@/components/input/FilterEditForm';
+import type { FilterEditFormProps } from '@/components/input/FilterEditForm';
 import { DATA_TYPE, OPERATORS } from '@/lib/constants';
 import { filtersArrayToObject, serializeSessionPropertyFilters } from '@/lib/params';
 import styles from './WebsiteFilterButton.module.css';
+
+const FilterEditForm = clientComponent(
+  async () => (await import('./FilterEditForm')).FilterEditForm,
+  <progress aria-label="Loading" />,
+);
 
 export function WebsiteFilterButton({
   websiteId,

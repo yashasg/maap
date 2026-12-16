@@ -1,10 +1,9 @@
-import type { ReactNode } from 'react';
 import { beforeEach, expect, test, vi } from 'vitest';
-import { render, screen } from '@/test/render';
+import { render, screen, waitFor } from '@/test/render';
 import { WebsiteFilterButton } from './WebsiteFilterButton';
 
 const mocks = vi.hoisted(() => ({
-  close: vi.fn(),
+  loadForm: vi.fn(),
   push: vi.fn(),
   updateParams: vi.fn(() => '/next'),
 }));
@@ -34,64 +33,64 @@ vi.mock('@/components/hooks', () => ({
   usePropertyValuesQuery: () => ({ data: [] }),
 }));
 
-vi.mock('@/components/input/DialogButton', () => ({
-  DialogButton: ({
-    children,
-  }: {
-    children: ReactNode | ((props: { close: () => void }) => ReactNode);
-  }) => (
-    <div data-testid="dialog">
-      {typeof children === 'function' ? children({ close: mocks.close }) : children}
-    </div>
-  ),
-}));
-
-vi.mock('@/components/input/FilterEditForm', () => ({
-  FilterEditForm: ({
-    onChange,
-  }: {
-    onChange: (value: {
-      filters: Array<{ name: string; operator: string; value: string }>;
-      eventPropertyFilters: [];
-      sessionPropertyFilters: [];
-      segment: string;
-    }) => void;
-  }) => (
-    <button
-      type="button"
-      onClick={() =>
-        onChange({
-          filters: [{ name: 'browser', operator: 'eq', value: 'Chrome' }],
-          eventPropertyFilters: [],
-          sessionPropertyFilters: [],
-          segment: 'segment-1',
-        })
-      }
-    >
-      Apply draft
-    </button>
-  ),
-}));
+vi.mock('@/components/input/FilterEditForm', () => {
+  mocks.loadForm();
+  return {
+    FilterEditForm: ({
+      onChange,
+    }: {
+      onChange: (value: {
+        filters: Array<{ name: string; operator: string; value: string }>;
+        eventPropertyFilters: [];
+        sessionPropertyFilters: [];
+        segment: string;
+      }) => void;
+    }) => (
+      <button
+        type="button"
+        onClick={() =>
+          onChange({
+            filters: [{ name: 'browser', operator: 'eq', value: 'Chrome' }],
+            eventPropertyFilters: [],
+            sessionPropertyFilters: [],
+            segment: 'segment-1',
+          })
+        }
+      >
+        Apply draft
+      </button>
+    ),
+  };
+});
 
 beforeEach(() => {
-  mocks.close.mockReset();
   mocks.push.mockReset();
   mocks.updateParams.mockClear();
 });
 
-test('keeps the bounce checkbox in the dialog flow before the form', () => {
-  render(<WebsiteFilterButton websiteId="website-1" allowBounceFilter />);
+test('loads the editor on demand, keeps bounce first and returns focus after Escape', async () => {
+  const { user } = render(<WebsiteFilterButton websiteId="website-1" allowBounceFilter />);
+  const trigger = screen.getByRole('button', { name: 'Filter' });
+  expect(mocks.loadForm).not.toHaveBeenCalled();
+  trigger.focus();
+  await user.keyboard('{Enter}');
 
   const checkbox = screen.getByRole('checkbox', { name: 'Exclude bounce visits' });
-  const form = screen.getByRole('button', { name: 'Apply draft' });
+  const form = await screen.findByRole('button', { name: 'Apply draft' });
 
   expect(checkbox.compareDocumentPosition(form) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  await user.keyboard('{Escape}');
+  await waitFor(() => expect(trigger).toHaveFocus());
+  await user.click(trigger);
+  expect(await screen.findByRole('button', { name: 'Apply draft' })).toBeVisible();
+  expect(mocks.loadForm).toHaveBeenCalledTimes(1);
 });
 
 test('clears stale filters and pushes the updated URL', async () => {
   const { user } = render(<WebsiteFilterButton websiteId="website-1" />);
 
-  await user.click(screen.getByRole('button', { name: 'Apply draft' }));
+  await user.click(screen.getByRole('button', { name: 'Filter' }));
+  await user.click(await screen.findByRole('button', { name: 'Apply draft' }));
 
   expect(mocks.updateParams).toHaveBeenCalledWith(
     expect.objectContaining({

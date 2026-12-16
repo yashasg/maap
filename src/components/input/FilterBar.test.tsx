@@ -1,9 +1,12 @@
 import { beforeEach, expect, test, vi } from 'vitest';
 import { getTestRouter, resetTestNavigation } from '@/test/navigation';
-import { render, screen } from '@/test/render';
+import { render, screen, waitFor } from '@/test/render';
 import { FilterBar } from './FilterBar';
 
-const mockSegmentEditForm = vi.hoisted(() => vi.fn());
+const { loadSegmentForm, mockSegmentEditForm } = vi.hoisted(() => ({
+  loadSegmentForm: vi.fn(),
+  mockSegmentEditForm: vi.fn(),
+}));
 
 vi.mock('@/components/hooks', async () => {
   const actual = await vi.importActual<typeof import('@/components/hooks')>('@/components/hooks');
@@ -31,12 +34,15 @@ vi.mock('@/components/hooks', async () => {
   };
 });
 
-vi.mock('@/app/(main)/websites/[websiteId]/segments/SegmentEditForm', () => ({
-  SegmentEditForm: props => {
-    mockSegmentEditForm(props);
-    return <button onClick={props.onClose}>Close segment editor</button>;
-  },
-}));
+vi.mock('@/app/(main)/websites/[websiteId]/segments/SegmentEditForm', () => {
+  loadSegmentForm();
+  return {
+    SegmentEditForm: props => {
+      mockSegmentEditForm(props);
+      return <button onClick={props.onClose}>Close segment editor</button>;
+    },
+  };
+});
 
 beforeEach(() => {
   resetTestNavigation();
@@ -51,8 +57,11 @@ test('removes a filter through the URL and passes the active filters to the save
   await user.click(screen.getByRole('button', { name: 'Remove Browser is Chrome' }));
   expect(getTestRouter().push).toHaveBeenLastCalledWith('/websites/website-1');
 
-  await user.click(screen.getByRole('button', { name: 'Save segment' }));
+  const trigger = screen.getByRole('button', { name: 'Save segment' });
+  expect(loadSegmentForm).not.toHaveBeenCalled();
+  await user.click(trigger);
   expect(await screen.findByRole('dialog')).toBeVisible();
+  const close = await screen.findByRole('button', { name: 'Close segment editor' });
   expect(mockSegmentEditForm).toHaveBeenLastCalledWith(
     expect.objectContaining({
       websiteId: 'website-1',
@@ -61,6 +70,7 @@ test('removes a filter through the URL and passes the active filters to the save
     }),
   );
 
-  await user.click(screen.getByRole('button', { name: 'Close segment editor' }));
+  await user.click(close);
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  await waitFor(() => expect(trigger).toHaveFocus());
 });

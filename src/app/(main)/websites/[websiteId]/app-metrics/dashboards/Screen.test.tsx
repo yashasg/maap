@@ -157,7 +157,7 @@ test('applies typed filters, removes chips by keyboard and clears without losing
   const route = `${scope}&epf0=2.gt.score.1.5&epf1=1.eq.platform.web`;
   const { user } = render(<DashboardsScreen websiteId="app-1" />, { route });
   await user.click(await screen.findByRole('button', { name: 'Filter' }));
-  expect(screen.getByRole('tab', { name: 'Event Properties' })).toBeVisible();
+  expect(await screen.findByRole('tab', { name: 'Event Properties' })).toBeVisible();
   await user.click(screen.getByRole('button', { name: 'Apply' }));
   expect(getTestRouter().push).toHaveBeenLastCalledWith(route);
   screen.getByRole('button', { name: /Remove Event Properties: score/ }).focus();
