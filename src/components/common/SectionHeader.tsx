@@ -1,11 +1,13 @@
-import { Heading, Icon, Row, type RowProps, Text } from '@umami/react-zen';
-import type { ReactNode } from 'react';
+import type { HTMLAttributes, ReactNode } from 'react';
+import styles from './Page.module.css';
 
 export function SectionHeader({
   title,
   description,
   icon,
   children,
+  allowEdit,
+  style,
   ...props
 }: {
   title?: string;
@@ -14,15 +16,24 @@ export function SectionHeader({
   allowEdit?: boolean;
   className?: string;
   children?: ReactNode;
-} & RowProps) {
+} & HTMLAttributes<HTMLDivElement>) {
   return (
-    <Row {...props} justifyContent="space-between" alignItems="center" height="60px">
-      <Row gap="3" alignItems="center">
-        {icon && <Icon size="md">{icon}</Icon>}
-        {title && <Heading size="lg">{title}</Heading>}
-        {description && <Text color="muted">{description}</Text>}
-      </Row>
-      <Row justifyContent="flex-end">{children}</Row>
-    </Row>
+    <div
+      {...props}
+      style={{
+        display: 'flex',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        minHeight: 60,
+        ...style,
+      }}
+    >
+      <div className={styles.titleRow}>
+        {icon && <span className={styles.icon}>{icon}</span>}
+        {title && <h2 style={{ fontSize: '1.125rem', fontWeight: 600 }}>{title}</h2>}
+        {description && <span style={{ color: 'var(--zen-fg-muted)' }}>{description}</span>}
+      </div>
+      <div style={{ display: 'flex', justifyContent: 'flex-end' }}>{children}</div>
+    </div>
   );
 }

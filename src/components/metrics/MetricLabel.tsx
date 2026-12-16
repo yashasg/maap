@@ -1,4 +1,3 @@
-import { Row, Text } from '@umami/react-zen';
 import { Favicon } from '@/components/common/Favicon';
 import { FilterLink } from '@/components/common/FilterLink';
 import { TypeIcon } from '@/components/common/TypeIcon';
@@ -164,7 +163,7 @@ function FullPathMetricLabel({ data }: Pick<MetricLabelProps, 'data'>) {
   const { label } = data;
   const text = label || `(${t(labels.unknown)})`;
 
-  return <Text title={text}>{text}</Text>;
+  return <span title={text}>{text}</span>;
 }
 
 function DeviceMetricLabel({ data }: Pick<MetricLabelProps, 'data'>) {
@@ -214,10 +213,10 @@ function DomainMetricLabel({ data }: Pick<MetricLabelProps, 'data'>) {
   }
 
   return (
-    <Row alignItems="center" gap="3">
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 12 }}>
       <Favicon domain={label} />
       {name}
-    </Row>
+    </span>
   );
 }
 

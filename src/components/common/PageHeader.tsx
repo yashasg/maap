@@ -1,6 +1,6 @@
-import { Column, Grid, Heading, Icon, Row, Text } from '@umami/react-zen';
 import type { ReactNode } from 'react';
 import { LinkButton } from './LinkButton';
+import styles from './Page.module.css';
 
 export function PageHeader({
   title,
@@ -10,6 +10,7 @@ export function PageHeader({
   icon,
   showBorder = true,
   titleHref,
+  className,
   children,
 }: {
   title: string;
@@ -24,47 +25,40 @@ export function PageHeader({
   children?: ReactNode;
 }) {
   return (
-    <Grid
-      columns={children ? { base: '1fr', md: 'minmax(0, 1fr) auto' } : 'minmax(0, 1fr)'}
-      gap="4"
-      alignItems="start"
-      paddingTop="2"
-      paddingBottom="5"
-      marginBottom="4"
-      border={showBorder ? 'bottom' : undefined}
+    <header
+      className={[styles.header, className].filter(Boolean).join(' ')}
+      style={{ borderBottom: showBorder ? '1px solid var(--zen-border)' : undefined }}
     >
-      <Column gap="2" minWidth="0">
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0 }}>
         {label}
-        <Row alignItems="center" gap="3" wrap="wrap">
+        <div className={styles.titleRow}>
           {icon && (
-            <Icon size="md" color="muted">
+            <span className={styles.icon} style={{ color: 'var(--zen-fg-muted)' }}>
               {icon}
-            </Icon>
+            </span>
           )}
-          {title && titleHref ? (
-            <LinkButton href={titleHref} variant="quiet">
-              <Heading size={{ base: 'lg', md: '2xl', lg: '3xl' }}>{title}</Heading>
-            </LinkButton>
-          ) : (
-            title && <Heading size={{ base: 'lg', md: '2xl', lg: '3xl' }}>{title}</Heading>
+          {title && (
+            <h2 className={styles.title}>
+              {titleHref ? (
+                <LinkButton href={titleHref} variant="quiet" style={{ fontWeight: 'inherit' }}>
+                  {title}
+                </LinkButton>
+              ) : (
+                title
+              )}
+            </h2>
           )}
           {titleSuffix && (
-            <Row alignItems="center" alignSelf="center" style={{ flexShrink: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'center', flexShrink: 0 }}>
               {titleSuffix}
-            </Row>
+            </div>
           )}
-        </Row>
+        </div>
         {description && (
-          <Text color="muted" style={{ maxWidth: '65ch' }}>
-            {description}
-          </Text>
+          <span style={{ maxWidth: '65ch', color: 'var(--zen-fg-muted)' }}>{description}</span>
         )}
-      </Column>
-      {children && (
-        <Row justifyContent={{ base: 'flex-start', md: 'flex-end' }} alignItems="center">
-          {children}
-        </Row>
-      )}
-    </Grid>
+      </div>
+      {children && <div className={styles.actions}>{children}</div>}
+    </header>
   );
 }

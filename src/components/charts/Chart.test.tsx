@@ -1,4 +1,5 @@
 import { beforeEach, expect, test, vi } from 'vitest';
+import { Legend } from '@/components/metrics/Legend';
 import { render, screen } from '@/test/render';
 import { Chart } from './Chart';
 import { PieChart } from './PieChart';
@@ -33,6 +34,17 @@ beforeEach(() => {
   chartSpies.construct.mockClear();
   chartSpies.update.mockClear();
   chartSpies.destroy.mockClear();
+});
+
+test('legend exposes series visibility and forwards the original item on keyboard activation', async () => {
+  const item = { text: 'Views', fillStyle: '#111', hidden: true, datasetIndex: 1 };
+  const onClick = vi.fn();
+  const { user } = render(<Legend items={[item]} onClick={onClick} />);
+  const button = screen.getByRole('button', { name: 'Views', pressed: false });
+  await user.tab();
+  expect(button).toHaveFocus();
+  await user.keyboard('{Enter}');
+  expect(onClick).toHaveBeenCalledExactlyOnceWith(item);
 });
 
 test('avoids redundant chart.update calls on initial mount and updates when animationDuration changes', () => {

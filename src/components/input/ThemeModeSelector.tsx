@@ -1,4 +1,4 @@
-import { Button, Icon, Row } from '@umami/react-zen';
+import { Button, Stack } from '@grafana/ui';
 import type { ReactNode } from 'react';
 import { Monitor, Moon, Sun } from '@/components/icons';
 
@@ -14,23 +14,26 @@ export function ThemeModeSelector({
   includeSystem?: boolean;
 }) {
   const options: { id: ThemeMode; icon: ReactNode; label: string }[] = [
-    { id: 'light', icon: <Sun />, label: 'Light' },
-    ...(includeSystem ? [{ id: 'system' as const, icon: <Monitor />, label: 'System' }] : []),
-    { id: 'dark', icon: <Moon />, label: 'Dark' },
+    { id: 'light', icon: <Sun size={16} />, label: 'Light' },
+    ...(includeSystem
+      ? [{ id: 'system' as const, icon: <Monitor size={16} />, label: 'System' }]
+      : []),
+    { id: 'dark', icon: <Moon size={16} />, label: 'Dark' },
   ];
 
   return (
-    <Row gap>
+    <Stack>
       {options.map(({ id, icon, label }) => (
         <Button
           key={id}
-          variant={value === id ? 'primary' : undefined}
-          onPress={() => onChange(id)}
+          variant={value === id ? 'primary' : 'secondary'}
+          onClick={() => onChange(id)}
+          aria-pressed={value === id}
           aria-label={label}
         >
-          <Icon>{icon}</Icon>
+          {icon}
         </Button>
       ))}
-    </Row>
+    </Stack>
   );
 }

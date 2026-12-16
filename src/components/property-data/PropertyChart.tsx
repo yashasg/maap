@@ -1,5 +1,5 @@
 'use client';
-import { Column, Grid } from '@umami/react-zen';
+import { Grid, Stack } from '@grafana/ui';
 import { colord } from 'colord';
 import { useCallback, useMemo } from 'react';
 import { BarChart } from '@/components/charts/BarChart';
@@ -159,7 +159,7 @@ export function PropertyChart({
   }, [aggregated, valueLabels, colorMap]);
 
   return (
-    <Column gap="6">
+    <Stack direction="column" gap={3}>
       <LoadingPanel isLoading={isLoading} error={error} minHeight="400px">
         {chartData && (
           <BarChart
@@ -180,11 +180,13 @@ export function PropertyChart({
         error={error}
         minHeight="300px"
       >
-        <Grid columns={{ base: '1fr', md: '1fr 1fr' }} gap padding="2" alignItems="start">
-          <ListTable title={propertyName} metric={t(labels.count)} data={tableData} />
-          {pieChartData && <PieChart type="doughnut" chartData={pieChartData} />}
-        </Grid>
+        <div style={{ padding: 8 }}>
+          <Grid columns={{ xs: 1, md: 2 }} gap={1.5} alignItems="start">
+            <ListTable title={propertyName} metric={t(labels.count)} data={tableData} />
+            {pieChartData && <PieChart type="doughnut" chartData={pieChartData} />}
+          </Grid>
+        </div>
       </LoadingPanel>
-    </Column>
+    </Stack>
   );
 }

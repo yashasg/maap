@@ -1,4 +1,3 @@
-import { Box, Column, Icon, Text } from '@umami/react-zen';
 import type { ReactNode } from 'react';
 
 export interface EmptyPlaceholderProps {
@@ -17,32 +16,26 @@ export function EmptyPlaceholder({
   children,
 }: EmptyPlaceholderProps) {
   return (
-    <Column
-      alignItems="center"
-      justifyContent="center"
-      gap="5"
-      height="100%"
-      width="100%"
-      minHeight={minHeight}
+    <div
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 20,
+        height: '100%',
+        width: '100%',
+        minHeight,
+      }}
     >
-      {icon && (
-        <Icon color="muted" size="xl">
-          {icon}
-        </Icon>
-      )}
-      {title && (
-        <Text weight="bold" size="base">
-          {title}
-        </Text>
-      )}
+      {icon && <span style={{ color: 'var(--zen-fg-muted)' }}>{icon}</span>}
+      {title && <strong style={{ fontSize: '1rem' }}>{title}</strong>}
       {description && (
-        <Box maxWidth="560px">
-          <Text as="div" color="muted" align="center">
-            {description}
-          </Text>
-        </Box>
+        <div style={{ maxWidth: 560, color: 'var(--zen-fg-muted)', textAlign: 'center' }}>
+          {description}
+        </div>
       )}
       {children}
-    </Column>
+    </div>
   );
 }

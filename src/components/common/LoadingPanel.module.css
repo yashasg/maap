@@ -1,0 +1,38 @@
+.loading {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  flex: 1;
+  pointer-events: none;
+}
+
+.loading[data-placement="absolute"] {
+  position: absolute;
+  inset: 0;
+}
+
+.loading[data-placement="center"] {
+  margin: auto;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .spinner {
+    animation: spin 1s linear infinite;
+  }
+
+  .dots {
+    animation: pulse 0.8s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@keyframes pulse {
+  to {
+    opacity: 0.4;
+  }
+}

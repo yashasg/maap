@@ -1,4 +1,4 @@
-import { Button, Icon } from '@umami/react-zen';
+import { Button } from '@grafana/ui';
 import { useEffect, useRef, useState } from 'react';
 import { Check, Copy } from '@/components/icons';
 
@@ -32,8 +32,8 @@ export function CopyButton({ value, label = 'Copy' }: { value: string; label?: s
   };
 
   return (
-    <Button variant="quiet" onPress={handleCopy} aria-label={label}>
-      <Icon size="sm">{copied ? <Check /> : <Copy />}</Icon>
+    <Button variant="secondary" fill="text" size="sm" onClick={handleCopy} aria-label={label}>
+      {copied ? <Check size={16} /> : <Copy size={16} />}
     </Button>
   );
 }
