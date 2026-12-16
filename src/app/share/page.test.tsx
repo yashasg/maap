@@ -16,6 +16,7 @@ test('hydrates the static share shell at a deep link and follows slug and bare-p
   const container = document.createElement('div');
   container.innerHTML = renderToString(<StandaloneSharePage />);
   expect(container.querySelector('[role="status"]')).toHaveAccessibleName('Loading');
+  expect(container).toHaveTextContent('Loading');
 
   setTestUrl('/share/alpha/events');
   const onRecoverableError = vi.fn();
