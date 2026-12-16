@@ -202,7 +202,7 @@ export function VersionSkeleton() {
   );
 }
 
-export function OverviewSkeleton() {
+export function OverviewSkeleton({ comparing = false }: { comparing?: boolean }) {
   const { t, labels } = useMessages();
   return (
     <div
@@ -210,20 +210,21 @@ export function OverviewSkeleton() {
       role="status"
       aria-label={t(labels.loading)}
       data-report-skeleton="overview"
+      data-comparing={comparing}
     >
-      <Panel className={overview.dailyPanel} aria-hidden>
-        {titlePlaceholder}
-        <Box {...placeholder} width="100%" height="14rem" />
-      </Panel>
       <div className={overview.metricStrip} aria-hidden>
-        {[0, 1, 2].map(index => (
+        {[0, 1, 2, 3, 4].map(index => (
           <div className={overview.fact} key={index}>
             <Box {...placeholder} width="70%" height="1rem" />
             <Box {...placeholder} width="40%" height="35px" />
-            <Box {...placeholder} width="50%" height="1rem" />
+            {index < 3 && <Box {...placeholder} width="50%" height="1rem" />}
           </div>
         ))}
       </div>
+      <Panel className={overview.dailyPanel} aria-hidden>
+        {titlePlaceholder}
+        <Box {...placeholder} width="100%" height="13rem" />
+      </Panel>
       <div className={overview.detailGrid} aria-hidden>
         {[0, 1, 2].map(index => (
           <Panel className={overview.detailPanel} key={index}>

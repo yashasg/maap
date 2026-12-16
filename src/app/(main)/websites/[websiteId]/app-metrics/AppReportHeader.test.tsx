@@ -29,6 +29,18 @@ beforeEach(() => {
   document.title = '';
 });
 
+test('the dashboard header keeps the localized scope without repeating panel totals', () => {
+  const start = +new Date(2026, 2, 20);
+  const end = +new Date(2026, 2, 21);
+  render(<AppReportHeader websiteId="app-1" name="Field Notes" showSummary={false} />, {
+    route: `/websites/app-1?date=range:${start}:${end}`,
+    locale: 'de-DE',
+  });
+  expect(screen.getByTestId('masthead-scope')).toHaveTextContent(/20\. März.*Release data/);
+  expect(screen.queryByText('App identities')).not.toBeInTheDocument();
+  expect(screen.queryByText('Swift')).not.toBeInTheDocument();
+});
+
 test('renders Overview label, browser title, masthead scope line, App identities definition, and reported error count', () => {
   render(<AppReportHeader websiteId="app-1" name="Field Notes" />, {
     route: '/websites/app-1?date=30day',

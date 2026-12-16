@@ -1,6 +1,7 @@
 'use client';
+import { Button } from '@grafana/ui';
 import { useQueryClient } from '@tanstack/react-query';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import {
   useDateParameters,
   useFilterParameters,
@@ -20,15 +21,15 @@ interface AppSummaryData {
   summary: { users: number; mostUsedSdk: string | null; errors: number | null };
 }
 
-function formatScopeRange(startIso: string, endIso: string, timezone: string) {
+function formatScopeRange(startIso: string, endIso: string, timezone: string, locale: string) {
   const start = new Date(startIso);
   const end = new Date(endIso);
   if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return '';
   const makeFormatter = (options: Intl.DateTimeFormatOptions) => {
     try {
-      return new Intl.DateTimeFormat(undefined, { ...options, timeZone: timezone });
+      return new Intl.DateTimeFormat(locale, { ...options, timeZone: timezone });
     } catch {
-      return new Intl.DateTimeFormat(undefined, { ...options, timeZone: 'UTC' });
+      return new Intl.DateTimeFormat(locale, { ...options, timeZone: 'UTC' });
     }
   };
   const sameYear =
@@ -44,9 +45,9 @@ function formatScopeRange(startIso: string, endIso: string, timezone: string) {
   return startLabel === endLabel ? startLabel : `${startLabel}–${endLabel}`;
 }
 
-function formatTimezoneLabel(timezone: string) {
+function formatTimezoneLabel(timezone: string, locale: string) {
   try {
-    const parts = new Intl.DateTimeFormat(undefined, {
+    const parts = new Intl.DateTimeFormat(locale, {
       timeZone: timezone,
       timeZoneName: 'longGeneric',
     }).formatToParts(new Date());
@@ -61,13 +62,16 @@ export function AppReportHeader({
   name,
   nativeApp = true,
   summaryOnly = false,
+  showSummary = true,
 }: {
   websiteId: string;
   name: string;
   nativeApp?: boolean;
   summaryOnly?: boolean;
+  showSummary?: boolean;
 }) {
   const t = useTranslations('appReportsNav');
+  const locale = useLocale();
   const { query, router, updateParams } = useNavigation();
   const { startDate, endDate, timezone } = useDateParameters();
   const testTag = query.tag === 'test' || query.tag === 'eq.test';
@@ -76,8 +80,8 @@ export function AppReportHeader({
   const pageTitle = name ? `${t('Overview')} — ${name} | Maap` : `${t('Overview')} | Maap`;
 
   const scopeParts = [
-    formatScopeRange(startDate, endDate, timezone),
-    formatTimezoneLabel(timezone),
+    formatScopeRange(startDate, endDate, timezone, locale),
+    formatTimezoneLabel(timezone, locale),
     testMode ? t('scope-test') : t('scope-release'),
   ].filter(Boolean);
 
@@ -88,9 +92,10 @@ export function AppReportHeader({
         <div role="status" data-scope="test" className={styles.testBanner}>
           <strong>{t('test-banner-title')}</strong>
           <span>{t('test-banner-detail')}</span>
-          <button
+          <Button
             type="button"
-            className={styles.testBannerButton}
+            variant="secondary"
+            size="sm"
             onClick={() =>
               router.push(
                 updateParams({
@@ -102,7 +107,7 @@ export function AppReportHeader({
             }
           >
             {t('exit-test-mode')}
-          </button>
+          </Button>
         </div>
       )}
       <div className={styles.masthead}>
@@ -147,11 +152,12 @@ export function AppReportHeader({
             {scopeParts.join(' · ')}
           </p>
         </div>
-        {nativeApp ? (
-          <AppSummary websiteId={websiteId} summaryOnly={summaryOnly} />
-        ) : (
-          <WebsiteSummary websiteId={websiteId} />
-        )}
+        {showSummary &&
+          (nativeApp ? (
+            <AppSummary websiteId={websiteId} summaryOnly={summaryOnly} />
+          ) : (
+            <WebsiteSummary websiteId={websiteId} />
+          ))}
       </div>
     </header>
   );
@@ -165,14 +171,9 @@ function WebsiteSummary({ websiteId }: { websiteId: string }) {
     return (
       <div role="status" className={styles.summaryError}>
         <span>{getErrorMessage(error)}</span>
-        <button
-          type="button"
-          className={styles.summaryRetry}
-          disabled={isFetching}
-          onClick={() => refetch()}
-        >
+        <Button variant="secondary" disabled={isFetching} onClick={() => refetch()}>
           {tNav('retry')}
-        </button>
+        </Button>
       </div>
     );
   }
@@ -233,14 +234,9 @@ function AppSummary({ websiteId, summaryOnly }: { websiteId: string; summaryOnly
     return (
       <div role="status" className={styles.summaryError}>
         <span>{t('summary-error-detail')}</span>
-        <button
-          type="button"
-          className={styles.summaryRetry}
-          disabled={isFetching}
-          onClick={() => refetch()}
-        >
+        <Button variant="secondary" disabled={isFetching} onClick={() => refetch()}>
           {t('retry')}
-        </button>
+        </Button>
       </div>
     );
   }

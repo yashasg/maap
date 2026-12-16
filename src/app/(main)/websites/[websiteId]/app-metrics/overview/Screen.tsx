@@ -6,15 +6,20 @@ import {
   Box,
   Button,
   ButtonGroup,
+  Dropdown,
   EmptyState,
-  Icon,
+  Menu,
+  Modal,
+  SeriesIcon,
   Stack,
   Text,
   useTheme2,
 } from '@grafana/ui';
+import { endOfDay, isValid, parseISO } from 'date-fns';
 import { useLocale, useTranslations } from 'next-intl';
 import {
   type CSSProperties,
+  cloneElement,
   type KeyboardEvent,
   type PointerEvent,
   useId,
@@ -24,8 +29,7 @@ import {
 } from 'react';
 import Link from '@/components/common/Link';
 import { MaapGrafanaProvider } from '@/components/grafana/MaapGrafanaProvider';
-import { useDateParameters, useDateRange, useNavigation } from '@/components/hooks';
-import { useAnalyticsQuery } from '@/components/hooks/queries/useAnalyticsQuery';
+import { useNavigation } from '@/components/hooks';
 import {
   readCachedAppSettings,
   useAppSettingsQuery,
@@ -33,44 +37,11 @@ import {
 import { useWebsiteAnnotationsQuery } from '@/components/hooks/queries/useWebsiteAnnotationsQuery';
 import { useWindowEvent } from '@/components/hooks/useWindowEvent';
 import { APP_COLOR_PALETTES, DEFAULT_APP_SETTINGS, overviewColors } from '@/lib/app-settings';
+import { getDateRangeValue } from '@/lib/date';
 import { formatLongNumber } from '@/lib/format';
 import { OverviewSkeleton } from '../ReportSkeleton';
 import styles from './Overview.module.css';
-
-interface BreakdownValue {
-  value: string;
-  users: number;
-}
-
-interface AppOverviewData {
-  identity: 'clientUser';
-  range: {
-    startAt: string;
-    endAt: string;
-    timezone: string;
-  };
-  summary: {
-    users: number;
-    usersLastHour: number;
-    events: number;
-    errors: number | null;
-    mostUsedSdk: string | null;
-  };
-  dailyUsers: Array<{ x: string; y: number }>;
-  retention: Array<{
-    day: number;
-    eligibleUsers: number;
-    returningUsers: number;
-    percentage: number | null;
-  }>;
-  dimensions: {
-    sdkName: BreakdownValue[];
-    sdkVersion: BreakdownValue[];
-    appVersion: BreakdownValue[];
-    buildNumber: BreakdownValue[];
-    systemVersion: BreakdownValue[];
-  };
-}
+import type { AppOverviewData, BreakdownValue, useOverview } from './useOverview';
 
 function useDayFormat(includeYear: boolean) {
   const locale = useLocale();
@@ -198,46 +169,55 @@ function RetryNotice({
 }
 
 function DailyUsersChart({
+  testMode,
+  timezone,
+  themeStyle,
   values,
   compareValues,
   formatDate,
   currentPeriodLabel,
   comparePeriodLabel,
-  annotations = [],
+  annotations,
 }: {
-  values: Array<{ x: string; y: number }>;
-  compareValues?: Array<{ x: string; y: number }>;
+  testMode: boolean;
+  timezone: string;
+  themeStyle: CSSProperties;
+  values: AppOverviewData['dailyUsers'];
+  compareValues?: AppOverviewData['dailyUsers'];
   formatDate: ReturnType<typeof useDayFormat>;
-  currentPeriodLabel?: string;
-  comparePeriodLabel?: string;
-  annotations?: TimelineAnnotation[];
+  currentPeriodLabel: string;
+  comparePeriodLabel: string;
+  annotations: TimelineAnnotation[];
 }) {
   const chartId = useId();
   const t = useTranslations('appReportsNav');
+  const label = useTranslations('label');
+  const { router, updateParams } = useNavigation();
   const locale = useLocale();
   const count = useMemo(() => new Intl.NumberFormat(locale).format, [locale]);
-  const [selectedDate, setSelectedDate] = useState<string | null>(null);
-  const activePointerIdRef = useRef<number | null>(null);
+  const [dialog, setDialog] = useState<'view' | 'inspect' | null>(null);
+  const [hidden, setHidden] = useState<'current' | 'comparison' | null>(null);
+  const [activeIndex, setActiveIndex] = useState(-1);
+  const [anchor, setAnchor] = useState<number | null>(null);
+  const drag = useRef<{
+    id: number;
+    x: number;
+    y: number;
+    start: number;
+    cancelled: boolean;
+  } | null>(null);
   const plotRef = useRef<HTMLDivElement | null>(null);
-  const safeValues = useMemo(
-    () =>
-      values.map(value => ({ ...value, y: Number.isFinite(value.y) ? Math.max(0, value.y) : 0 })),
-    [values],
-  );
-  const safeCompareValues = useMemo(
-    () =>
-      compareValues?.map(value => ({
-        ...value,
-        y: Number.isFinite(value.y) ? Math.max(0, value.y) : 0,
-      })),
-    [compareValues],
-  );
-  const hasCompare = Boolean(safeCompareValues?.length);
-  const max = Math.max(
-    1,
-    ...safeValues.map(value => value.y),
-    ...(safeCompareValues?.map(value => value.y) ?? []),
-  );
+  const hasCompare = Boolean(compareValues?.length);
+  const showCurrent = !hasCompare || hidden !== 'current';
+  const showComparison = hasCompare && hidden !== 'comparison';
+  const max = useMemo(() => {
+    let peak = 1;
+    for (const { y } of values) if (showCurrent && Number.isFinite(y)) peak = Math.max(peak, y);
+    if (showComparison) {
+      for (const { y } of compareValues) if (Number.isFinite(y)) peak = Math.max(peak, y);
+    }
+    return peak;
+  }, [values, compareValues, showCurrent, showComparison]);
   const yTicks = Array.from(new Set([0, 0.25, 0.5, 0.75, 1].map(ratio => Math.round(max * ratio))));
   const annotationsByDate = useMemo(() => {
     const map = new Map<string, TimelineAnnotation[]>();
@@ -249,164 +229,262 @@ function DailyUsersChart({
     return map;
   }, [annotations]);
 
-  const points = useMemo(
-    () =>
-      safeValues.map((value, index) => {
-        const comparePoint = safeCompareValues?.[index];
-        const dayAnnotations = annotationsByDate.get(value.x) ?? [];
-        const date = formatDate(value.x);
-        const parts = [t('daily-count', { date, count: value.y })];
-        const compareDate = comparePoint && formatDate(comparePoint.x);
-        if (comparePoint) {
-          const diff = value.y - comparePoint.y;
-          parts.push(
-            t('daily-comparison', {
-              date: compareDate,
-              count: count(comparePoint.y),
-              delta: `${diff > 0 ? '+' : ''}${count(diff)}`,
-            }),
-          );
-        }
-        if (dayAnnotations.length) parts.push(dayAnnotations.map(item => item.note).join('; '));
-        return {
-          ...value,
-          date,
-          compareDate,
-          label: parts.join(' · '),
-          xPct: safeValues.length <= 1 ? 50 : (index / (safeValues.length - 1)) * 100,
-          yPct: (value.y / max) * 100,
-          comparePoint,
-          compareYPct: comparePoint ? (comparePoint.y / max) * 100 : null,
-          dayAnnotations,
-        };
-      }),
-    [safeValues, safeCompareValues, annotationsByDate, formatDate, count, max, t],
-  );
-  const matchedAnnotations = points.flatMap(point =>
-    point.dayAnnotations.map(item => ({ ...item, xPct: point.xPct })),
-  );
-  const activeIndex = points.findIndex(point => point.x === selectedDate);
-  const activePoint = activeIndex >= 0 ? points[activeIndex] : null;
-  const line = points
-    .map(({ xPct, yPct }, index) => `${index ? 'L' : 'M'} ${xPct} ${100 - yPct}`)
-    .join(' ');
-  const compareLine = hasCompare
-    ? points
-        .filter(
-          (point): point is typeof point & { compareYPct: number } => point.compareYPct != null,
-        )
-        .map(({ xPct, compareYPct }, index) => `${index ? 'L' : 'M'} ${xPct} ${100 - compareYPct}`)
+  const points = useMemo(() => {
+    const day = (key: string) => Date.parse(`${key}T00:00:00Z`);
+    const start = day(values[0]?.x);
+    const compareStart = day(compareValues?.[0]?.x);
+    const prior = new Map(compareValues?.map(point => [day(point.x) - compareStart, point]));
+    return values.map((value, index) => {
+      const comparePoint = prior.get(day(value.x) - start);
+      const y = Number.isFinite(value.y) && value.y >= 0 ? value.y : null;
+      const previous =
+        Number.isFinite(comparePoint?.y) && comparePoint.y >= 0 ? comparePoint.y : null;
+      const dayAnnotations = annotationsByDate.get(value.x) ?? [];
+      const date = formatDate(value.x);
+      const parts: string[] = [];
+      if (showCurrent) parts.push(y === null ? `${date}: —` : t('daily-count', { date, count: y }));
+      const compareDate = comparePoint && formatDate(comparePoint.x);
+      if (showComparison && showCurrent && y !== null && previous !== null) {
+        const diff = y - previous;
+        parts.push(
+          t('daily-comparison', {
+            date: compareDate,
+            count: count(previous),
+            delta: `${diff > 0 ? '+' : ''}${count(diff)}`,
+          }),
+        );
+      } else if (showComparison) {
+        parts.push(
+          previous === null
+            ? `${compareDate || comparePeriodLabel}: —`
+            : t('daily-count', { date: compareDate, count: previous }),
+        );
+      }
+      if (dayAnnotations.length) parts.push(dayAnnotations.map(item => item.note).join('; '));
+      return {
+        x: value.x,
+        y,
+        date,
+        compareDate,
+        label: parts.join(' · '),
+        xPct: values.length <= 1 ? 50 : (index / (values.length - 1)) * 100,
+        yPct: showCurrent && y !== null ? (y / max) * 100 : null,
+        previous,
+        compareYPct: showComparison && previous !== null ? (previous / max) * 100 : null,
+        dayAnnotations,
+      };
+    });
+  }, [
+    values,
+    compareValues,
+    comparePeriodLabel,
+    showCurrent,
+    showComparison,
+    annotationsByDate,
+    formatDate,
+    count,
+    max,
+    t,
+  ]);
+  const { line, compareLine, area, matchedAnnotations, hasActivity } = useMemo(() => {
+    const path = (key: 'yPct' | 'compareYPct') =>
+      points
+        .map((point, index) => {
+          const y = point[key];
+          if (y === null) return '';
+          return `${points[index - 1]?.[key] == null ? 'M' : 'L'} ${point.xPct} ${100 - y}`;
+        })
         .join(' ')
-    : '';
-  const area =
-    points.length > 1 ? `${line} L ${points.at(-1)?.xPct} 100 L ${points[0].xPct} 100 Z` : '';
+        .trim();
+    const line = path('yPct');
+    return {
+      line,
+      compareLine: path('compareYPct'),
+      area:
+        points.length > 1 && points.every(point => point.yPct !== null)
+          ? `${line} L 100 100 L 0 100 Z`
+          : '',
+      matchedAnnotations: points.flatMap(point =>
+        point.dayAnnotations.map(item => ({ ...item, xPct: point.xPct })),
+      ),
+      hasActivity: points.some(point => (showCurrent ? point.y : point.previous) !== 0),
+    };
+  }, [points, showCurrent]);
+  const activePoint = points[activeIndex];
+  const startPoint = anchor === null ? null : points[anchor];
+  // Keep unchanged options referentially stable when scrubbing a long range.
+  const options = useMemo(
+    () =>
+      points.map(point => (
+        <div
+          key={point.x}
+          id={`${chartId}-point-${point.x}`}
+          role="option"
+          aria-selected={false}
+          aria-label={point.label}
+          className={styles.point}
+          style={{ left: `${point.xPct}%`, bottom: `${point.yPct ?? point.compareYPct ?? 0}%` }}
+          data-series={
+            point.yPct !== null ? 'current' : point.compareYPct !== null ? 'comparison' : 'missing'
+          }
+        />
+      )),
+    [points, chartId],
+  );
+  const plotOptions = options.slice();
+  if (activePoint)
+    plotOptions[activeIndex] = cloneElement(options[activeIndex], { 'aria-selected': true });
   const labelIndexes = Array.from(
-    new Set([0, Math.floor((safeValues.length - 1) / 2), safeValues.length - 1]),
+    new Set([0, Math.floor((values.length - 1) / 2), values.length - 1]),
   ).filter(index => index >= 0);
 
-  const selectNearestPoint = (event: PointerEvent<HTMLDivElement>) => {
-    if (!points.length) return;
+  const zoom = (from: number, to: number) => {
+    const first = Math.min(from, to);
+    const last = Math.max(from, to);
+    if (first === last || (first === 0 && last === points.length - 1)) return;
+    // getDateRangeValue stores wall time. useDateParameters applies the profile timezone once.
+    const start = parseISO(points[first].x);
+    const end = endOfDay(parseISO(points[last].x));
+    if (!isValid(start) || !isValid(end) || start > end) return;
+    setDialog(null);
+    router.push(
+      updateParams({
+        date: getDateRangeValue(start, end),
+        offset: undefined,
+        unit: undefined,
+        page: undefined,
+      }),
+    );
+  };
+
+  const nearestPoint = (event: PointerEvent<HTMLDivElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
-    if (!rect.width) {
-      setSelectedDate(points[0].x);
-      return;
-    }
+    if (!rect.width) return 0;
     const ratio = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
-    const index = points.length <= 1 ? 0 : Math.round(ratio * (points.length - 1));
-    setSelectedDate(points[index].x);
+    return Math.round(ratio * (points.length - 1));
   };
 
   const releaseActivePointer = (clearSelection: boolean) => {
-    const pointerId = activePointerIdRef.current;
-    if (pointerId !== null) {
-      try {
-        if (plotRef.current?.hasPointerCapture?.(pointerId)) {
-          plotRef.current.releasePointerCapture(pointerId);
-        }
-      } catch {
-        // Ignore release errors when pointer capture was already lost.
-      }
-      activePointerIdRef.current = null;
+    const pointer = drag.current;
+    drag.current = null;
+    if (pointer && plotRef.current?.hasPointerCapture?.(pointer.id)) {
+      plotRef.current.releasePointerCapture(pointer.id);
     }
-    if (clearSelection) {
-      setSelectedDate(null);
-    }
+    setAnchor(null);
+    if (clearSelection) setActiveIndex(-1);
   };
 
   useWindowEvent('blur', () => releaseActivePointer(true));
 
   const handlePointerDown = (event: PointerEvent<HTMLDivElement>) => {
-    if (activePointerIdRef.current !== null && activePointerIdRef.current !== event.pointerId) {
+    if (drag.current) {
+      drag.current.cancelled = true;
+      setAnchor(null);
       return;
     }
-    activePointerIdRef.current = event.pointerId;
+    if (event.button !== 0) return;
+    const start = nearestPoint(event);
+    drag.current = {
+      id: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+      start,
+      cancelled: false,
+    };
+    setAnchor(null);
     try {
       event.currentTarget.setPointerCapture?.(event.pointerId);
     } catch {
       // Synthetic or unsupported pointer capture environments.
     }
-    selectNearestPoint(event);
+    setActiveIndex(start);
+  };
+
+  const isDrag = (event: PointerEvent<HTMLDivElement>) => {
+    const pointer = drag.current;
+    const distance = Math.abs(event.clientX - pointer.x);
+    return (
+      !pointer.cancelled &&
+      distance >= (event.pointerType === 'touch' ? 20 : 5) &&
+      distance > Math.abs(event.clientY - pointer.y)
+    );
   };
 
   const handlePointerMove = (event: PointerEvent<HTMLDivElement>) => {
-    if (activePointerIdRef.current !== null) {
-      if (activePointerIdRef.current !== event.pointerId) return;
-      selectNearestPoint(event);
-      return;
-    }
-    if (event.pointerType === 'mouse' || !event.pointerType) {
-      selectNearestPoint(event);
+    if (drag.current) {
+      if (drag.current.id !== event.pointerId || drag.current.cancelled) return;
+      setAnchor(isDrag(event) ? drag.current.start : null);
+      setActiveIndex(nearestPoint(event));
+    } else if (anchor === null && (event.pointerType === 'mouse' || !event.pointerType)) {
+      setActiveIndex(nearestPoint(event));
     }
   };
 
   const handlePointerUp = (event: PointerEvent<HTMLDivElement>) => {
-    if (activePointerIdRef.current !== event.pointerId) return;
+    if (drag.current?.id !== event.pointerId) return;
+    if (isDrag(event)) zoom(drag.current.start, nearestPoint(event));
     releaseActivePointer(false);
   };
 
   const handlePointerCancel = (event: PointerEvent<HTMLDivElement>) => {
-    if (activePointerIdRef.current !== null && activePointerIdRef.current !== event.pointerId) {
-      return;
-    }
-    releaseActivePointer(true);
-  };
-
-  const handleLostPointerCapture = (event: PointerEvent<HTMLDivElement>) => {
-    if (activePointerIdRef.current !== event.pointerId) return;
-    activePointerIdRef.current = null;
-    setSelectedDate(null);
+    if (drag.current?.id === event.pointerId) releaseActivePointer(true);
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (!points.length) return;
-    const current = activeIndex >= 0 ? activeIndex : 0;
-    if (event.key === 'ArrowRight' || event.key === 'ArrowUp') {
-      event.preventDefault();
-      setSelectedDate(points[Math.min(points.length - 1, current + 1)].x);
-    } else if (event.key === 'ArrowLeft' || event.key === 'ArrowDown') {
-      event.preventDefault();
-      setSelectedDate(points[Math.max(0, current - 1)].x);
-    } else if (event.key === 'Home') {
-      event.preventDefault();
-      setSelectedDate(points[0].x);
-    } else if (event.key === 'End') {
-      event.preventDefault();
-      setSelectedDate(points[points.length - 1].x);
-    } else if (event.key === 'Escape') {
-      setSelectedDate(null);
+    if (event.key === 'Escape') {
+      releaseActivePointer(true);
+      return;
     }
+    if (event.key === 'Enter' && startPoint && activePoint) {
+      event.preventDefault();
+      zoom(anchor, activeIndex);
+      setAnchor(null);
+      return;
+    }
+    const current = Math.max(activeIndex, 0);
+    const next = {
+      ArrowRight: current + 1,
+      ArrowUp: current + 1,
+      ArrowLeft: current - 1,
+      ArrowDown: current - 1,
+      Home: 0,
+      End: points.length - 1,
+    }[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    setAnchor(event.shiftKey ? (anchor ?? current) : null);
+    setActiveIndex(Math.max(0, Math.min(points.length - 1, next)));
   };
 
-  if (!points.length) {
-    return <EmptyState variant="not-found" hideImage message={t('no-daily-data')} />;
-  }
-
-  return (
+  const chart = (
     <div className={styles.chart}>
-      <div className={styles.chartLegend} role="group" aria-label="Chart series">
-        <span className={styles.legendItem}>{currentPeriodLabel || 'Selected period'}</span>
+      <div className={styles.chartLegend} role="group" aria-label={t('chart-series')}>
+        {hasCompare ? (
+          <Button
+            className={styles.legendItem}
+            fill="text"
+            variant="secondary"
+            aria-pressed={showCurrent}
+            onClick={() => setHidden(showCurrent ? 'current' : null)}
+          >
+            <SeriesIcon color="var(--overview-accent)" /> {currentPeriodLabel}
+          </Button>
+        ) : (
+          <span className={styles.legendItem}>
+            <SeriesIcon color="var(--overview-accent)" /> {currentPeriodLabel}
+          </span>
+        )}
         {hasCompare && (
-          <span className={styles.legendItem}>{comparePeriodLabel || 'Comparison period'}</span>
+          <Button
+            className={styles.legendItem}
+            fill="text"
+            variant="secondary"
+            aria-pressed={showComparison}
+            onClick={() => setHidden(showComparison ? 'comparison' : null)}
+          >
+            <SeriesIcon color="var(--overview-comparison)" lineStyle={{ fill: 'dash' }} />{' '}
+            {comparePeriodLabel}
+          </Button>
         )}
       </div>
       <div className={styles.chartBody}>
@@ -430,7 +508,7 @@ function DailyUsersChart({
           aria-activedescendant={activePoint ? `${chartId}-point-${activePoint.x}` : undefined}
           aria-describedby={`${chartId}-help`}
           onFocus={() => {
-            if (!activePoint && points.length) setSelectedDate(points[0].x);
+            if (!activePoint && !drag.current) setActiveIndex(0);
           }}
           onBlur={() => releaseActivePointer(true)}
           onKeyDown={handleKeyDown}
@@ -438,11 +516,11 @@ function DailyUsersChart({
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
           onPointerCancel={handlePointerCancel}
-          onLostPointerCapture={handleLostPointerCapture}
+          onLostPointerCapture={handlePointerCancel}
           onPointerLeave={event => {
             // Touch browsers dispatch pointerleave as soon as a finger lifts.
-            if (event.pointerType !== 'touch' && activePointerIdRef.current === null) {
-              setSelectedDate(null);
+            if (event.pointerType !== 'touch' && !drag.current && anchor === null) {
+              setActiveIndex(-1);
             }
           }}
         >
@@ -470,6 +548,15 @@ function DailyUsersChart({
             {area && <path className={styles.area} d={area} />}
             {compareLine && <path className={styles.compareLine} d={compareLine} />}
             {line && <path className={styles.line} d={line} />}
+            {startPoint && activePoint && (
+              <rect
+                x={Math.min(startPoint.xPct, activePoint.xPct)}
+                width={Math.abs(startPoint.xPct - activePoint.xPct)}
+                height={100}
+                fill="var(--primary)"
+                opacity={0.2}
+              />
+            )}
           </svg>
           {activePoint && (
             <div
@@ -477,26 +564,12 @@ function DailyUsersChart({
               aria-hidden="true"
               style={{ left: `${activePoint.xPct}%` }}
             >
-              {activePoint.compareYPct != null && (
+              {showCurrent && activePoint.compareYPct != null && (
                 <span style={{ bottom: `${activePoint.compareYPct}%` }} />
               )}
             </div>
           )}
-          {points.map(point => {
-            const isActive = activePoint?.x === point.x;
-            return (
-              <div
-                key={point.x}
-                id={`${chartId}-point-${point.x}`}
-                role="option"
-                aria-selected={isActive}
-                aria-label={point.label}
-                className={styles.point}
-                style={{ left: `${point.xPct}%`, bottom: `${point.yPct}%` }}
-                data-active={isActive ? 'true' : undefined}
-              />
-            );
-          })}
+          {plotOptions}
         </div>
         <div className={styles.xAxis} aria-hidden="true">
           {labelIndexes.map(index => {
@@ -522,9 +595,8 @@ function DailyUsersChart({
       </div>
       <div className={styles.readout}>
         <span id={`${chartId}-help`}>
-          {safeValues.some(value => value.y > 0)
-            ? t('inspect-daily')
-            : 'No app identity activity in this period'}
+          {hasActivity ? t('inspect-daily') : t('no-daily-activity')}
+          {points.length > 2 && ` ${t('zoom-help')}`}
         </span>
         {activePoint && (
           <Text role="status" dir="auto" weight="bold" tabular>
@@ -533,7 +605,7 @@ function DailyUsersChart({
         )}
       </div>
       {matchedAnnotations.length > 0 && (
-        <ul className={styles.annotationList} aria-label="Timeline markers">
+        <ul className={styles.annotationList} aria-label={t('timeline-markers')}>
           {matchedAnnotations.map(item => (
             <li key={item.id}>
               <strong>{formatDate(item.dateKey)}</strong> — <bdi>{item.note}</bdi>
@@ -546,56 +618,106 @@ function DailyUsersChart({
           A change after a release or across periods shows timing, not proof the release caused it.
         </p>
       )}
-      <details className={styles.chartTableDetails}>
-        <summary>
-          <Icon name="angle-down" />
-          {t('daily-table')}
-        </summary>
-        <div
-          className={styles.chartTableWrap}
-          role="region"
-          aria-label={t('daily-table')}
-          tabIndex={0}
-        >
-          <table className={styles.chartTable} aria-label={t('daily-identities')}>
-            <thead>
-              <tr>
-                <th scope="col">Date</th>
-                <th scope="col">Active app identities</th>
-                {hasCompare && <th scope="col">Comparison ({comparePeriodLabel || 'Prior'})</th>}
-                {matchedAnnotations.length > 0 && (
-                  <th className={styles.markers} scope="col">
-                    Markers
-                  </th>
-                )}
-              </tr>
-            </thead>
-            <tbody>
-              {points.map(point => (
-                <tr key={point.x}>
-                  <td>{point.date}</td>
-                  <td>{count(point.y)}</td>
-                  {hasCompare && (
-                    <td>
-                      {point.comparePoint
-                        ? `${point.compareDate}: ${count(point.comparePoint.y)}`
-                        : '—'}
-                    </td>
-                  )}
-                  {matchedAnnotations.length > 0 && (
-                    <td className={styles.markers} dir="auto">
-                      {point.dayAnnotations.length
-                        ? point.dayAnnotations.map(item => item.note).join('; ')
-                        : '—'}
-                    </td>
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </details>
+      <Button variant="secondary" fill="text" icon="table" onClick={() => setDialog('inspect')}>
+        {t('daily-table')}
+      </Button>
     </div>
+  );
+
+  return (
+    <Box {...panel} minHeight={points.length ? 'var(--daily-height)' : undefined}>
+      <div className={styles.chartHeading}>
+        <PanelTitle title={t('daily-title')} testMode={testMode} />
+        {points.length > 0 && (
+          <Dropdown
+            placement="bottom-end"
+            overlay={
+              <Menu ariaLabel={t('panel-actions')}>
+                <Menu.Item label={label('view')} icon="eye" onClick={() => setDialog('view')} />
+                <Menu.Item
+                  label={t('inspect-data')}
+                  icon="table"
+                  onClick={() => setDialog('inspect')}
+                />
+              </Menu>
+            }
+          >
+            <Button variant="secondary" icon="ellipsis-v" aria-label={t('panel-actions')} />
+          </Dropdown>
+        )}
+        <Text color="secondary" variant="body">
+          {t('daily-description', { timezone })}
+        </Text>
+      </div>
+      {!points.length ? (
+        <EmptyState variant="not-found" hideImage message={t('no-daily-data')} />
+      ) : (
+        dialog !== 'view' && chart
+      )}
+      {dialog && points.length > 0 && (
+        <Modal
+          isOpen
+          className={styles.panelDialog}
+          title={dialog === 'view' ? t('daily-title') : t('inspect-data')}
+          onDismiss={() => setDialog(null)}
+        >
+          <div className={styles.screen} style={themeStyle}>
+            <Text color="secondary">
+              {t(testMode ? 'scope-test' : 'scope-release')} · {timezone} · {currentPeriodLabel}
+            </Text>
+            {dialog === 'view' ? (
+              chart
+            ) : (
+              <div
+                className={styles.chartTableWrap}
+                role="region"
+                aria-label={t('daily-table')}
+                tabIndex={0}
+              >
+                <table className={styles.chartTable} aria-label={t('daily-identities')}>
+                  <thead>
+                    <tr>
+                      <th scope="col">{label('date')}</th>
+                      <th scope="col">{t('daily-identities')}</th>
+                      {hasCompare && (
+                        <th scope="col">{t('comparison', { period: comparePeriodLabel })}</th>
+                      )}
+                      {matchedAnnotations.length > 0 && (
+                        <th className={styles.markers} scope="col">
+                          {t('markers')}
+                        </th>
+                      )}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {points.map(point => (
+                      <tr key={point.x}>
+                        <td>{point.date}</td>
+                        <td>{point.y === null ? '—' : count(point.y)}</td>
+                        {hasCompare && (
+                          <td>
+                            {point.compareDate
+                              ? `${point.compareDate}: ${point.previous === null ? '—' : count(point.previous)}`
+                              : '—'}
+                          </td>
+                        )}
+                        {matchedAnnotations.length > 0 && (
+                          <td className={styles.markers} dir="auto">
+                            {point.dayAnnotations.length
+                              ? point.dayAnnotations.map(item => item.note).join('; ')
+                              : '—'}
+                          </td>
+                        )}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </Modal>
+      )}
+    </Box>
   );
 }
 
@@ -604,18 +726,20 @@ function Fact({
   value,
   detail,
   delta,
+  text = false,
 }: {
   label: string;
   value: string;
   detail?: string;
   delta?: string;
+  text?: boolean;
 }) {
   return (
     <div className={styles.fact}>
       <Text variant="body" weight="medium">
         {label}
       </Text>
-      <Text variant="h1" weight="bold" tabular>
+      <Text variant={text ? 'h4' : 'h1'} weight="bold" tabular={!text}>
         {value}
       </Text>
       {delta && (
@@ -713,41 +837,27 @@ function aggregateSystemVersions(values: BreakdownValue[], mode: 'major' | 'mino
     .sort((a, b) => b.users - a.users || a.value.localeCompare(b.value));
 }
 
-export default function Screen({ websiteId }: { websiteId: string }) {
+interface OverviewProps {
+  websiteId: string;
+  report: ReturnType<typeof useOverview>;
+}
+
+export default function Screen(props: OverviewProps) {
   return (
     <MaapGrafanaProvider>
-      <Overview websiteId={websiteId} />
+      <Overview {...props} />
     </MaapGrafanaProvider>
   );
 }
 
-function Overview({ websiteId }: { websiteId: string }) {
+function Overview({ websiteId, report }: OverviewProps) {
   const theme = useTheme2();
   const t = useTranslations();
   const { query: navQuery, renderUrl } = useNavigation();
-  const { startAt, endAt, startDate, endDate, timezone } = useDateParameters();
-  const { dateCompare, hasComparison, isAllTime } = useDateRange({ timezone });
+  const { startAt, endAt, startDate, endDate, timezone } = report.dates;
+  const { query, compareQuery, compareMode, isComparing, refresh, refreshing } = report;
   const testMode =
     navQuery.testMode === 'true' || navQuery.tag === 'test' || navQuery.tag === 'eq.test';
-  const compareMode =
-    navQuery.compare === 'prev' || navQuery.compare === 'yoy' ? navQuery.compare : null;
-  const isComparing = Boolean(compareMode && !isAllTime && hasComparison);
-
-  const query = useAnalyticsQuery<AppOverviewData>(
-    'app-reports/overview',
-    { websiteId },
-    { staleTime: 60_000 },
-  );
-  const compareQuery = useAnalyticsQuery<AppOverviewData>(
-    'app-reports/overview',
-    {
-      websiteId,
-      comparison: 'true',
-      startDate: dateCompare.startDate,
-      endDate: dateCompare.endDate,
-    },
-    { staleTime: 60_000, enabled: isComparing },
-  );
   const annotationsQuery = useWebsiteAnnotationsQuery(
     websiteId,
     { startAt, endAt, pageSize: 100 },
@@ -760,11 +870,6 @@ function Overview({ websiteId }: { websiteId: string }) {
   const cachedSettings = useMemo(() => readCachedAppSettings(websiteId), [websiteId]);
 
   const data = query.data;
-  const refreshing = query.isFetching || compareQuery.isFetching;
-  const refresh = () => {
-    query.refetch();
-    if (isComparing) compareQuery.refetch();
-  };
   // A failed refetch retains cached data. Don't compare two different refreshes.
   const compareData =
     isComparing && !query.error && !compareQuery.error ? compareQuery.data : undefined;
@@ -885,26 +990,26 @@ function Overview({ websiteId }: { websiteId: string }) {
     return items;
   }, [data, compareData, comparePeriodLabel, currentPeriodLabel, testMode, websiteId, renderUrl]);
 
+  const themeStyle = {
+    '--overview-accent': defaultPalette ? colors.primary : customSeries,
+    '--overview-comparison': defaultPalette ? colors.comparison : colors.muted,
+    '--surface': theme.colors.background.primary,
+    '--secondary': theme.colors.background.secondary,
+    '--muted': theme.colors.text.secondary,
+    '--border': theme.colors.border.weak,
+    '--primary': theme.colors.primary.main,
+    '--radius': theme.shape.radius.default,
+    color: theme.colors.text.primary,
+    gap: theme.spacing(2),
+  } as CSSProperties;
   return (
     <section
       className={`${styles.screen} ${
         settings.overviewLayout === 'website' ? styles.websiteLayout : ''
       }`}
-      style={
-        {
-          '--overview-accent': defaultPalette ? colors.primary : customSeries,
-          '--overview-comparison': defaultPalette ? colors.comparison : colors.muted,
-          '--surface': theme.colors.background.primary,
-          '--secondary': theme.colors.background.secondary,
-          '--muted': theme.colors.text.secondary,
-          '--border': theme.colors.border.weak,
-          '--primary': theme.colors.primary.main,
-          '--radius': theme.shape.radius.default,
-          color: theme.colors.text.primary,
-          gap: theme.spacing(2),
-        } as CSSProperties
-      }
+      style={themeStyle}
       data-overview-layout={settings.overviewLayout}
+      data-comparing={isComparing}
       data-color-scheme={settings.colorScheme}
       data-scope={testMode ? 'test' : 'release'}
       aria-label="Overview"
@@ -973,46 +1078,10 @@ function Overview({ websiteId }: { websiteId: string }) {
           aria-busy={refreshing || query.isLoading}
         >
           {!data ? (
-            <OverviewSkeleton />
+            <OverviewSkeleton comparing={isComparing} />
           ) : (
             <>
-              <Box {...panel}>
-                <div className={styles.chartHeading}>
-                  <PanelTitle title="Daily Active App Identities" testMode={testMode} />
-                  <Button
-                    variant="secondary"
-                    icon="sync"
-                    aria-label={t('appReportsNav.refresh-overview')}
-                    aria-busy={refreshing}
-                    disabled={refreshing}
-                    onClick={refresh}
-                  >
-                    {refreshing ? t('appReportsNav.refreshing') : t('label.refresh')}
-                  </Button>
-                  <Text color="secondary" variant="body">
-                    Distinct clientUser IDs reported by the SDK per calendar day in{' '}
-                    {data.range.timezone}
-                  </Text>
-                </div>
-                <DailyUsersChart
-                  key={`${websiteId}:${testMode}:${startAt}:${endAt}`}
-                  values={data.dailyUsers}
-                  compareValues={compareData?.dailyUsers}
-                  formatDate={formatDate}
-                  currentPeriodLabel={currentPeriodLabel}
-                  comparePeriodLabel={
-                    compareRange ? `${compareRange} (${compareKindLabel})` : compareKindLabel
-                  }
-                  annotations={timelineAnnotations}
-                />
-              </Box>
-
               <div className={styles.metricStrip}>
-                <Fact
-                  label="App identities in the last hour"
-                  value={formatLongNumber(data.summary.usersLastHour)}
-                  detail="Rolling 60 minutes · distinct clientUser IDs"
-                />
                 <Fact
                   label="Total app identities"
                   value={formatLongNumber(data.summary.users)}
@@ -1028,6 +1097,11 @@ function Overview({ websiteId }: { websiteId: string }) {
                   detail="Distinct clientUser IDs in selected range"
                 />
                 <Fact
+                  label="App identities in the last hour"
+                  value={formatLongNumber(data.summary.usersLastHour)}
+                  detail="Rolling 60 minutes · distinct clientUser IDs"
+                />
+                <Fact
                   label="Events"
                   value={formatLongNumber(data.summary.events)}
                   delta={
@@ -1041,7 +1115,36 @@ function Overview({ websiteId }: { websiteId: string }) {
                   }
                   detail="All SDK signals (lifecycle, custom, and error) in selected range"
                 />
+                <Fact
+                  label={t('appReportsNav.errors')}
+                  text={data.summary.errors == null}
+                  value={
+                    data.summary.errors == null
+                      ? t('appReportsNav.not-available')
+                      : formatLongNumber(data.summary.errors)
+                  }
+                />
+                <Fact
+                  label={t('appReportsNav.most-used-sdk')}
+                  text
+                  value={data.summary.mostUsedSdk ?? t('appReportsNav.unknown')}
+                />
               </div>
+
+              <DailyUsersChart
+                key={`${websiteId}:${testMode}:${startAt}:${endAt}:${timezone}:${compareMode}`}
+                themeStyle={themeStyle}
+                testMode={testMode}
+                timezone={data.range.timezone}
+                values={data.dailyUsers}
+                compareValues={compareData?.dailyUsers}
+                formatDate={formatDate}
+                currentPeriodLabel={currentPeriodLabel}
+                comparePeriodLabel={
+                  compareRange ? `${compareRange} (${compareKindLabel})` : compareKindLabel
+                }
+                annotations={timelineAnnotations}
+              />
 
               <div className={styles.detailGrid}>
                 <Box {...panel}>
