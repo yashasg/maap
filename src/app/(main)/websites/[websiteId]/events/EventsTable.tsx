@@ -1,20 +1,15 @@
 import { Button, Text, Toggletip } from '@grafana/ui';
-import { clientComponent } from '@/app/clientComponent';
+import { Avatar } from '@/components/common/Avatar';
 import { DateDistance } from '@/components/common/DateDistance';
 import { IconLabel } from '@/components/common/IconLabel';
 import Link from '@/components/common/Link';
 import { RecordsTable, type RecordsTableProps } from '@/components/common/RecordsTable';
 import { TypeIcon } from '@/components/common/TypeIcon';
 import { useFormat, useMessages, useNavigation } from '@/components/hooks';
-import { Eye } from '@/components/icons';
+import { Eye, FileText } from '@/components/icons';
 import { EventData } from '@/components/metrics/EventData';
 import { Lightning } from '@/components/svg';
 import type { WebsiteEvent } from '@/lib/types';
-
-const Avatar = clientComponent(
-  async () => (await import('@/components/common/Avatar')).Avatar,
-  <span style={{ display: 'inline-block', width: 32, height: 32 }} />,
-);
 
 export function EventsTable(props: Omit<RecordsTableProps<WebsiteEvent>, 'columns'>) {
   const { t, labels } = useMessages();
@@ -65,12 +60,9 @@ export function EventsTable(props: Omit<RecordsTableProps<WebsiteEvent>, 'column
                       placement="right"
                       content={<EventData websiteId={row.websiteId} eventId={row.id} />}
                     >
-                      <Button
-                        variant="secondary"
-                        fill="text"
-                        icon="file-alt"
-                        aria-label={t(labels.eventData)}
-                      />
+                      <Button variant="secondary" fill="text" aria-label={t(labels.eventData)}>
+                        <FileText size={16} aria-hidden />
+                      </Button>
                     </Toggletip>
                   )}
                 </div>

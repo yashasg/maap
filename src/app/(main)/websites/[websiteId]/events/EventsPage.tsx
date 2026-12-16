@@ -9,10 +9,11 @@ import { useMessages } from '@/components/hooks';
 import { EventsChart } from '@/components/metrics/EventsChart';
 import { MetricsTable } from '@/components/metrics/MetricsTable';
 import { setItem } from '@/lib/storage';
+import { EventsDataTable } from './EventsDataTable';
 import { EventsMetricsBar } from './EventsMetricsBar';
 import { EVENTS_TAB_KEY, eventTabs, getEventsTab } from './eventTabs';
 
-const { properties: EventProperties, activity: EventsDataTable } = eventTabs;
+const EventProperties = eventTabs.properties;
 
 export function EventsPage({ websiteId }) {
   const theme = useTheme2();
