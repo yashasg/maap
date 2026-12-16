@@ -1,10 +1,13 @@
 import { fireEvent } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
+import type { BoardComponentConfig } from '@/lib/types';
 import { render, screen, within } from '@/test/render';
+import { BoardComponentSelect } from './BoardComponentSelect';
 import { BoardEditBody } from './BoardEditBody';
 import { BoardEditColumn } from './BoardEditColumn';
 
 const edit = vi.hoisted(() => ({
+  preview: vi.fn(),
   updateBoard: vi.fn(),
   registerLayoutGetter: vi.fn(),
   board: {
@@ -40,9 +43,44 @@ vi.mock('@/components/hooks', async importOriginal => ({
 vi.mock('../useBoardEntityAvailability', () => ({
   useBoardEntityAvailability: () => ({ isLoading: false, isUnavailable: false }),
 }));
-vi.mock('./BoardComponentRenderer', () => ({ BoardComponentRenderer: () => null }));
+vi.mock('./BoardComponentRenderer', () => ({
+  BoardComponentRenderer: ({
+    config,
+    isPreview,
+  }: {
+    config: BoardComponentConfig;
+    isPreview?: boolean;
+  }) => {
+    if (isPreview) edit.preview(config);
+    return null;
+  },
+}));
+
+test('opens directly on the saved preview and keeps a draft when the board refreshes', () => {
+  edit.preview.mockClear();
+  const editor = () => (
+    <BoardComponentSelect
+      boardType="website"
+      boardEntityType="website"
+      boardEntityId="site"
+      initialConfig={{ type: 'TextBlock', title: 'Saved', props: { text: 'Original' } }}
+      onSelect={vi.fn()}
+      onClose={vi.fn()}
+    />
+  );
+  const { rerender } = render(editor());
+  expect(edit.preview).toHaveBeenCalledExactlyOnceWith({
+    type: 'TextBlock',
+    props: { text: 'Original' },
+  });
+  const title = screen.getByLabelText('Title');
+  fireEvent.change(title, { target: { value: 'Draft' } });
+  rerender(editor());
+  expect(title).toHaveValue('Draft');
+});
 
 test('edits a saved multi-event widget in one modal and preserves earlier event names', async () => {
+  edit.preview.mockClear();
   const save = vi.fn();
   const { user } = render(
     <BoardEditColumn
@@ -58,6 +96,10 @@ test('edits a saved multi-event widget in one modal and preserves earlier event 
   await user.keyboard('{Enter}');
   const dialog = within(screen.getByRole('dialog', { name: 'Select component' }));
   expect(dialog.getByLabelText('Title')).toHaveValue('Checkout');
+  expect(edit.preview.mock.calls[0][0]).toMatchObject({
+    type: 'EventsChart',
+    props: { eventNames: 'signup, pur', limit: 10 },
+  });
   const input = dialog.getByLabelText('Event names');
   fireEvent.keyDown(input, { key: 'ArrowDown' });
   const purchase = await screen.findByRole('option', { name: 'purchase' });

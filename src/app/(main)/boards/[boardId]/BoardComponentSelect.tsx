@@ -27,6 +27,7 @@ import type { BoardComponentConfig, EventFilterSpec } from '@/lib/types';
 import {
   type ComponentDefinition,
   type ConfigField,
+  getComponentDefinition,
   getComponentDefinitions,
 } from '../boardComponentRegistry';
 import widgetStyles from '../widgets/BoardTelemetryWidgets.module.css';
@@ -65,26 +66,31 @@ export function BoardComponentSelect({
   const { isMobile } = useMobile();
   const { get, useQuery } = useApi();
   const initialEntity = getComponentEntity(initialConfig);
-  const [selectedDef, setSelectedDef] = useState<ComponentDefinition | null>(null);
-  const [configValues, setConfigValues] = useState<Record<string, any>>({});
+  const [selectedDef, setSelectedDef] = useState(() =>
+    initialConfig ? getComponentDefinition(initialConfig.type) : null,
+  );
   const [selectedEntityType, setSelectedEntityType] = useState<BoardEntityType>(
     initialEntity.entityType || boardEntityType || BOARD_ENTITY_TYPES.website,
   );
   const [selectedEntityId, setSelectedEntityId] = useState(initialEntity.entityId || boardEntityId);
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
+  const [title, setTitle] = useState(initialConfig?.title ?? selectedDef?.name ?? '');
+  const [description, setDescription] = useState(initialConfig?.description ?? '');
+  const [configValues, setConfigValues] = useState<Record<string, any>>(() =>
+    selectedDef ? getDefaultConfigValues(selectedDef, initialConfig, selectedEntityType) : {},
+  );
+  const [previewConfigValues, setPreviewConfigValues] = useState(configValues);
 
-  const allDefinitions = useMemo(() => getComponentDefinitions(), []);
+  const allDefinitions = getComponentDefinitions();
   const activeEntityType = isOpenBoardType(boardType) ? selectedEntityType : boardEntityType;
   const isSelectedDefSupported = selectedDef
     ? isBoardComponentSupported(selectedDef.type, activeEntityType)
     : false;
 
-  const getDefaultConfigValues = (
+  function getDefaultConfigValues(
     def: ComponentDefinition,
     config?: BoardComponentConfig,
     entityType?: BoardEntityType,
-  ) => {
+  ) {
     const defaults: Record<string, any> = {};
 
     for (const field of def.configFields ?? []) {
@@ -116,38 +122,13 @@ export function BoardComponentSelect({
     }
 
     return defaults;
-  };
-
-  useEffect(() => {
-    if (!initialConfig) {
-      return;
-    }
-
-    const definition = allDefinitions.find(def => def.type === initialConfig.type);
-
-    if (!definition) {
-      return;
-    }
-
-    setSelectedDef(definition);
-    const entityType = initialEntity.entityType || boardEntityType || BOARD_ENTITY_TYPES.website;
-    setConfigValues(getDefaultConfigValues(definition, initialConfig, entityType));
-    setSelectedEntityType(entityType);
-    setSelectedEntityId(initialEntity.entityId || boardEntityId);
-    setTitle(initialConfig.title ?? definition.name);
-    setDescription(initialConfig.description || '');
-  }, [
-    initialConfig,
-    allDefinitions,
-    boardEntityId,
-    boardEntityType,
-    initialEntity.entityId,
-    initialEntity.entityType,
-  ]);
+  }
 
   const handleSelectComponent = (def: ComponentDefinition) => {
+    const defaults = getDefaultConfigValues(def, undefined, activeEntityType);
     setSelectedDef(def);
-    setConfigValues(getDefaultConfigValues(def, undefined, activeEntityType));
+    setConfigValues(defaults);
+    setPreviewConfigValues(defaults);
     setTitle(def.name);
     setDescription('');
   };
@@ -287,32 +268,15 @@ export function BoardComponentSelect({
     onSelect(config);
   };
 
-  const [previewConfigValues, setPreviewConfigValues] = useState(configValues);
-  const [previewDefType, setPreviewDefType] = useState(selectedDef?.type);
-
   useEffect(() => {
-    if (previewDefType !== selectedDef?.type) {
-      setPreviewDefType(selectedDef?.type);
-      setPreviewConfigValues(configValues);
-      return;
-    }
-
+    if (!selectedDef || previewConfigValues === configValues) return;
     const timer = setTimeout(() => setPreviewConfigValues(configValues), 300);
     return () => clearTimeout(timer);
-  }, [selectedDef?.type, configValues, previewDefType]);
+  }, [selectedDef, configValues, previewConfigValues]);
 
   const previewConfig: BoardComponentConfig | null = useMemo(
-    () =>
-      selectedDef
-        ? {
-            type: selectedDef.type,
-            props: {
-              ...selectedDef.defaultProps,
-              ...(previewDefType === selectedDef.type ? previewConfigValues : {}),
-            },
-          }
-        : null,
-    [selectedDef, previewDefType, previewConfigValues],
+    () => (selectedDef ? { type: selectedDef.type, props: previewConfigValues } : null),
+    [selectedDef, previewConfigValues],
   );
 
   const canSave =

@@ -1,12 +1,7 @@
-import { clientComponent } from '@/app/clientComponent';
 import { useMessages } from '@/components/hooks';
 import { Plus } from '@/components/icons';
 import { DialogButton } from '@/components/input/DialogButton';
-
-const PixelEditForm = clientComponent(
-  async () => (await import('./PixelEditForm')).PixelEditForm,
-  <progress aria-label="Loading" />,
-);
+import { PixelEditForm } from './PixelEditForm';
 
 export function PixelAddButton({ teamId }: { teamId?: string }) {
   const { t, labels } = useMessages();

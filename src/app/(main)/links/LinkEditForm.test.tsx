@@ -1,6 +1,9 @@
+import { fireEvent } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
+import { PixelAddButton } from '@/app/(main)/pixels/PixelAddButton';
 import { PixelEditForm } from '@/app/(main)/pixels/PixelEditForm';
 import { render, screen } from '@/test/render';
+import { LinkAddButton } from './LinkAddButton';
 import { LinkEditForm } from './LinkEditForm';
 
 const mutate = vi.fn();
@@ -13,6 +16,12 @@ vi.mock('@/components/hooks', async importOriginal => ({
 vi.mock('@/components/hooks/queries/useUpdateQuery', () => ({
   useUpdateQuery: () => ({ mutate }),
 }));
+
+test.each([LinkAddButton, PixelAddButton])('renders the create form on the opening click', Add => {
+  render(<Add />);
+  fireEvent.click(screen.getByRole('button'));
+  expect(screen.getByLabelText('Name')).toBeVisible();
+});
 
 test('rejects a self-link and submits a corrected destination with the current slug', async () => {
   mutate.mockClear();
