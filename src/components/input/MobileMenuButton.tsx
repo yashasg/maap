@@ -1,45 +1,41 @@
-import {
-  Button,
-  type DialogRenderProps,
-  DialogTrigger,
-  Icon,
-  Sheet,
-  type SheetProps,
-} from '@umami/react-zen';
+import { Button, Modal } from '@grafana/ui';
 import { type ReactNode, useState } from 'react';
+import { useMessages } from '@/components/hooks';
 import { Menu } from '@/components/icons';
+import styles from './DialogButton.module.css';
 
-export interface MobileMenuButtonProps extends Omit<SheetProps, 'children' | 'side'> {
-  children?: ReactNode | ((props: DialogRenderProps) => ReactNode);
+export interface MobileMenuButtonProps {
+  children?: ReactNode | ((props: { close: () => void }) => ReactNode);
+  isOpen?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }
 
-export function MobileMenuButton({
-  children,
-  isOpen: controlledOpen,
-  onOpenChange,
-  ...props
-}: MobileMenuButtonProps) {
-  const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
-  const isOpen = controlledOpen ?? uncontrolledOpen;
-  const handleOpenChange = (open: boolean) => {
-    if (controlledOpen === undefined) {
-      setUncontrolledOpen(open);
-    }
-    onOpenChange?.(open);
+export function MobileMenuButton({ children, isOpen, onOpenChange }: MobileMenuButtonProps) {
+  const { t, labels } = useMessages();
+  const [localOpen, setLocalOpen] = useState(false);
+  const open = isOpen ?? localOpen;
+  const setOpen = (value: boolean) => {
+    if (isOpen === undefined) setLocalOpen(value);
+    onOpenChange?.(value);
   };
-
+  const close = () => setOpen(false);
+  const label = t(labels.actions);
   return (
-    <DialogTrigger isOpen={isOpen} onOpenChange={handleOpenChange}>
-      <Button>
-        <Icon>
-          <Menu />
-        </Icon>
+    <>
+      <Button
+        variant="secondary"
+        aria-label={label}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={() => setOpen(true)}
+      >
+        <Menu size={16} />
       </Button>
-      <Sheet {...props} side="left">
-        {typeof children === 'function'
-          ? children({ close: () => handleOpenChange(false) })
-          : children}
-      </Sheet>
-    </DialogTrigger>
+      {open && (
+        <Modal title={label} className={styles.menu} isOpen onDismiss={close}>
+          {typeof children === 'function' ? children({ close }) : children}
+        </Modal>
+      )}
+    </>
   );
 }

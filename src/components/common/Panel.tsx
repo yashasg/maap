@@ -1,34 +1,43 @@
-import {
-  Button,
-  Column,
-  type ColumnProps,
-  Heading,
-  Icon,
-  Row,
-  Text,
-  Tooltip,
-  TooltipTrigger,
-} from '@umami/react-zen';
-import { type ReactNode, useState } from 'react';
+import { Button } from '@grafana/ui';
+import { type CSSProperties, type HTMLAttributes, type ReactNode, useState } from 'react';
 import { useMessages } from '@/components/hooks';
 import { Maximize, X } from '@/components/icons';
+import styles from './Panel.module.css';
 
-export interface PanelProps extends ColumnProps {
+export interface PanelProps
+  extends HTMLAttributes<HTMLDivElement>,
+    Pick<
+      CSSProperties,
+      | 'width'
+      | 'height'
+      | 'minWidth'
+      | 'minHeight'
+      | 'maxHeight'
+      | 'overflow'
+      | 'position'
+      | 'gridColumn'
+    > {
   title?: string;
   description?: string;
   allowFullscreen?: boolean;
   toolbar?: ReactNode;
+  padding?: '0';
+  paddingX?: '0';
+  paddingY?: '0';
+  paddingBottom?: '0';
 }
 
-const fullscreenStyles = {
+const fullscreenStyles: CSSProperties = {
   position: 'fixed',
   width: '100vw',
-  height: '100vh',
+  height: '100dvh',
+  maxHeight: 'none',
+  minHeight: 0,
   top: 0,
   left: 0,
   border: 'none',
   zIndex: 9999,
-} as any;
+};
 
 export function Panel({
   title,
@@ -39,6 +48,17 @@ export function Panel({
   children,
   height,
   width,
+  minWidth,
+  minHeight,
+  maxHeight,
+  overflow,
+  position,
+  gridColumn,
+  className,
+  padding,
+  paddingX,
+  paddingY,
+  paddingBottom,
   ...props
 }: PanelProps) {
   const { t, labels } = useMessages();
@@ -49,42 +69,52 @@ export function Panel({
   };
 
   return (
-    <Column
-      paddingY="6"
-      paddingX={{ base: '3', md: '6' }}
-      border
-      borderRadius
-      backgroundColor="surface"
-      position="relative"
-      gap
+    <div
       {...props}
-      style={{ ...style, ...(isFullscreen ? fullscreenStyles : { height, width }) }}
+      className={[styles.panel, className].filter(Boolean).join(' ')}
+      style={{
+        height,
+        width,
+        minHeight,
+        minWidth,
+        maxHeight,
+        overflow,
+        position,
+        gridColumn,
+        paddingInline: paddingX ?? padding,
+        paddingBlock: paddingY ?? padding,
+        paddingBottom,
+        ...style,
+        ...(isFullscreen && fullscreenStyles),
+      }}
+      onKeyDown={event => {
+        props.onKeyDown?.(event);
+        if (event.key === 'Escape' && !event.defaultPrevented) setIsFullscreen(false);
+      }}
     >
-      {title && <Heading>{title}</Heading>}
-      {description && <Text color="muted">{description}</Text>}
+      {title && (
+        <h2 style={{ fontSize: '1.5rem', lineHeight: '2rem', fontWeight: 600 }}>{title}</h2>
+      )}
+      {description && <span style={{ color: 'var(--zen-fg-muted)' }}>{description}</span>}
       {(allowFullscreen || toolbar) && (
-        <Row justifyContent="flex-end" alignItems="center" gap>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 12 }}>
           {toolbar}
-          {allowFullscreen &&
-            (isFullscreen ? (
-              <Button size="sm" variant="quiet" onPress={handleFullscreen}>
-                <Icon>
-                  <X />
-                </Icon>
-              </Button>
-            ) : (
-              <TooltipTrigger delay={0}>
-                <Button size="sm" variant="quiet" onPress={handleFullscreen}>
-                  <Icon>
-                    <Maximize />
-                  </Icon>
-                </Button>
-                <Tooltip>{t(labels.maximize)}</Tooltip>
-              </TooltipTrigger>
-            ))}
-        </Row>
+          {allowFullscreen && (
+            <Button
+              size="sm"
+              variant="secondary"
+              fill="text"
+              aria-label={t(isFullscreen ? labels.close : labels.maximize)}
+              aria-expanded={isFullscreen}
+              title={t(isFullscreen ? labels.close : labels.maximize)}
+              onClick={handleFullscreen}
+            >
+              {isFullscreen ? <X size={16} /> : <Maximize size={16} />}
+            </Button>
+          )}
+        </div>
       )}
       {children}
-    </Column>
+    </div>
   );
 }

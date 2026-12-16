@@ -1,9 +1,37 @@
 .twoFactorSetupModal {
   width: 700px;
   max-width: 95vw;
+  max-height: 95dvh;
+  overflow: auto;
+  margin: auto;
+  border: 1px solid var(--zen-border);
+  border-radius: var(--zen-radius);
+  background: var(--zen-surface);
+  color: var(--zen-fg);
+  padding: min(5vw, 24px);
+  overflow-wrap: anywhere;
+}
+
+.twoFactorSetupModal::backdrop {
+  background: rgb(0 0 0 / 50%);
+}
+
+.twoFactorSetupModal h2 {
+  font-size: 1.25rem;
+  font-weight: 600;
+  margin-bottom: 16px;
+}
+
+.manual {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1 1 240px;
+  min-width: 0;
 }
 
 .qrCodeImage {
   width: 33%;
+  min-width: 144px;
   aspect-ratio: 1;
 }

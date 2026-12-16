@@ -1,17 +1,8 @@
-import {
-  Button,
-  Column,
-  Grid,
-  Icon,
-  Label,
-  ListItem,
-  Loading,
-  Select,
-  TextField,
-} from '@umami/react-zen';
+import type { SelectableValue } from '@grafana/data';
+import { Button, Field, Input, Select, Spinner } from '@grafana/ui';
 import { useEffect, useState } from 'react';
 import { Empty } from '@/components/common/Empty';
-import { MultiSelect, MultiSelectItem } from '@/components/common/MultiSelect';
+import { MultiSelect } from '@/components/common/MultiSelect';
 import { useFilters, useFormat, useWebsiteValuesQuery } from '@/components/hooks';
 import { X } from '@/components/icons';
 import { isSearchOperator } from '@/lib/params';
@@ -48,6 +39,7 @@ export function FilterRecord({
   onChange,
 }: FilterRecordProps) {
   const { fields, operators } = useFilters();
+  const fieldLabel = fields.find(f => f.name === name)?.label;
   const isSearch = isSearchOperator(operator);
   const [selected, setSelected] = useState<string[]>(() => getSelectedValues(value, operator));
   const [search, setSearch] = useState('');
@@ -65,14 +57,6 @@ export function FilterRecord({
     setSelected(getSelectedValues(value, operator));
   }, [operator, value]);
 
-  const handleSearch = (value: string) => {
-    setSearch(value);
-  };
-
-  const handleSelectOperator = (value: any) => {
-    onSelect?.(name, value);
-  };
-
   const handleSelectValue = (value: string) => {
     setSelected([value]);
     onChange?.(name, value);
@@ -84,54 +68,60 @@ export function FilterRecord({
   };
 
   return (
-    <Column gap="1">
-      <Label>{fields.find(f => f.name === name)?.label}</Label>
-      <Grid columns="1fr auto" gap>
-        <Grid columns={{ base: '1fr', md: '200px 1fr' }} gap>
-          <Select value={operator} onChange={handleSelectOperator}>
-            {operators
+    <Field label={fieldLabel} noMargin>
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'minmax(0, 1fr) auto',
+          gap: 8,
+          alignItems: 'start',
+        }}
+      >
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(min(200px, 100%), 1fr))',
+            gap: 8,
+            minWidth: 0,
+          }}
+        >
+          <Select<string>
+            aria-label={fieldLabel}
+            value={operator}
+            options={operators
               .filter(({ type }) => type === 'string')
-              .map(({ name, label }: any) => (
-                <ListItem key={name} id={name}>
-                  {label}
-                </ListItem>
-              ))}
-          </Select>
+              .map(({ name, label }) => ({ label, value: name }))}
+            onChange={(option: SelectableValue<string>) => onSelect?.(name, option.value)}
+          />
           {isSearch && (
-            <TextField
+            <Input
+              aria-label="Filter value"
               value={selected[0] || ''}
-              defaultValue={selected[0] || ''}
-              onChange={handleSelectValue}
+              onChange={event => handleSelectValue(event.currentTarget.value)}
             />
           )}
           {!isSearch && (
             <MultiSelect
+              label={fieldLabel ?? name}
+              items={items.map(item => item.value)}
               value={selected}
               onChange={handleMultiSelectValue}
               searchValue={search}
-              onSearch={handleSearch}
-              renderValue={values =>
-                values.length > 0 ? values.map(v => formatValue(v, type)).join(', ') : undefined
-              }
-              renderEmptyState={() => (isLoading ? <Loading icon="dots" /> : <Empty />)}
-              allowSearch
-            >
-              {items.map(({ value }) => (
-                <MultiSelectItem key={value} value={value}>
-                  {formatValue(value, type)}
-                </MultiSelectItem>
-              ))}
-            </MultiSelect>
+              onSearch={setSearch}
+              formatValue={value => formatValue(value, type)}
+              renderEmptyState={() => (isLoading ? <Spinner /> : <Empty />)}
+            />
           )}
-        </Grid>
-        <Column justifyContent="flex-start">
-          <Button onPress={() => onRemove?.(name)}>
-            <Icon>
-              <X />
-            </Icon>
-          </Button>
-        </Column>
-      </Grid>
-    </Column>
+        </div>
+        <Button
+          variant="secondary"
+          fill="text"
+          aria-label={`Remove ${fieldLabel ?? name}`}
+          onClick={() => onRemove?.(name)}
+        >
+          <X size={16} aria-hidden />
+        </Button>
+      </div>
+    </Field>
   );
 }

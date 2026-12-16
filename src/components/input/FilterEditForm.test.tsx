@@ -32,3 +32,22 @@ test('hides the event property tab on sessions', () => {
   expect(screen.queryByRole('tab', { name: 'Event Properties' })).not.toBeInTheDocument();
   expect(screen.getByRole('tab', { name: 'Session Properties' })).toBeInTheDocument();
 });
+
+test('links tabs to panels and supports arrow-key navigation', async () => {
+  const { user } = render(<FilterEditForm websiteId="test-website" />, {
+    route: '/websites/test/app-reports/dashboards',
+  });
+  const fieldsTab = screen.getByRole('tab', { name: 'Fields' });
+  const fieldsPanel = screen.getByRole('tabpanel');
+
+  expect(fieldsTab).toHaveAttribute('aria-controls', fieldsPanel.id);
+  expect(fieldsPanel).toHaveAttribute('aria-labelledby', fieldsTab.id);
+
+  fieldsTab.focus();
+  await user.keyboard('{ArrowRight}');
+
+  const segmentsTab = screen.getByRole('tab', { name: 'Segments' });
+  expect(segmentsTab).toHaveFocus();
+  expect(segmentsTab).toHaveAttribute('aria-selected', 'true');
+  expect(screen.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', segmentsTab.id);
+});

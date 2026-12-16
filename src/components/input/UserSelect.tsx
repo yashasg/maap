@@ -1,20 +1,11 @@
-import { ListItem, Select, type SelectProps } from '@umami/react-zen';
-import { useMemo, useState } from 'react';
-import { Empty } from '@/components/common/Empty';
+import { useMemo } from 'react';
 import { useMessages, useTeamMembersQuery, useUsersQuery } from '@/components/hooks';
+import { type EntityPickerProps, EntitySelect } from './EntitySelect';
 
-export function UserSelect({
-  teamId,
-  onChange,
-  ...props
-}: {
-  teamId?: string;
-} & SelectProps) {
+export function UserSelect({ teamId, value, ...props }: EntityPickerProps) {
   const { t, messages } = useMessages();
   const { data: users, isLoading: usersLoading } = useUsersQuery();
   const { data: teamMembers, isLoading: teamMembersLoading } = useTeamMembersQuery(teamId);
-  const [username, setUsername] = useState<string>();
-  const [search, setSearch] = useState('');
 
   const listItems = useMemo(() => {
     if (!users) {
@@ -27,39 +18,13 @@ export function UserSelect({
     return users.data.filter(({ id }) => !teamMemberIds.includes(id));
   }, [users, teamMembers, teamId]);
 
-  const handleSearch = (value: string) => {
-    setSearch(value);
-  };
-
-  const handleOpenChange = () => {
-    setSearch('');
-  };
-
-  const handleChange = (id: string) => {
-    setUsername(listItems.find(item => item.id === id)?.username);
-    onChange(id);
-  };
-
   return (
-    <Select
+    <EntitySelect
       {...props}
-      value={username}
-      isLoading={usersLoading || (teamId && teamMembersLoading)}
-      allowSearch={true}
-      searchValue={search}
-      onSearch={handleSearch}
-      onChange={value => handleChange(value as string)}
-      onOpenChange={handleOpenChange}
-      maxHeight={480}
-      listProps={{
-        renderEmptyState: () => <Empty message={t(messages.noResultsFound)} />,
-      }}
-    >
-      {listItems.map(({ id, username }) => (
-        <ListItem key={id} id={id}>
-          {username}
-        </ListItem>
-      ))}
-    </Select>
+      selectedId={value}
+      options={listItems.map(({ id, username }) => ({ id, name: username }))}
+      isLoading={usersLoading || Boolean(teamId && teamMembersLoading)}
+      emptyMessage={t(messages.noResultsFound)}
+    />
   );
 }

@@ -117,6 +117,17 @@ test('ChartTooltip uses defined contrasting tokens in light and dark themes', ()
   expectContrastingTooltip(findStyledContainer(screen.getByText('Views')));
 });
 
+test('positions the chart tooltip within the viewport without intercepting the pointer', () => {
+  render(<ChartTooltip title="Views" value="42" />);
+  const tooltip = screen.getByRole('tooltip');
+  Object.defineProperties(tooltip, { offsetWidth: { value: 100 }, offsetHeight: { value: 50 } });
+  fireEvent.mouseMove(document, { clientX: window.innerWidth, clientY: 5 });
+  expect(tooltip).toHaveStyle({
+    transform: `translate(${window.innerWidth - 108}px, 8px)`,
+    pointerEvents: 'none',
+  });
+});
+
 test('WorldMap hover tooltip uses defined contrasting tokens in light and dark themes', () => {
   render(<WorldMap data={[{ x: 'US', y: 42 }]} />);
 

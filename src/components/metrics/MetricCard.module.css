@@ -1,3 +1,26 @@
+.card {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 1rem 1.5rem;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+
+.bordered {
+  border: 1px solid var(--zen-border);
+  border-radius: var(--zen-radius);
+  background: var(--zen-surface);
+}
+
+.value {
+  font-size: 2.25rem;
+  line-height: 2.5rem;
+  font-weight: bold;
+  white-space: nowrap;
+}
+
 .clickable {
   cursor: pointer;
   transition:
@@ -29,5 +52,8 @@
 .tooltip {
   display: flex;
   align-items: center;
-  height: 0;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  margin-block: -2px;
 }

@@ -1,5 +1,5 @@
 'use client';
-import { Button, Icon, Row, Text, Tooltip, TooltipTrigger } from '@umami/react-zen';
+import { Button, Stack, Tag } from '@grafana/ui';
 import { useMessages } from '@/components/hooks';
 import { X } from '@/components/icons';
 import { OPERATORS } from '@/lib/constants';
@@ -48,16 +48,8 @@ export function PropertyFilterBar({
   };
 
   return (
-    <Row
-      gap
-      alignItems="center"
-      justifyContent="space-between"
-      padding="2"
-      border
-      borderRadius
-      wrap="wrap"
-    >
-      <Row alignItems="center" gap="2" wrap="wrap" width={{ base: '100%', md: 'auto' }}>
+    <Stack gap={1} alignItems="center" justifyContent="space-between" wrap>
+      <Stack alignItems="center" gap={1} wrap>
         {filters.map((filter, index) => (
           <FilterPill
             key={`${filter.propertyName}-${index}`}
@@ -67,18 +59,17 @@ export function PropertyFilterBar({
             onRemove={() => onChange(filters.filter((_, i) => i !== index))}
           />
         ))}
-      </Row>
-      <TooltipTrigger delay={0}>
-        <Button variant="zero" onPress={() => onChange([])}>
-          <Icon>
-            <X />
-          </Icon>
-        </Button>
-        <Tooltip>
-          <Text>{t(labels.clearAll)}</Text>
-        </Tooltip>
-      </TooltipTrigger>
-    </Row>
+      </Stack>
+      <Button
+        variant="secondary"
+        fill="text"
+        aria-label={t(labels.clearAll)}
+        tooltip={t(labels.clearAll)}
+        onClick={() => onChange([])}
+      >
+        <X size={16} aria-hidden />
+      </Button>
+    </Stack>
   );
 }
 
@@ -93,37 +84,14 @@ function FilterPill({
   value: string;
   onRemove: () => void;
 }) {
+  const name = `${label} ${operator} ${value}`;
+
   return (
-    <Row
-      border
-      padding="2"
-      color
-      backgroundColor
-      borderRadius
-      alignItems="center"
-      gap="4"
-      theme="dark"
-    >
-      <Row
-        alignItems="center"
-        gap="2"
-        style={{ maxWidth: 'min(500px, calc(100vw - 10rem))', minWidth: 0, overflow: 'hidden' }}
-      >
-        <Text color="primary" weight="bold">
-          {label}
-        </Text>
-        <Text color="muted">{operator}</Text>
-        <Text
-          color="primary"
-          weight="bold"
-          style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
-        >
-          {value}
-        </Text>
-      </Row>
-      <Icon onClick={onRemove} size="xs" style={{ cursor: 'pointer' }}>
-        <X />
-      </Icon>
-    </Row>
+    <Tag
+      name={name}
+      title={name}
+      onRemove={onRemove}
+      style={{ maxWidth: 'min(500px, calc(100vw - 10rem))' }}
+    />
   );
 }

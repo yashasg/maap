@@ -1,4 +1,4 @@
-import { Icon, LoadingButton, Tooltip, TooltipTrigger } from '@umami/react-zen';
+import { Button, Spinner } from '@grafana/ui';
 import { useDateRange, useMessages } from '@/components/hooks';
 import { RefreshCw } from '@/components/icons';
 import { setWebsiteDateRange } from '@/store/websites';
@@ -12,6 +12,7 @@ export function RefreshButton({
 }) {
   const { t, labels } = useMessages();
   const { dateRange } = useDateRange();
+  const label = t(labels.refresh);
 
   function handleClick() {
     if (!isLoading && dateRange) {
@@ -20,13 +21,15 @@ export function RefreshButton({
   }
 
   return (
-    <TooltipTrigger>
-      <LoadingButton isLoading={isLoading} onPress={handleClick}>
-        <Icon>
-          <RefreshCw />
-        </Icon>
-      </LoadingButton>
-      <Tooltip>{t(labels.refresh)}</Tooltip>
-    </TooltipTrigger>
+    <Button
+      aria-label={label}
+      disabled={isLoading}
+      fill="text"
+      tooltip={label}
+      variant="secondary"
+      onClick={handleClick}
+    >
+      {isLoading ? <Spinner inline size="sm" /> : <RefreshCw size={16} />}
+    </Button>
   );
 }

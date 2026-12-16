@@ -1,17 +1,5 @@
 'use client';
-import {
-  Button,
-  Column,
-  Grid,
-  Icon,
-  List,
-  ListItem,
-  Menu,
-  MenuItem,
-  MenuTrigger,
-  Popover,
-  Row,
-} from '@umami/react-zen';
+import { Button, Dropdown, Menu, Stack, Text, useTheme2 } from '@grafana/ui';
 import { format } from 'date-fns';
 import { Empty } from '@/components/common/Empty';
 import { LoadingPanel } from '@/components/common/LoadingPanel';
@@ -28,6 +16,21 @@ const propertyNameStyle = {
   textOverflow: 'ellipsis',
   whiteSpace: 'nowrap' as const,
 };
+
+interface PropertyField {
+  propertyName: string;
+  dataType?: number;
+}
+
+function isPropertyField(value: unknown): value is PropertyField {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'propertyName' in value &&
+    typeof value.propertyName === 'string' &&
+    (!('dataType' in value) || value.dataType === undefined || typeof value.dataType === 'number')
+  );
+}
 
 export function PropertyFilters({
   source,
@@ -46,8 +49,9 @@ export function PropertyFilters({
 }) {
   // Segments saved before session property filters existed have no value for this field.
   const value = valueProp ?? [];
-  const { t, messages } = useMessages();
+  const { t, labels, messages } = useMessages();
   const { isMobile } = useMobile();
+  const theme = useTheme2();
   const {
     data: queriedFields,
     isLoading,
@@ -59,17 +63,17 @@ export function PropertyFilters({
   });
   // A property can be stored under multiple data types. Collapse to the dominant
   // one: results are ordered by session count, so first-wins keeps the most common.
+  const rawFields: unknown[] =
+    providedFields ?? (Array.isArray(queriedFields) ? queriedFields : []);
   const seen = new Set<string>();
-  const fields = (providedFields ?? queriedFields ?? []).filter(
-    (field: { propertyName: string }) => {
-      if (seen.has(field.propertyName)) return false;
-      seen.add(field.propertyName);
+  const fields = rawFields.filter(isPropertyField).filter(field => {
+    if (seen.has(field.propertyName)) return false;
+    seen.add(field.propertyName);
 
-      return true;
-    },
-  );
+    return true;
+  });
 
-  const handleAdd = (field: { propertyName: string; dataType: number }) => {
+  const handleAdd = (field: PropertyField) => {
     const { propertyName } = field;
     const dataType: number = field.dataType ?? DATA_TYPE.string;
 
@@ -96,14 +100,26 @@ export function PropertyFilters({
 
   if (!providedFields && error && !value.length) {
     return (
-      <Row role="status" gap="2" wrap="wrap" alignItems="center">
+      <Stack role="status" gap={1} wrap alignItems="center">
         {t('appReportsNav.properties-error')}
-        <Button variant="outline" isDisabled={isFetching} onPress={() => refetch()}>
+        <Button variant="secondary" disabled={isFetching} onClick={() => refetch()}>
           {t('appReportsNav.retry')}
         </Button>
-      </Row>
+      </Stack>
     );
   }
+
+  const addMenu = (
+    <Menu ariaLabel={t(labels.properties)} size="sm">
+      {fields.map(field => (
+        <Menu.Item
+          key={`${field.propertyName}:${field.dataType}`}
+          label={field.propertyName}
+          onClick={() => handleAdd(field)}
+        />
+      ))}
+    </Menu>
+  );
 
   return (
     <LoadingPanel
@@ -115,88 +131,77 @@ export function PropertyFilters({
       minHeight={isMobile ? '120px' : undefined}
       loadingPlacement={isMobile ? 'center' : 'absolute'}
     >
-      <Grid
-        columns={{ base: '1fr', md: '180px 1fr' }}
-        overflow="hidden"
-        gapY="6"
-        style={{ minHeight: isMobile ? undefined : '100%', alignContent: 'start' }}
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: isMobile ? 'minmax(0, 1fr)' : '180px minmax(0, 1fr)',
+          gap: isMobile ? 16 : 24,
+          minHeight: isMobile ? undefined : '100%',
+          alignContent: 'start',
+          overflow: 'hidden',
+        }}
       >
-        <Row display={{ base: 'flex', md: 'none' }} alignItems="flex-start">
-          <MenuTrigger>
-            <Button size="sm">
-              <Icon>
-                <Plus />
-              </Icon>
-            </Button>
-            <Popover side="bottom" align="start">
-              <Menu style={{ maxHeight: 'calc(100vh - 2rem)', overflowY: 'auto' }}>
-                {(fields as any[]).map(field => (
-                  <MenuItem
-                    key={`${field.propertyName}:${field.dataType}`}
-                    id={`${field.propertyName}:${field.dataType}`}
-                    onAction={() => handleAdd(field)}
-                  >
-                    <span title={field.propertyName} style={propertyNameStyle}>
-                      {field.propertyName}
-                    </span>
-                  </MenuItem>
-                ))}
-              </Menu>
-            </Popover>
-          </MenuTrigger>
-        </Row>
-        <Column
-          display={{ base: 'none', md: 'flex' }}
-          border="right"
-          paddingRight="3"
-          marginRight="6"
-          alignSelf="stretch"
-        >
-          <List>
-            {(fields as any[]).map(field => (
-              <ListItem
-                key={`${field.propertyName}:${field.dataType}`}
-                id={`${field.propertyName}:${field.dataType}`}
-                onClick={() => handleAdd(field)}
-              >
-                <span title={field.propertyName} style={propertyNameStyle}>
-                  {field.propertyName}
-                </span>
-              </ListItem>
+        {isMobile ? (
+          <div>
+            <Dropdown overlay={addMenu} placement="bottom-start">
+              <Button size="sm" variant="secondary" aria-label={t(labels.properties)}>
+                <Plus size={16} />
+              </Button>
+            </Dropdown>
+          </div>
+        ) : (
+          <aside
+            style={{
+              alignSelf: 'stretch',
+              borderRight: `1px solid ${theme.colors.border.weak}`,
+              paddingRight: 12,
+            }}
+          >
+            <Stack direction="column" gap={0.5}>
+              {fields.map(field => (
+                <Button
+                  key={`${field.propertyName}:${field.dataType}`}
+                  variant="secondary"
+                  fill="text"
+                  fullWidth
+                  style={{ justifyContent: 'flex-start', minWidth: 0 }}
+                  onClick={() => handleAdd(field)}
+                >
+                  <span title={field.propertyName} style={propertyNameStyle}>
+                    {field.propertyName}
+                  </span>
+                </Button>
+              ))}
+            </Stack>
+          </aside>
+        )}
+        <div style={{ contain: 'layout', minWidth: 0, overflow: 'auto' }}>
+          <Stack direction="column" gap={2}>
+            {value.map((filter, index) => (
+              <PropertyFilterRecord
+                key={`${filter.propertyName}-${index}`}
+                source={source}
+                websiteId={websiteId}
+                eventName={eventName}
+                filter={filter}
+                filters={value}
+                onChange={nextFilter =>
+                  onChange(value.map((item, i) => (i === index ? nextFilter : item)))
+                }
+                onRemove={() => onChange(value.filter((_, i) => i !== index))}
+              />
             ))}
-          </List>
-        </Column>
-        <Column overflow="auto" gapY="4" style={{ contain: 'layout' }}>
-          {value.map((filter, index) => (
-            <PropertyFilterRecord
-              key={`${filter.propertyName}-${index}`}
-              source={source}
-              websiteId={websiteId}
-              eventName={eventName}
-              filter={filter}
-              filters={value}
-              onChange={nextFilter =>
-                onChange(value.map((item, i) => (i === index ? nextFilter : item)))
-              }
-              onRemove={() => onChange(value.filter((_, i) => i !== index))}
-            />
-          ))}
-          {!value.length &&
-            (isMobile ? (
-              <Row
-                color="muted"
-                justifyContent="center"
-                width="100%"
-                minHeight="70px"
-                style={{ paddingTop: '24px' }}
-              >
-                {t(messages.nothingSelected)}
-              </Row>
-            ) : (
-              <Empty message={t(messages.nothingSelected)} />
-            ))}
-        </Column>
-      </Grid>
+            {!value.length &&
+              (isMobile ? (
+                <Text color="secondary" textAlignment="center">
+                  {t(messages.nothingSelected)}
+                </Text>
+              ) : (
+                <Empty message={t(messages.nothingSelected)} />
+              ))}
+          </Stack>
+        </div>
+      </div>
     </LoadingPanel>
   );
 }

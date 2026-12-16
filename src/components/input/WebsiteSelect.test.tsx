@@ -68,6 +68,18 @@ test('requests only the selected team websites inside a team', async () => {
   expect(await requestedPath()).toBe('/teams/team-1/websites?search=&pageSize=100');
 });
 
+test('updates the scoped request while searching', async () => {
+  const { user } = render(
+    <WebsiteSelect teamId="team-1" includeTeams={false} onChange={vi.fn()} />,
+  );
+
+  const input = screen.getByRole('combobox');
+  await user.click(input);
+  await user.type(input, 'billing');
+
+  expect(await requestedPath()).toBe('/teams/team-1/websites?search=billing&pageSize=100');
+});
+
 test('clears a selected website name when returning to the workspace home', () => {
   mocks.website = { name: 'Deleted app' };
   const { rerender } = render(

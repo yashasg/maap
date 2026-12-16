@@ -20,7 +20,7 @@ import { useState } from 'react';
 import { ComboBox } from '@/components/common/ComboBox';
 import { DateDisplay } from '@/components/common/DateDisplay';
 import { Empty } from '@/components/common/Empty';
-import { MultiSelect, MultiSelectItem } from '@/components/common/MultiSelect';
+import { MultiSelect } from '@/components/common/MultiSelect';
 import { useMessages, usePropertyValuesQuery } from '@/components/hooks';
 import type { PropertyDataSource } from '@/components/hooks/queries/usePropertyFieldsQuery';
 import { X } from '@/components/icons';
@@ -211,12 +211,12 @@ export function PropertyFilterRecord({
             />
           ) : (
             <MultiSelect
+              label={filter.propertyName}
+              items={filteredValues}
               value={selected}
               onChange={vals => onChange({ ...filter, value: vals.join(',') })}
               searchValue={search}
               onSearch={setSearch}
-              allowSearch
-              renderValue={vals => (vals.length > 0 ? vals.join(', ') : undefined)}
               renderEmptyState={() =>
                 isLoading ? (
                   <Loading placement="center" icon="dots" />
@@ -224,13 +224,7 @@ export function PropertyFilterRecord({
                   <Empty message={t(messages.noResultsFound)} />
                 )
               }
-            >
-              {filteredValues.map(v => (
-                <MultiSelectItem key={v} value={v}>
-                  {v}
-                </MultiSelectItem>
-              ))}
-            </MultiSelect>
+            />
           )}
         </Grid>
         <Column justifyContent="flex-start">

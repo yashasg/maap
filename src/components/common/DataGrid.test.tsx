@@ -36,10 +36,8 @@ function renderGrid(route: string) {
   return { landUrl };
 }
 
-// SearchField reports each change on a zero-delay timer.
 const type = (input: HTMLElement, value: string) => {
   fireEvent.change(input, { target: { value } });
-  act(() => vi.advanceTimersByTime(0));
 };
 
 const lastPush = () => getTestRouter().push.mock.lastCall?.[0];
@@ -69,6 +67,15 @@ test('copies URL changes it did not push into the box', () => {
   landUrl('/websites?search=studio');
 
   expect(screen.getByRole('searchbox')).toHaveValue('studio');
+});
+
+test('clearing search retains other filters and resets the page after the debounce', () => {
+  renderGrid('/websites?search=studio&page=3&team=abc');
+  type(screen.getByRole('searchbox'), '');
+  act(() => vi.advanceTimersByTime(599));
+  expect(lastPush()).toBeUndefined();
+  act(() => vi.advanceTimersByTime(1));
+  expect(lastPush()).toBe('/websites?page=1&team=abc');
 });
 
 test('copies a URL matching a push that never landed', () => {

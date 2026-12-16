@@ -1,5 +1,5 @@
-import { Button, Column, Row, Tab, TabList, TabPanel, Tabs } from '@umami/react-zen';
-import { useState } from 'react';
+import { Button, Stack, Tab, TabContent, TabsBar } from '@grafana/ui';
+import { type KeyboardEvent, useId, useState } from 'react';
 import { useFilters, useMessages, useMobile, useNavigation } from '@/components/hooks';
 import { FieldFilters } from '@/components/input/FieldFilters';
 import { SegmentFilters } from '@/components/input/SegmentFilters';
@@ -19,6 +19,8 @@ export interface FilterEditFormProps {
   onClose?: () => void;
 }
 
+type FilterTab = 'fields' | 'segments' | 'cohorts' | 'event-properties' | 'session-data';
+
 export function FilterEditForm({ websiteId, onChange, onClose }: FilterEditFormProps) {
   const {
     query: { segment, cohort, match },
@@ -35,6 +37,8 @@ export function FilterEditForm({ websiteId, onChange, onClose }: FilterEditFormP
   const [currentSegment, setCurrentSegment] = useState(segment);
   const [currentCohort, setCurrentCohort] = useState(cohort);
   const [currentMatch, setCurrentMatch] = useState<string>(match || 'all');
+  const [activeTab, setActiveTab] = useState<FilterTab>('fields');
+  const tabsId = useId();
   const { isMobile } = useMobile();
   const isPixelLink = !websiteId || pathname.includes('/pixels') || pathname.includes('/links');
   const excludeEvent =
@@ -88,119 +92,205 @@ export function FilterEditForm({ websiteId, onChange, onClose }: FilterEditFormP
     setCurrentCohort(type === 'cohort' ? id : undefined);
   };
 
-  const panelStyle = { overflowY: 'auto' as const, minHeight: 0 };
-  const mobileTabListStyle = isMobile
-    ? ({
-        overflowX: 'auto',
-        overflowY: 'hidden',
-        flexWrap: 'nowrap',
-        scrollbarWidth: 'none',
-        WebkitOverflowScrolling: 'touch',
-      } as const)
-    : undefined;
-  const mobileTabStyle = isMobile
-    ? ({ flex: '0 0 auto', whiteSpace: 'nowrap' } as const)
-    : undefined;
+  const panelStyle = { flex: 1, minHeight: 0, overflowY: 'auto' as const };
+  const tabId = (tab: FilterTab) => `${tabsId}-${tab}-tab`;
+  const panelId = (tab: FilterTab) => `${tabsId}-${tab}-panel`;
+  const handleTabsKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+
+    const tabs = Array.from(
+      event.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]:not([aria-disabled="true"])'),
+    );
+    const currentIndex = tabs.indexOf(document.activeElement as HTMLElement);
+    if (currentIndex < 0 || !tabs.length) return;
+
+    event.preventDefault();
+    const nextIndex =
+      event.key === 'Home'
+        ? 0
+        : event.key === 'End'
+          ? tabs.length - 1
+          : (currentIndex + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+    tabs[nextIndex].focus();
+    tabs[nextIndex].click();
+  };
 
   return (
-    <Column width={isMobile ? 'auto' : '800px'} gap="6" style={{ flex: 1, minHeight: 0 }}>
-      <Tabs
+    <div
+      style={{
+        display: 'flex',
+        flex: 1,
+        flexDirection: 'column',
+        gap: 24,
+        minHeight: 0,
+        width: isMobile ? 'auto' : 800,
+      }}
+    >
+      <div
         style={{
+          display: 'flex',
           flex: 1,
+          flexDirection: 'column',
+          gap: 16,
           minHeight: 0,
-          gridTemplateRows: 'auto 1fr',
           overflow: 'hidden',
         }}
       >
-        <TabList style={mobileTabListStyle}>
-          <Tab id="fields" style={mobileTabStyle}>
-            {t(labels.fields)}
-          </Tab>
+        <TabsBar
+          onKeyDown={handleTabsKeyDown}
+          style={{
+            overflowX: isMobile ? 'auto' : undefined,
+            overflowY: 'hidden',
+            flexWrap: 'nowrap',
+            scrollbarWidth: isMobile ? 'none' : undefined,
+          }}
+        >
+          <Tab
+            id={tabId('fields')}
+            aria-controls={panelId('fields')}
+            label={t(labels.fields)}
+            active={activeTab === 'fields'}
+            tabIndex={activeTab === 'fields' ? 0 : -1}
+            onChangeTab={() => setActiveTab('fields')}
+          />
           {!isPixelLink && (
             <>
-              <Tab id="segments" style={mobileTabStyle}>
-                {t(labels.segments)}
-              </Tab>
-              <Tab id="cohorts" style={mobileTabStyle}>
-                {t(labels.cohorts)}
-              </Tab>
+              <Tab
+                id={tabId('segments')}
+                aria-controls={panelId('segments')}
+                label={t(labels.segments)}
+                active={activeTab === 'segments'}
+                tabIndex={activeTab === 'segments' ? 0 : -1}
+                onChangeTab={() => setActiveTab('segments')}
+              />
+              <Tab
+                id={tabId('cohorts')}
+                aria-controls={panelId('cohorts')}
+                label={t(labels.cohorts)}
+                active={activeTab === 'cohorts'}
+                tabIndex={activeTab === 'cohorts' ? 0 : -1}
+                onChangeTab={() => setActiveTab('cohorts')}
+              />
               {websiteId && allowEventProperties && (
-                <Tab id="event-properties" style={mobileTabStyle}>
-                  {t(labels.eventProperties)}
-                </Tab>
+                <Tab
+                  id={tabId('event-properties')}
+                  aria-controls={panelId('event-properties')}
+                  label={t(labels.eventProperties)}
+                  active={activeTab === 'event-properties'}
+                  tabIndex={activeTab === 'event-properties' ? 0 : -1}
+                  onChangeTab={() => setActiveTab('event-properties')}
+                />
               )}
               {websiteId && (
-                <Tab id="session-data" style={mobileTabStyle}>
-                  {t(labels.sessionData)}
-                </Tab>
+                <Tab
+                  id={tabId('session-data')}
+                  aria-controls={panelId('session-data')}
+                  label={t(labels.sessionData)}
+                  active={activeTab === 'session-data'}
+                  tabIndex={activeTab === 'session-data' ? 0 : -1}
+                  onChangeTab={() => setActiveTab('session-data')}
+                />
               )}
             </>
           )}
-        </TabList>
-        <TabPanel id="fields" style={panelStyle}>
-          <FieldFilters
-            websiteId={websiteId}
-            value={currentFilters}
-            match={currentMatch}
-            onChange={setCurrentFilters}
-            onMatchChange={setCurrentMatch}
-            exclude={excludedFields}
-          />
-        </TabPanel>
-        {!isPixelLink && websiteId && (
-          <TabPanel id="segments" style={panelStyle}>
+        </TabsBar>
+        {activeTab === 'fields' && (
+          <TabContent
+            id={panelId('fields')}
+            role="tabpanel"
+            aria-labelledby={tabId('fields')}
+            tabIndex={0}
+            style={panelStyle}
+          >
+            <FieldFilters
+              websiteId={websiteId}
+              value={currentFilters}
+              match={currentMatch}
+              onChange={setCurrentFilters}
+              onMatchChange={setCurrentMatch}
+              exclude={excludedFields}
+            />
+          </TabContent>
+        )}
+        {activeTab === 'segments' && !isPixelLink && websiteId && (
+          <TabContent
+            id={panelId('segments')}
+            role="tabpanel"
+            aria-labelledby={tabId('segments')}
+            tabIndex={0}
+            style={panelStyle}
+          >
             <SegmentFilters
               websiteId={websiteId}
               segmentId={currentSegment}
               onChange={handleSegmentChange}
             />
-          </TabPanel>
+          </TabContent>
         )}
-        {!isPixelLink && websiteId && (
-          <TabPanel id="cohorts" style={panelStyle}>
+        {activeTab === 'cohorts' && !isPixelLink && websiteId && (
+          <TabContent
+            id={panelId('cohorts')}
+            role="tabpanel"
+            aria-labelledby={tabId('cohorts')}
+            tabIndex={0}
+            style={panelStyle}
+          >
             <SegmentFilters
               type="cohort"
               websiteId={websiteId}
               segmentId={currentCohort}
               onChange={handleSegmentChange}
             />
-          </TabPanel>
+          </TabContent>
         )}
-        {!isPixelLink && websiteId && allowEventProperties && (
-          <TabPanel id="event-properties" style={panelStyle}>
+        {activeTab === 'event-properties' && !isPixelLink && websiteId && allowEventProperties && (
+          <TabContent
+            id={panelId('event-properties')}
+            role="tabpanel"
+            aria-labelledby={tabId('event-properties')}
+            tabIndex={0}
+            style={panelStyle}
+          >
             <PropertyFilters
               source="event"
               websiteId={websiteId}
               value={currentEventPropertyFilters}
               onChange={setCurrentEventPropertyFilters}
             />
-          </TabPanel>
+          </TabContent>
         )}
-        {!isPixelLink && websiteId && (
-          <TabPanel id="session-data" style={panelStyle}>
+        {activeTab === 'session-data' && !isPixelLink && websiteId && (
+          <TabContent
+            id={panelId('session-data')}
+            role="tabpanel"
+            aria-labelledby={tabId('session-data')}
+            tabIndex={0}
+            style={panelStyle}
+          >
             <PropertyFilters
               source="session"
               websiteId={websiteId}
               value={currentSessionPropertyFilters}
               onChange={setCurrentSessionPropertyFilters}
             />
-          </TabPanel>
+          </TabContent>
         )}
-      </Tabs>
-      <Row
-        alignItems="center"
-        justifyContent="space-between"
-        gap
-        style={isMobile ? { paddingBottom: '16px' } : undefined}
-      >
-        <Button onPress={handleReset}>{t(labels.reset)}</Button>
-        <Row alignItems="center" justifyContent="flex-end" gridColumn="span 2" gap>
-          <Button onPress={onClose}>{t(labels.cancel)}</Button>
-          <Button variant="primary" onPress={handleSave}>
-            {t(labels.apply)}
+      </div>
+      <div style={isMobile ? { paddingBottom: 16 } : undefined}>
+        <Stack alignItems="center" justifyContent="space-between" gap={1}>
+          <Button variant="secondary" onClick={handleReset}>
+            {t(labels.reset)}
           </Button>
-        </Row>
-      </Row>
-    </Column>
+          <Stack alignItems="center" justifyContent="flex-end" gap={1}>
+            <Button variant="secondary" onClick={onClose}>
+              {t(labels.cancel)}
+            </Button>
+            <Button variant="primary" onClick={handleSave}>
+              {t(labels.apply)}
+            </Button>
+          </Stack>
+        </Stack>
+      </div>
+    </div>
   );
 }

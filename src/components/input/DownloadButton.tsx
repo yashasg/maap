@@ -1,4 +1,4 @@
-import { Button, Icon, Text, Tooltip, TooltipTrigger } from '@umami/react-zen';
+import { Button } from '@grafana/ui';
 import Papa from 'papaparse';
 import { useMessages } from '@/components/hooks';
 import { Download } from '@/components/icons';
@@ -12,22 +12,23 @@ export function DownloadButton({
   onClick?: () => void;
 }) {
   const { t, labels } = useMessages();
+  const label = t(labels.download);
 
-  const handleClick = async () => {
+  const handleClick = () => {
     downloadCsv(`${filename}.csv`, Papa.unparse(data));
   };
 
   return (
-    <TooltipTrigger delay={0}>
-      <Button variant="quiet" onClick={handleClick} isDisabled={!data || data.length === 0}>
-        <Icon>
-          <Download />
-        </Icon>
-      </Button>
-      <Tooltip>
-        <Text size="sm">{t(labels.download)}</Text>
-      </Tooltip>
-    </TooltipTrigger>
+    <Button
+      aria-label={label}
+      disabled={!data || data.length === 0}
+      fill="text"
+      tooltip={label}
+      variant="secondary"
+      onClick={handleClick}
+    >
+      <Download size={16} />
+    </Button>
   );
 }
 
