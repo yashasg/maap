@@ -164,15 +164,15 @@ async function recordFrames(page: Page, selector: string) {
       const root = document.querySelector(selector);
       const visible = (node: Element) => node.getBoundingClientRect().height > 0;
       if (root) {
+        const counts = [...root.querySelectorAll('[title="80"]')].filter(visible);
         window.transitionFrames.push({
           height: root.getBoundingClientRect().height,
           panels: [...root.querySelectorAll('[data-slot="tabs-panel"]')].filter(visible).length,
-          numbers: [...root.querySelectorAll('[title="80"]')]
-            .filter(visible)
-            .map(node => node.textContent ?? ''),
-          percentages: [...root.querySelectorAll('[title="80"]')]
-            .filter(visible)
-            .map(node => node.closest('.grid')?.lastElementChild?.textContent ?? ''),
+          numbers: counts.map(node => node.textContent ?? ''),
+          percentages: counts.map(node => {
+            const cell = node.closest('[data-percentage="true"]')?.lastElementChild;
+            return cell && visible(cell) ? (cell.textContent ?? '') : '';
+          }),
           skeletons: root.querySelectorAll('[data-report-skeleton]').length,
         });
       }

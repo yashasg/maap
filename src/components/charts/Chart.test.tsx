@@ -1,3 +1,4 @@
+import { _adapters } from 'chart.js';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { Legend } from '@/components/metrics/Legend';
 import { render, screen } from '@/test/render';
@@ -34,6 +35,12 @@ beforeEach(() => {
   chartSpies.construct.mockClear();
   chartSpies.update.mockClear();
   chartSpies.destroy.mockClear();
+});
+
+test('time axes parse and advance calendar dates without the application providers', () => {
+  const axis = new _adapters._date();
+  const start = axis.parse('2024-02-28');
+  expect(axis.format(axis.add(start, 1, 'day'), 'yyyy-MM-dd')).toBe('2024-02-29');
 });
 
 test('legend exposes series visibility and forwards the original item on keyboard activation', async () => {

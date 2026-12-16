@@ -4,6 +4,7 @@ import ChartJS, {
   type LegendItem,
   type UpdateMode,
 } from 'chart.js/auto';
+import 'chartjs-adapter-date-fns';
 import {
   type CSSProperties,
   type HTMLAttributes,
