@@ -1,3 +1,4 @@
+import { ThemeContext } from '@grafana/data';
 import {
   Badge,
   Banner,
@@ -13,9 +14,8 @@ import {
   Tooltip,
 } from '@grafana/ui';
 import { useState } from 'react';
-import { MaapGrafanaProvider } from '@/components/grafana/MaapGrafanaProvider';
+import { themes } from '@/app/GrafanaTheme';
 import { useTheme } from '@/components/hooks/useTheme';
-import { overviewColors } from '@/lib/app-settings';
 
 const platforms = ['All platforms', 'iOS', 'Web'].map(value => ({ value, label: value }));
 const states = ['Ready', 'Loading', 'Empty', 'Error'].map(value => ({ value, label: value }));
@@ -23,7 +23,7 @@ const states = ['Ready', 'Loading', 'Empty', 'Error'].map(value => ({ value, lab
 export default function Gallery() {
   const { theme: currentTheme } = useTheme();
   const [theme, setTheme] = useState(currentTheme);
-  const colors = overviewColors(theme === 'dark');
+  const { colors } = themes[theme];
   const [platform, setPlatform] = useState(platforms[0].value);
   const [compare, setCompare] = useState(false);
   const [status, setStatus] = useState('Ready');
@@ -34,11 +34,11 @@ export default function Gallery() {
   };
 
   return (
-    <MaapGrafanaProvider preview={theme}>
+    <ThemeContext.Provider value={themes[theme]}>
       <main
         style={{
-          background: colors.canvas,
-          color: colors.text,
+          background: colors.background.canvas,
+          color: colors.text.primary,
           colorScheme: theme,
           minHeight: '100dvh',
           padding: 'clamp(16px, 5vw, 48px) max(5vw, (100% - 704px) / 2)',
@@ -126,6 +126,6 @@ export default function Gallery() {
           </Stack>
         </Stack>
       </main>
-    </MaapGrafanaProvider>
+    </ThemeContext.Provider>
   );
 }
