@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { globSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { extname, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
+import { gzipSync } from 'node:zlib';
 import { chromium } from '@playwright/test';
 
 const [base, candidate, pairs = '3'] = process.argv.slice(2);
@@ -12,6 +13,39 @@ const app = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const board = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const reports = `/websites/${app}/app-reports`;
 const next = process.env.MAAP_SERVER === 'node';
+const extended = process.env.EXTENDED === '1';
+const extraRoutes = {
+  '/settings/profile': 'profile',
+  '/settings/websites': 'management',
+  '/links': 'links',
+  '/pixels': 'pixels',
+  [`/console/${app}`]: 'console',
+  [`/websites/${app}/events`]: 'events',
+  [`${reports}/recent-events`]: 'recent',
+  [`/websites/${app}/replays`]: 'replays',
+  [`/boards/${board}/design`]: 'design',
+};
+
+function replayChunk() {
+  // Synthetic rrweb metadata, full document and resize, all in a single visit.
+  const timestamp = Date.parse('2026-11-01');
+  const element = (id, tagName, ...childNodes) => ({
+    type: 2,
+    id,
+    tagName,
+    attributes: {},
+    childNodes,
+  });
+  const body = element(4, 'body', { type: 3, id: 5, textContent: 'Recorded checkout' });
+  const node = { type: 0, id: 1, childNodes: [element(2, 'html', element(3, 'head'), body)] };
+  const events = [
+    { type: 4, timestamp, data: { href: 'http://127.0.0.1/home', width: 800, height: 600 } },
+    { type: 2, timestamp: timestamp + 1, data: { node, initialOffset: { left: 0, top: 0 } } },
+    { type: 3, timestamp: timestamp + 8000, data: { source: 4, width: 800, height: 600 } },
+  ];
+  return gzipSync(JSON.stringify(events)).toString('base64');
+}
+
 const builds = [base, candidate].map((dir, i) => ({
   root: resolve(dir),
   revision: readFileSync(resolve(dir, 'REVISION'), 'utf8').trim(),
@@ -91,8 +125,8 @@ async function measure(browser, { port, root }, path) {
     }
   });
   try {
+    const cdp = mobile || extended ? await context.newCDPSession(page) : null;
     if (mobile) {
-      const cdp = await context.newCDPSession(page);
       await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
       await cdp.send('Network.emulateNetworkConditions', {
         offline: false,
@@ -111,6 +145,7 @@ async function measure(browser, { port, root }, path) {
       assert(token);
     }
     await page.addInitScript(token => {
+      if (window !== window.top) return;
       if (token) localStorage.setItem('umami.auth', JSON.stringify(token));
       const range = `range:${Date.parse('2026-11-01')}:${Date.parse('2026-12-01') - 1}`;
       localStorage.setItem('umami.date-range', JSON.stringify(range));
@@ -154,7 +189,7 @@ async function measure(browser, { port, root }, path) {
       }
     }, token);
 
-    async function step(scenario, action) {
+    async function step(scenario, action, iteration = 0) {
       const cold = samples.length === 0;
       if (!cold) {
         await page.evaluate(() => {
@@ -175,6 +210,69 @@ async function measure(browser, { port, root }, path) {
           document.querySelector(selector)?.checkVisibility({ visibilityProperty: true });
         let first, all;
         switch (scenario) {
+          case 'profile':
+            first = text.includes('Username') && text.includes('reader');
+            all = text.includes('Role') && /\bUser\b/.test(text);
+            break;
+          case 'management':
+          case 'links':
+          case 'pixels':
+            first = text.includes(
+              { management: 'Benchmark', links: 'Launch link', pixels: 'Launch pixel' }[scenario],
+            );
+            all =
+              visible('[role=img][aria-label="0 visitors"]') &&
+              (scenario !== 'management' || text.includes('Other app'));
+            break;
+          case 'add-link':
+          case 'add-pixel':
+            first = visible('[role=dialog] input[name=name]');
+            all = text.includes('Save') && text.includes('Cancel');
+            break;
+          case 'console':
+            first = text.includes('Test console') && text.includes('Benchmark');
+            all = text.includes('Send event with data') && text.includes('Local events (0)');
+            break;
+          case 'preview':
+            first = text.includes('Local events (1)');
+            all = text.includes('button-click') && text.includes('bob');
+            break;
+          case 'replays':
+            first = text.includes('0:08');
+            all = visible('input[type=search]');
+            break;
+          case 'player':
+            first = text.includes('3 actions');
+            all =
+              visible('iframe') &&
+              document
+                .querySelector('iframe')
+                .contentDocument?.body?.innerText.includes('Recorded checkout');
+            break;
+          case 'recent':
+            first = text.includes('Opened') && text.includes('Recent Events');
+            all = text.includes('Inspect') && text.includes('700') && visible('input[type=search]');
+            break;
+          case 'activity':
+            first = visible('[role=tabpanel] input[type=search]');
+            all = document.querySelector('[role=tabpanel]')?.innerText.includes('Opened');
+            break;
+          case 'inspect':
+            first = text.includes('App event') && text.includes('/home');
+            all = text.includes('platform') && text.includes('Android');
+            break;
+          case 'design':
+          case 'cancel-edit':
+            first =
+              !visible('[role=dialog]') && text.includes('Release health') && text.includes('Save');
+            all = text.includes('700') && text.includes('350') && text.includes('Opens');
+            break;
+          case 'edit-widget':
+            first = visible('[role=dialog]') && text.includes('Properties');
+            all = Array.from(document.querySelectorAll('[role=dialog] input')).some(
+              el => el.value === 'Opens',
+            );
+            break;
           case 'login':
             first = visible('input[name=username]');
             all = visible('input[name=password]') && visible('button[type=submit]:enabled');
@@ -207,6 +305,7 @@ async function measure(browser, { port, root }, path) {
               !text.includes('700') && text.includes('350') && text.includes('event occurrences');
             all = text.includes('100%') && text.includes('iOS');
             break;
+          case 'events':
           case 'public-events':
             first = text.includes('700');
             all = text.includes('Opened') && visible('canvas');
@@ -241,6 +340,7 @@ async function measure(browser, { port, root }, path) {
         );
       }, scenario);
       const { firstMs, usableMs } = await ready.jsonValue();
+      await ready.dispose();
       // Include the same deferred-loading window for every action, not in the visible timing.
       await page.waitForTimeout(750);
       const { vitals, nextPaintMs, fcpMs, resources } = await page.evaluate(() => ({
@@ -251,6 +351,7 @@ async function measure(browser, { port, root }, path) {
           name: r.name,
           bytes: r.transferSize ? r.encodedBodySize : 0,
           transfer: r.transferSize,
+          start: r.startTime - (window.actionStart ?? 0),
           end: r.responseEnd - (window.actionStart ?? 0),
         })),
       }));
@@ -288,12 +389,12 @@ async function measure(browser, { port, root }, path) {
         readyStatic: 0,
       };
       const trace = [];
-      for (const { name, bytes, transfer, end } of resources) {
+      for (const { name, bytes, transfer, start, end } of resources) {
         const url = new URL(name);
         assert.equal(url.origin, origin, `Unexpected external resource ${url.origin}`);
         const path = url.pathname;
         const encoding = encodings.get(name);
-        trace.push({ path, bytes, transfer, encoding, end });
+        trace.push({ path, bytes, transfer, encoding, start, end });
         if (path.startsWith('/api/')) {
           metrics.apiBytes += bytes;
           continue;
@@ -324,7 +425,7 @@ async function measure(browser, { port, root }, path) {
       const errors = pageErrors.splice(0);
       if (errors.length) console.error(scenario, errors);
       samples.push({
-        scenario,
+        scenario: iteration ? `${scenario}-${iteration}` : scenario,
         cache: cold ? 'cold' : 'warm',
         metrics,
         calls,
@@ -342,8 +443,63 @@ async function measure(browser, { port, root }, path) {
       );
     }
 
+    async function retained(name, cycle) {
+      await cycle(0);
+      await cdp.send('Performance.enable');
+      const snapshots = [];
+      for (let i = 0; i <= 3; i++) {
+        if (i) await cycle(i);
+        await cdp.send('HeapProfiler.collectGarbage');
+        const { usedSize } = await cdp.send('Runtime.getHeapUsage');
+        const { nodes, jsEventListeners } = await cdp.send('Memory.getDOMCounters');
+        const { metrics } = await cdp.send('Performance.getMetrics');
+        const taskMs = metrics.find(m => m.name === 'TaskDuration').value * 1000;
+        const counts = await page.evaluate(() => ({
+          styles: document.querySelectorAll('style').length,
+          canvases: document.querySelectorAll('canvas').length,
+        }));
+        snapshots.push({ heapBytes: usedSize, nodes, jsEventListeners, taskMs, ...counts });
+      }
+      const metrics = {};
+      for (const key of Object.keys(snapshots[0]))
+        metrics[key] = snapshots.at(-1)[key] - snapshots[0][key];
+      samples.push({ scenario: name, cache: 'retained', snapshots, metrics });
+    }
+
     const open = () => page.goto(path, { waitUntil: 'commit' });
-    if (path === '/login') {
+    const button = name => page.getByRole('button', { name, exact: true });
+    const route = extraRoutes[path];
+    if (route) {
+      await step(route, open);
+      if (route === 'links' || route === 'pixels') {
+        const item = route.slice(0, -1);
+        await step(`add-${item}`, () => button(`Add ${item}`).click());
+      } else if (route === 'console') {
+        await step('preview', () => button('Send event with data').click());
+      } else if (route === 'events') {
+        await step('activity', () =>
+          page.getByRole('tab', { name: 'Activity', exact: true }).click(),
+        );
+      } else if (route === 'recent') {
+        await step('inspect', () => button('Inspect').first().click());
+      } else if (route === 'replays') {
+        const replay = page.locator('[aria-busy=false]').filter({ hasText: '0:08' }).last();
+        await step('player', () => replay.getByRole('button').click());
+      } else if (route === 'design') {
+        const edit = async i => {
+          await page.getByText('Opens', { exact: true }).first().hover();
+          await step('edit-widget', () => button('Edit').first().click(), i);
+          const dialog = page.getByRole('dialog');
+          await dialog.locator('input[value="Opens"]').fill('Draft');
+          await step(
+            'cancel-edit',
+            () => dialog.getByRole('button', { name: 'Cancel' }).click(),
+            i,
+          );
+        };
+        await retained('editor-growth', edit);
+      }
+    } else if (path === '/login') {
       await step('login', open);
     } else if (path === '/websites') {
       await step('workspace', open);
@@ -353,10 +509,19 @@ async function measure(browser, { port, root }, path) {
       await step('overview', () =>
         page.getByRole('link', { name: 'Benchmark', exact: true }).click(),
       );
-      await step('versions', () =>
-        page.getByRole('link', { name: 'Versions', exact: true }).click(),
-      );
-      await step('back', () => page.goBack());
+      const navigate = async i => {
+        await step(
+          'versions',
+          () => page.getByRole('link', { name: 'Versions', exact: true }).click(),
+          i,
+        );
+        await step('back', () => page.goBack(), i);
+      };
+      if (extended) {
+        await retained('navigation-growth', navigate);
+        return samples;
+      }
+      await navigate(0);
       const metrics = {};
       for (const { metrics: m } of samples) {
         for (const key of ['js', 'staticBytes', 'apiBytes', 'dataCalls', 'documents', 'rsc']) {
@@ -455,6 +620,8 @@ try {
     '--set=ON_ERROR_STOP=1',
     `--set=app=${app}`,
     `--set=board=${board}`,
+    `--set=extended=${extended}`,
+    `--set=replay=${extended ? replayChunk() : ''}`,
     ...globSync('prisma/migrations/*/migration.sql')
       .sort()
       .flatMap(file => ['-f', file]),
@@ -474,6 +641,7 @@ try {
           HOSTNAME: '127.0.0.1',
           APP_SECRET: randomUUID(),
           PRIVATE_MODE: '1',
+          ENABLE_TEST_CONSOLE: extended ? '1' : '',
           NEXT_TELEMETRY_DISABLED: '1',
           HTTPS_PROXY: 'http://127.0.0.1:1',
           TOKIO_WORKER_THREADS: '2',
@@ -499,15 +667,17 @@ try {
   for (let pair = 0; pair < Number(pairs); pair++) {
     for (const build of pair % 2 ? [...builds].reverse() : builds) {
       const samples = [];
-      for (const path of [
-        '/login',
-        '/websites',
-        `${reports}/overview`,
-        `${reports}/versions`,
-        `/boards/${board}`,
-        '/share/bench-board',
-        '/share/bench-site/events',
-      ]) {
+      for (const path of extended
+        ? [...Object.keys(extraRoutes), '/websites']
+        : [
+            '/login',
+            '/websites',
+            `${reports}/overview`,
+            `${reports}/versions`,
+            `/boards/${board}`,
+            '/share/bench-board',
+            '/share/bench-site/events',
+          ]) {
         samples.push(...(await measure(browser, build, path)));
       }
       build.samples.push(samples);
@@ -517,6 +687,7 @@ try {
   console.log(
     JSON.stringify({
       server: next ? 'node' : 'rust',
+      extended,
       chromium: browser.version(),
       viewport,
       pairs: Number(pairs),
