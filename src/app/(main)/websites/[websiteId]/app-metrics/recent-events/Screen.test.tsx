@@ -79,18 +79,23 @@ describe('RecentEventsScreen', () => {
         '/websites/website-1/app-reports/recent-events?range=30d&timezone=UTC&testMode=true&page=4',
     });
 
-    await user.click(screen.getByRole('button', { name: 'Events' }));
+    const events = screen.getByRole('radio', { name: 'Events' });
+    expect(events).not.toBeChecked();
+    await user.click(events);
+    expect(events).toBeChecked();
 
     await waitFor(() => {
       expect(useWebsiteEventsQuery).toHaveBeenLastCalledWith('website-1', { view: 'events' });
     });
 
-    const pushedUrl = getTestRouter().push.mock.lastCall?.[0] as string;
-    expect(pushedUrl).toContain('/websites/website-1/app-reports/recent-events?');
-    expect(pushedUrl).toContain('range=30d');
-    expect(pushedUrl).toContain('timezone=UTC');
-    expect(pushedUrl).toContain('testMode=true');
-    expect(pushedUrl).toContain('page=1');
+    const url = new URL(getTestRouter().push.mock.lastCall?.[0], window.location.origin);
+    expect(url.pathname).toBe('/websites/website-1/app-reports/recent-events');
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      range: '30d',
+      timezone: 'UTC',
+      testMode: 'true',
+      page: '1',
+    });
   });
 
   test('offers recovery when the feed request fails', async () => {
