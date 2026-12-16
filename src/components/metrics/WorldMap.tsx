@@ -72,7 +72,7 @@ const WorldMapCanvas = memo(function WorldMapCanvas({
 export function WorldMap({ websiteId, data, ...props }: WorldMapProps) {
   const [tooltip, setTooltipPopup] = useState<string | null>(null);
   const theme = useTheme2();
-  const { colors } = useMemo(() => getThemeColors(theme.colors.mode), [theme.colors.mode]);
+  const { colors } = useMemo(() => getThemeColors(theme), [theme]);
   const { locale } = useLocale();
   const { t, labels } = useMessages();
   const { countryNames } = useCountryNames(locale);

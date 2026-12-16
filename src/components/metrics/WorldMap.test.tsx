@@ -1,21 +1,10 @@
+import { createTheme, ThemeContext } from '@grafana/data';
 import { fireEvent } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { render, screen } from '@/test/render';
 import { WorldMap } from './WorldMap';
 
 const renderSpy = vi.hoisted(() => vi.fn());
-const state = vi.hoisted(() => ({ theme: 'light' as 'light' | 'dark' }));
-
-vi.mock('@grafana/ui', async importOriginal => {
-  const actual = await importOriginal<typeof import('@grafana/ui')>();
-  return {
-    ...actual,
-    useTheme2: () => ({
-      colors: { mode: state.theme },
-      isDark: state.theme === 'dark',
-    }),
-  };
-});
 
 vi.mock('react-simple-maps', () => ({
   ComposableMap: ({ children }: any) => {
@@ -55,7 +44,6 @@ vi.mock('@/components/hooks', async importOriginal => {
 });
 
 beforeEach(() => {
-  state.theme = 'light';
   renderSpy.mockClear();
 });
 
@@ -81,11 +69,15 @@ test('recomputes country fills when the Grafana theme changes', () => {
     { x: 'US', y: 42 },
     { x: 'CA', y: 58 },
   ];
-  const { rerender } = render(<WorldMap data={data} />);
+  const map = (mode: 'light' | 'dark') => (
+    <ThemeContext.Provider value={createTheme({ colors: { mode } })}>
+      <WorldMap data={data} />
+    </ThemeContext.Provider>
+  );
+  const { rerender } = render(map('light'));
   const lightFill = screen.getByTestId('geo-us').getAttribute('data-fill');
 
-  state.theme = 'dark';
-  rerender(<WorldMap data={data} />);
+  rerender(map('dark'));
 
   expect(screen.getByTestId('geo-us').getAttribute('data-fill')).not.toBe(lightFill);
 });

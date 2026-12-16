@@ -34,7 +34,7 @@ export function ActiveUsers({
         display: 'inline-flex',
         alignItems: 'center',
         gap: 8,
-        fontSize: '0.875rem',
+        fontSize: '1rem',
         fontWeight: 500,
       }}
     >
@@ -44,7 +44,7 @@ export function ActiveUsers({
           width: 8,
           height: 8,
           borderRadius: '50%',
-          background: 'var(--zen-status-success)',
+          background: 'var(--gf-success-text)',
         }}
       />
       {count} {t(labels.online)}

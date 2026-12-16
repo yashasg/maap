@@ -3,7 +3,7 @@ import { useCallback, useMemo } from 'react';
 import { BarChart, type BarChartProps } from '@/components/charts/BarChart';
 import { useLocale, useMessages } from '@/components/hooks';
 import { renderDateLabels } from '@/lib/charts';
-import { getThemeColors } from '@/lib/colors';
+import { getSeriesColors, getThemeColors } from '@/lib/colors';
 import { generateTimeSeries } from '@/lib/date';
 
 export interface PageviewsChartProps extends BarChartProps {
@@ -22,10 +22,11 @@ export function PageviewsChart({ data, unit, minDate, maxDate, ...props }: Pagev
   const { t, labels } = useMessages();
   const theme = useTheme2();
   const { locale, dateLocale } = useLocale();
-  const { colors } = useMemo(() => getThemeColors(theme.colors.mode), [theme.colors.mode]);
 
   const chartData: any = useMemo(() => {
     if (!data) return;
+    const { colors } = getThemeColors(theme);
+    const series = getSeriesColors(theme);
 
     return {
       datasets: [
@@ -62,8 +63,9 @@ export function PageviewsChart({ data, unit, minDate, maxDate, ...props }: Pagev
                   dateLocale,
                 ),
                 borderWidth: 2,
-                backgroundColor: '#8601B0',
-                borderColor: '#8601B0',
+                backgroundColor: series[4],
+                borderColor: series[4],
+                borderDash: [6, 3],
                 order: 1,
               },
               {
@@ -71,15 +73,15 @@ export function PageviewsChart({ data, unit, minDate, maxDate, ...props }: Pagev
                 label: `${t(labels.visitors)} (${t(labels.previous)})`,
                 data: generateTimeSeries(data.compare.sessions, minDate, maxDate, unit, dateLocale),
                 borderWidth: 2,
-                backgroundColor: '#f15bb5',
-                borderColor: '#f15bb5',
+                backgroundColor: series[5],
+                borderColor: series[5],
                 order: 2,
               },
             ]
           : []),
       ],
     };
-  }, [data, locale, dateLocale, colors, minDate, maxDate, unit, t, labels]);
+  }, [data, locale, dateLocale, theme, minDate, maxDate, unit, t, labels]);
 
   const renderXLabel = useCallback(renderDateLabels(unit, locale), [unit, locale]);
 

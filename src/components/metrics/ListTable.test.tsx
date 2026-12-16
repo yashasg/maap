@@ -1,7 +1,18 @@
 import { expect, test } from 'vitest';
 import { render, screen, waitFor } from '@/test/render';
+import { ChangeLabel } from './ChangeLabel';
 import { ListTable, ListTableSkeleton } from './ListTable';
 import { MetricCard } from './MetricCard';
+
+test('neutral changes stay neutral and reverse colors do not reverse the direction', () => {
+  const { rerender } = render(<ChangeLabel value={0} reverseColors data-test="change" />);
+  const change = screen.getByTestId('change');
+  expect(change.querySelector('svg')).toBeNull();
+  expect(change.style.background).toBe('var(--gf-background-secondary)');
+  rerender(<ChangeLabel value={-5} reverseColors data-test="change" />);
+  expect(change.querySelector('svg')).toHaveStyle({ transform: 'rotate(90deg)' });
+  expect(change.style.background).toBe('var(--gf-success-transparent)');
+});
 
 test('replaces one accessible loading status with formatted counts and no percentage column', () => {
   const { rerender } = render(

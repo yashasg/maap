@@ -48,6 +48,7 @@ test('legend exposes series visibility and forwards the original item on keyboar
   const onClick = vi.fn();
   const { user } = render(<Legend items={[item]} onClick={onClick} />);
   const button = screen.getByRole('button', { name: 'Views', pressed: false });
+  expect(button).toHaveStyle({ textDecoration: 'line-through' });
   await user.tab();
   expect(button).toHaveFocus();
   await user.keyboard('{Enter}');

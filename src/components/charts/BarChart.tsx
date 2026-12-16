@@ -60,7 +60,7 @@ function BarChartComponent({
   const [tooltip, setTooltip] = useState<TooltipState | null>(null);
   const theme = useTheme2();
   const { locale } = useLocale();
-  const { colors } = useMemo(() => getThemeColors(theme.colors.mode), [theme.colors.mode]);
+  const { colors } = useMemo(() => getThemeColors(theme), [theme]);
   // Read through a ref so a new callback doesn't rebuild the chart options.
   const onBarClickRef = useRef(onBarClick);
   onBarClickRef.current = onBarClick;

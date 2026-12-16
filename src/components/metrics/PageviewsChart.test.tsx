@@ -1,39 +1,17 @@
-import { beforeEach, expect, test, vi } from 'vitest';
+import { createTheme, ThemeContext } from '@grafana/data';
+import { expect, test, vi } from 'vitest';
 import { render } from '@/test/render';
 import { PageviewsChart } from './PageviewsChart';
 
 const state = vi.hoisted(() => ({
-  theme: 'light' as 'light' | 'dark',
   lastChartData: null as any,
 }));
-
-vi.mock('@grafana/ui', async importOriginal => {
-  const actual = await importOriginal<typeof import('@grafana/ui')>();
-  return {
-    ...actual,
-    useTheme2: () => ({
-      colors: { mode: state.theme },
-      isDark: state.theme === 'dark',
-    }),
-  };
-});
 
 vi.mock('@/components/charts/BarChart', () => ({
   BarChart: ({ chartData }: any) => {
     state.lastChartData = chartData;
     return null;
   },
-}));
-
-vi.mock('@/lib/colors', () => ({
-  getThemeColors: (theme: string) => ({
-    colors: {
-      chart: {
-        visitors: { backgroundColor: theme === 'dark' ? '#111111' : '#eeeeee' },
-        views: { backgroundColor: theme === 'dark' ? '#222222' : '#dddddd' },
-      },
-    },
-  }),
 }));
 
 vi.mock('@/components/hooks', async importOriginal => {
@@ -48,29 +26,29 @@ vi.mock('@/components/hooks', async importOriginal => {
   };
 });
 
-beforeEach(() => {
-  state.theme = 'light';
-  state.lastChartData = null;
-});
-
 test('recomputes dataset colors when theme changes without refetching data', () => {
-  const data = {
+  const current = {
     pageviews: [{ x: '2026-11-20', y: 10 }],
     sessions: [{ x: '2026-11-20', y: 5 }],
   };
+  const data = { ...current, compare: current };
   const minDate = new Date('2026-11-20T00:00:00Z');
   const maxDate = new Date('2026-11-21T00:00:00Z');
 
-  const { rerender } = render(
-    <PageviewsChart data={data} unit="day" minDate={minDate} maxDate={maxDate} />,
+  const chart = (mode: 'light' | 'dark') => (
+    <ThemeContext.Provider value={createTheme({ colors: { mode } })}>
+      <PageviewsChart data={data} unit="day" minDate={minDate} maxDate={maxDate} />
+    </ThemeContext.Provider>
   );
-  const lightColor = state.lastChartData.datasets[0].backgroundColor;
-
-  state.theme = 'dark';
-  rerender(<PageviewsChart data={data} unit="day" minDate={minDate} maxDate={maxDate} />);
-  const darkColor = state.lastChartData.datasets[0].backgroundColor;
-
-  expect(lightColor).toBeTruthy();
-  expect(darkColor).toBeTruthy();
-  expect(darkColor).not.toBe(lightColor);
+  const { rerender } = render(chart('light'));
+  const light = state.lastChartData.datasets;
+  rerender(chart('dark'));
+  const dark = state.lastChartData.datasets;
+  expect(dark).toHaveLength(4);
+  for (const [index, dataset] of dark.entries()) {
+    expect(dataset.backgroundColor).toBeTruthy();
+    expect(dataset.backgroundColor).not.toBe(light[index].backgroundColor);
+    expect(dataset.data).toEqual(light[index].data);
+  }
+  expect(dark[2].borderDash).not.toEqual(dark[3].borderDash);
 });
