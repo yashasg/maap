@@ -153,7 +153,8 @@ export function EventsChart({
   const isEmpty = Array.isArray(data) && data.length === 0;
 
   return (
-    <LoadingPanel isLoading={isLoading} error={error} minHeight="400px">
+    // Reserve the 400px plot, 24px gap and first legend row before Chart.js mounts.
+    <LoadingPanel isLoading={isLoading} error={error} minHeight="448px">
       <div className={styles.widget}>
         {scope && (
           <div className={styles.scope}>

@@ -119,6 +119,16 @@ async function fixture(page: Page, domain: string) {
         { x: values[0], y: 80 },
         { x: values[1], y: 20 },
       ];
+    } else if (path.endsWith('/events/stats')) {
+      json = {
+        data: {
+          events: 700,
+          visitors: 70,
+          visits: 100,
+          uniqueEvents: 1,
+          comparison: { events: 350, visitors: 35, visits: 50, uniqueEvents: 1 },
+        },
+      };
     } else if (key === 'stats') {
       json = {
         visitors: 80,
@@ -284,12 +294,25 @@ for (const width of [1440, 390]) {
 
       // Returning to Overview remounts the tables, but must not replay from zero.
       const traffic = page.getByRole('navigation', { name: 'Traffic reports' });
-      await traffic.getByRole('link', { name: 'Events', exact: true }).click();
-      await expect(traffic.getByRole('link', { name: 'Events', exact: true })).toHaveAttribute(
-        'aria-current',
-        'page',
-      );
-      await expect(page.getByRole('tab', { name: 'Chart', exact: true })).toBeVisible();
+      const releaseStats = state.hold('stats');
+      const chart = page.getByRole('tab', { name: 'Chart', exact: true });
+      const metrics = page.getByRole('group', { name: 'Events', exact: true });
+      const barHeight = () => metrics.evaluate(node => node.getBoundingClientRect().height);
+      let loadingHeight: number;
+      try {
+        await traffic.getByRole('link', { name: 'Events', exact: true }).click();
+        await expect(traffic.getByRole('link', { name: 'Events', exact: true })).toHaveAttribute(
+          'aria-current',
+          'page',
+        );
+        await expect(chart).toBeVisible();
+        await expect(metrics).toHaveAttribute('aria-busy', 'true');
+        loadingHeight = await barHeight();
+      } finally {
+        releaseStats();
+      }
+      await expect(metrics.getByText('700', { exact: true })).toBeVisible();
+      expect(await barHeight()).toBeCloseTo(loadingHeight, 0);
       await recordFrames(page, 'main');
       await traffic.getByRole('link', { name: 'Overview', exact: true }).click();
       await expect(page.getByRole('tab', { name: 'Path', exact: true })).toBeVisible();

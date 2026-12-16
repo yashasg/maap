@@ -22,21 +22,29 @@ export function BoardViewHeader({
   const entityBadge = useBoardEntityBadgeProps(entityType, entityId, showEntityBadge);
 
   return (
-    <PageHeader title={board?.name} description={board?.description}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-        {showEntityBadge && entityBadge && <BoardEntityBadge {...entityBadge} />}
-        {showActions && board?.id && (
-          <>
-            <LinkButton href={renderUrl(`/boards/${board.id}/design`, false)}>
-              <IconLabel icon={<LayoutDashboard />}>{t(labels.design)}</IconLabel>
-            </LinkButton>
-            <LinkButton href={renderUrl(`/boards/${board.id}/edit`, false)}>
-              <IconLabel icon={<Edit />}>{t(labels.edit)}</IconLabel>
-            </LinkButton>
-            <BoardCloneButton boardId={board.id} showLabel />
-          </>
-        )}
-      </div>
+    <PageHeader
+      title={board?.name}
+      description={board?.description}
+      titleSuffix={
+        showEntityBadge &&
+        entityId && (
+          <div style={{ display: 'flex', minHeight: 32 }}>
+            {entityBadge && <BoardEntityBadge {...entityBadge} />}
+          </div>
+        )
+      }
+    >
+      {showActions && board?.id && (
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12 }}>
+          <LinkButton href={renderUrl(`/boards/${board.id}/design`, false)}>
+            <IconLabel icon={<LayoutDashboard />}>{t(labels.design)}</IconLabel>
+          </LinkButton>
+          <LinkButton href={renderUrl(`/boards/${board.id}/edit`, false)}>
+            <IconLabel icon={<Edit />}>{t(labels.edit)}</IconLabel>
+          </LinkButton>
+          <BoardCloneButton boardId={board.id} showLabel />
+        </div>
+      )}
     </PageHeader>
   );
 }

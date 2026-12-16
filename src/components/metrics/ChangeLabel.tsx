@@ -47,6 +47,8 @@ export function ChangeLabel({
         display: 'flex',
         alignItems: 'center',
         alignSelf: 'flex-start',
+        fontSize: '0.875rem',
+        lineHeight: '1.25rem',
         padding: '4px 8px',
         gap: 8,
         ...colors,

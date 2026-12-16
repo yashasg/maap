@@ -49,7 +49,7 @@ export function PageHeader({
             </h2>
           )}
           {titleSuffix && (
-            <div style={{ display: 'flex', alignItems: 'center', flexShrink: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'center', flex: '1 1 8rem', minWidth: 0 }}>
               {titleSuffix}
             </div>
           )}
