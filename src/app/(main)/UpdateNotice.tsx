@@ -1,10 +1,11 @@
 import { usePathname } from 'next/navigation';
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { clientComponent } from '@/app/clientComponent';
 import { REPO_URL, VERSION_CHECK } from '@/lib/constants';
 import { setItem } from '@/lib/storage';
 import { checkVersion, useVersion } from '@/store/version';
 
-const UpdateBanner = lazy(() => import('./UpdateBanner'));
+const UpdateBanner = clientComponent(async () => (await import('./UpdateBanner')).default, null);
 
 export function UpdateNotice({ user, config }) {
   const { latest, checked, hasUpdate, releaseUrl } = useVersion();
@@ -45,9 +46,5 @@ export function UpdateNotice({ user, config }) {
     return null;
   }
 
-  return (
-    <Suspense fallback={null}>
-      <UpdateBanner version={latest} onView={handleViewClick} onDismiss={handleDismissClick} />
-    </Suspense>
-  );
+  return <UpdateBanner version={latest} onView={handleViewClick} onDismiss={handleDismissClick} />;
 }

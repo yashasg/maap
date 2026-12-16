@@ -15,6 +15,8 @@ import {
 import { NumericPropertyStats } from './NumericPropertyStats';
 
 const mocks = vi.hoisted(() => ({
+  loadBar: vi.fn(),
+  loadPie: vi.fn(),
   retry: vi.fn(),
   breakdown: [] as Array<{ value: string | null; total: number }>,
   breakdownError: null as Error | null,
@@ -148,13 +150,15 @@ vi.mock('@/components/metrics/ListTable', () => ({
   ),
 }));
 
-vi.mock('@/components/charts/DistributionBarChart', () => ({
-  DistributionBarChart: () => <div data-test="bar-chart" />,
-}));
+vi.mock('@/components/charts/DistributionBarChart', () => {
+  mocks.loadBar();
+  return { DistributionBarChart: () => <div data-test="bar-chart" /> };
+});
 
-vi.mock('@/components/charts/PieChart', () => ({
-  PieChart: () => <div data-test="pie-chart" />,
-}));
+vi.mock('@/components/charts/PieChart', () => {
+  mocks.loadPie();
+  return { PieChart: () => <div data-test="pie-chart" /> };
+});
 
 vi.mock('@/components/charts/BarChart', () => ({
   BarChart: () => <div data-test="events-chart" />,
@@ -213,7 +217,7 @@ test('buckets breakdown rows and serializes readable event filters', () => {
   expect(formatFilterSummary(filters)).toBe('duration = 42 · mode != preview · enabled = true');
 });
 
-test('renders event property breakdown table, bar, donut, empty config, and Other bucket', () => {
+test('renders breakdown data immediately and loads only the selected chart mode', async () => {
   const { rerender } = render(
     <EventPropertyBreakdown
       websiteId="website-1"
@@ -225,6 +229,8 @@ test('renders event property breakdown table, bar, donut, empty config, and Othe
 
   expect(screen.getByTestId('list-table')).toHaveTextContent('Other (2 more) 20 20.0%');
   expect(screen.getByText('100 events')).toBeInTheDocument();
+  expect(mocks.loadBar).not.toHaveBeenCalled();
+  expect(mocks.loadPie).not.toHaveBeenCalled();
 
   rerender(
     <EventPropertyBreakdown
@@ -235,8 +241,9 @@ test('renders event property breakdown table, bar, donut, empty config, and Othe
       limit={2}
     />,
   );
-  expect(screen.getByTestId('bar-chart')).toBeInTheDocument();
   expect(screen.getByTestId('list-table')).toBeInTheDocument();
+  expect(await screen.findByTestId('bar-chart')).toBeInTheDocument();
+  expect(mocks.loadPie).not.toHaveBeenCalled();
 
   rerender(
     <EventPropertyBreakdown
@@ -247,8 +254,8 @@ test('renders event property breakdown table, bar, donut, empty config, and Othe
       limit={2}
     />,
   );
-  expect(screen.getByTestId('pie-chart')).toBeInTheDocument();
   expect(screen.getByText('Other (2 more)')).toBeInTheDocument();
+  expect(await screen.findByTestId('pie-chart')).toBeInTheDocument();
 
   rerender(<EventPropertyBreakdown websiteId="website-1" />);
   expect(screen.getByText('Configure breakdown')).toBeInTheDocument();

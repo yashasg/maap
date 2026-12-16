@@ -117,6 +117,13 @@ test('combines sparse dashboard filters with each side of a ratio, series and br
   ];
   const stat = screen.getByRole('status', { name: 'Loading event statistic' });
   expect(stat.querySelector('progress')).toBeInTheDocument();
+  expect(screen.getByRole('status', { name: 'Loading event property breakdown' })).toBeVisible();
+  expect(get).toHaveBeenCalledWith(
+    '/websites/w/event-data/values',
+    expect.objectContaining(dimension),
+    undefined,
+    expect.any(AbortSignal),
+  );
   await waitFor(() => expect(get).toHaveBeenCalledTimes(requests.length));
   const keys = queryClient
     .getQueryCache()

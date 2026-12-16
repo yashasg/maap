@@ -2,8 +2,7 @@
 
 import { Button } from '@grafana/ui';
 import { useCallback, useMemo } from 'react';
-import { DistributionBarChart } from '@/components/charts/DistributionBarChart';
-import { PieChart } from '@/components/charts/PieChart';
+import { clientComponent } from '@/app/clientComponent';
 import { EmptyPlaceholder } from '@/components/common/EmptyPlaceholder';
 import { useApi } from '@/components/hooks/useApi';
 import { useDateParameters } from '@/components/hooks/useDateParameters';
@@ -20,6 +19,19 @@ import {
   formatFilterSummary,
   toUniversalEventPropertyParams,
 } from './eventFilters';
+
+const DistributionBarChart = clientComponent(
+  async () => (await import('@/components/charts/DistributionBarChart')).DistributionBarChart,
+  <div style={{ height: 280, display: 'grid', placeItems: 'center' }}>
+    <progress aria-label="Loading bar chart" />
+  </div>,
+);
+const PieChart = clientComponent(
+  async () => (await import('@/components/charts/PieChart')).PieChart,
+  <div style={{ height: 260, display: 'grid', placeItems: 'center' }}>
+    <progress aria-label="Loading donut chart" />
+  </div>,
+);
 
 export interface EventPropertyBreakdownProps {
   websiteId: string;
@@ -85,19 +97,22 @@ export function EventPropertyBreakdown({
   );
 
   const chartData = useMemo(
-    () => ({
-      labels: displayedRows.map(row => row.label),
-      datasets: [
-        {
-          data: displayedRows.map(row => row.count),
-          backgroundColor: displayedRows.map(
-            (_, index) => CHART_COLORS[index % CHART_COLORS.length],
-          ),
-          borderWidth: 0,
-        },
-      ],
-    }),
-    [displayedRows],
+    () =>
+      display === 'donut'
+        ? {
+            labels: displayedRows.map(row => row.label),
+            datasets: [
+              {
+                data: displayedRows.map(row => row.count),
+                backgroundColor: displayedRows.map(
+                  (_, index) => CHART_COLORS[index % CHART_COLORS.length],
+                ),
+                borderWidth: 0,
+              },
+            ],
+          }
+        : undefined,
+    [display, displayedRows],
   );
 
   if (!eventName || !propertyName) {
