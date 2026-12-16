@@ -48,7 +48,7 @@ function DistributionBarChartComponent({
 }: DistributionBarChartProps) {
   const [tooltip, setTooltip] = useState<TooltipState | null>(null);
   const theme = useTheme2();
-  const { colors } = useMemo(() => getThemeColors(theme.colors.mode), [theme.colors.mode]);
+  const { colors } = useMemo(() => getThemeColors(theme), [theme]);
   const fillColor = backgroundColor ?? colors.chart.visitors.backgroundColor;
   const strokeColor = borderColor ?? colors.chart.visitors.borderColor;
 

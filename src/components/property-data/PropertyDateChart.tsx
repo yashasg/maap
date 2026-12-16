@@ -26,8 +26,7 @@ import type { PropertyDataSource } from '@/components/hooks/queries/usePropertyF
 import { ListTable } from '@/components/metrics/ListTable';
 import { MetricsBar, useMetricsBarJoined } from '@/components/metrics/MetricsBar';
 import { renderDateLabels } from '@/lib/charts';
-import { getThemeColors } from '@/lib/colors';
-import { CHART_COLORS } from '@/lib/constants';
+import { getSeriesColors, getThemeColors } from '@/lib/colors';
 import { formatDate, generateTimeSeries } from '@/lib/date';
 import type { EventDataDateSeriesPoint, PropertyFilter } from '@/lib/types';
 
@@ -113,7 +112,7 @@ export function PropertyDateChart({
   const { t, labels } = useMessages();
   const { locale, dateLocale } = useLocale();
   const { timezone } = useTimezone();
-  const { colors } = useMemo(() => getThemeColors(theme.colors.mode), [theme.colors.mode]);
+  const { colors } = useMemo(() => getThemeColors(theme), [theme]);
   const query = usePropertyDateSeriesQuery(
     source,
     websiteId,
@@ -252,31 +251,20 @@ export function PropertyDateChart({
     () => weekdayTableData.map(({ label }) => label),
     [weekdayTableData],
   );
-  const weekdayColorMap = useMemo(
-    () =>
-      weekdayLabels.reduce(
-        (obj, label, index) => {
-          obj[label] = CHART_COLORS[index % CHART_COLORS.length];
-          return obj;
-        },
-        {} as Record<string, string>,
-      ),
-    [weekdayLabels],
-  );
-
   const weekdayPieChartData = useMemo(() => {
     if (!weekdayTableData.length) return null;
+    const series = getSeriesColors(theme);
     return {
       labels: weekdayLabels,
       datasets: [
         {
           data: weekdayTableData.map(({ count }) => count),
-          backgroundColor: weekdayLabels.map(label => weekdayColorMap[label]),
+          backgroundColor: weekdayLabels.map((_, index) => series[index % series.length]),
           borderWidth: 0,
         },
       ],
     };
-  }, [weekdayColorMap, weekdayLabels, weekdayTableData]);
+  }, [theme, weekdayLabels, weekdayTableData]);
 
   return (
     <Stack direction="column" gap={3}>

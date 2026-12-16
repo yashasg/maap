@@ -31,8 +31,9 @@ export function Legend({
               minWidth: 0,
               minHeight: 24,
               cursor: 'pointer',
-              color: hidden ? 'var(--zen-fg-disabled)' : 'inherit',
-              fontSize: '0.875rem',
+              color: hidden ? 'var(--gf-text-secondary)' : 'inherit',
+              textDecoration: hidden ? 'line-through' : undefined,
+              lineHeight: '20px',
             }}
           >
             <span

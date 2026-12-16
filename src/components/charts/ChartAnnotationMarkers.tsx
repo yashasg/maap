@@ -1,10 +1,8 @@
 import { Button, Tooltip, useTheme2 } from '@grafana/ui';
 import { isSameDay } from 'date-fns';
-import { useMemo } from 'react';
 import { IconLabel } from '@/components/common/IconLabel';
 import { useLocale, useMessages } from '@/components/hooks';
 import { Maximize } from '@/components/icons';
-import { getThemeColors } from '@/lib/colors';
 import { formatDate } from '@/lib/date';
 import styles from './ChartAnnotationMarkers.module.css';
 
@@ -42,7 +40,6 @@ export function ChartAnnotationMarkers({
   const theme = useTheme2();
   const { locale } = useLocale();
   const { t, labels } = useMessages();
-  const { colors } = useMemo(() => getThemeColors(theme.colors.mode), [theme.colors.mode]);
 
   return (
     <>
@@ -62,18 +59,14 @@ export function ChartAnnotationMarkers({
             placement="top"
             interactive={!!onMoreClick}
             content={
-              <div
-                className={styles.note}
-                style={{ display: 'grid', gap: '0.5rem', padding: '0.25rem' }}
-              >
+              <div className={styles.note} style={{ display: 'grid', gap: theme.spacing(1) }}>
                 {visibleAnnotations.map(annotation => (
                   <div
                     key={annotation.id}
                     style={{
                       display: 'grid',
-                      gap: '0.25rem',
-                      fontSize: '0.75rem',
-                      lineHeight: 1.4,
+                      gap: theme.spacing(0.5),
+                      ...theme.typography.bodySmall,
                     }}
                   >
                     <strong>{formatAnnotationDate(annotation, locale)}</strong>
@@ -87,7 +80,6 @@ export function ChartAnnotationMarkers({
                     variant="secondary"
                     fill="text"
                     size="sm"
-                    className={styles.moreButton}
                     onClick={() => onMoreClick(annotations)}
                   >
                     <IconLabel icon={<Maximize />}>{t(labels.view)}</IconLabel>
@@ -103,7 +95,8 @@ export function ChartAnnotationMarkers({
                 left: x,
                 top: y,
                 cursor: isClickable ? 'pointer' : 'default',
-                backgroundColor: colors.chart.views.hoverBorderColor,
+                backgroundColor: theme.colors.primary.main,
+                boxShadow: theme.shadows.z1,
               }}
               aria-label={annotations.map(({ label }) => label).join(', ')}
               onClick={isClickable ? () => onClick?.(annotations) : undefined}

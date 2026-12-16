@@ -12,8 +12,8 @@
 
 .table [data-slot="skeleton"] {
   height: 16px;
-  border-radius: var(--zen-radius);
-  background-color: var(--zen-interactive-bg);
+  border-radius: var(--gf-radius-default);
+  background-color: var(--gf-action-disabledBackground);
 }
 
 .row [data-slot="skeleton"] {
@@ -34,7 +34,7 @@
 
 .row {
   gap: 12px;
-  border-radius: var(--zen-radius);
+  border-radius: var(--gf-radius-default);
 }
 
 .row[data-percentage="true"] {
@@ -42,7 +42,7 @@
 }
 
 .row:hover {
-  background: var(--zen-surface-sunken);
+  background: var(--gf-action-hover);
 }
 
 .label {
@@ -62,6 +62,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  font-variant-numeric: tabular-nums;
 }
 
 .row[data-percentage="true"] .count {
@@ -69,7 +70,7 @@
 }
 
 .percent {
-  border-inline-start: 1px solid var(--zen-border-strong);
+  border-inline-start: 1px solid var(--gf-border-strong);
   padding-inline-start: 12px;
-  color: var(--zen-fg-muted);
+  color: var(--gf-text-secondary);
 }

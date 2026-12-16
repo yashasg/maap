@@ -40,7 +40,7 @@ export function PropertyNumericChart({
     dateRange: { startDate, endDate, unit },
   } = useDateRange({ timezone });
   const { locale, dateLocale } = useLocale();
-  const { colors } = useMemo(() => getThemeColors(theme.colors.mode), [theme.colors.mode]);
+  const { colors } = useMemo(() => getThemeColors(theme), [theme]);
 
   const sumQuery = usePropertyNumericSeriesQuery(
     source,
