@@ -5,9 +5,9 @@ import { useTranslations } from 'next-intl';
 import { lazy, Suspense, useState } from 'react';
 import { useDateRange, useNavigation, useTimezone } from '@/components/hooks';
 import { WebsiteDateFilter } from '@/components/input/WebsiteDateFilter';
-import { getDateRangeValue } from '@/lib/date';
 import styles from './AppReports.module.css';
 import overview from './overview/Overview.module.css';
+import { useOverviewZoom } from './overview/useOverview';
 
 const TimezoneSetting = lazy(() =>
   import('@/app/(main)/settings/preferences/TimezoneSetting').then(module => ({
@@ -31,6 +31,7 @@ export function AppReportControls({
   refreshing?: boolean;
 }) {
   const { query, router, updateParams } = useNavigation();
+  const commitZoom = useOverviewZoom();
   const { timezone, canonicalizeTimezone } = useTimezone();
   const { isAllTime, dateRange, hasComparison } = useDateRange({ timezone });
   const [showTimezone, setShowTimezone] = useState(false);
@@ -47,14 +48,7 @@ export function AppReportControls({
       +startDate === +startOfDay(startDate) && +endDate === +endOfDay(endDate)
         ? subDays(startDate, differenceInCalendarDays(endDate, startDate) + 1)
         : new Date(+startDate - (+endDate - +startDate + 1));
-    router.push(
-      updateParams({
-        date: getDateRangeValue(earlier, endDate),
-        offset: undefined,
-        unit: undefined,
-        page: undefined,
-      }),
-    );
+    commitZoom(earlier, endDate);
   };
   return (
     <div
