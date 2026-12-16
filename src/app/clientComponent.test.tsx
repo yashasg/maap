@@ -15,11 +15,13 @@ test('starts once on mount and commits the latest props on resolution without a 
   try {
     const { rerender } = render(<Page id="old" />);
     expect(screen.getByRole('status')).toBeVisible();
+    expect(screen.getByText('Loading')).toBeVisible();
     rerender(<Page id="new" />);
     await act(async () => {
       chunk.resolve(({ id }) => <h1>{id}</h1>);
     });
     expect(screen.getByRole('heading')).toHaveTextContent('new');
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
     rerender(<div />);
     rerender(<Page id="cached" />);
     expect(screen.getByRole('heading')).toHaveTextContent('cached');
