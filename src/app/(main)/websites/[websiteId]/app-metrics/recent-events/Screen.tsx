@@ -10,6 +10,7 @@ import { PageHeader } from '@/components/common/PageHeader';
 import { RecordsTable, type RecordsTableProps } from '@/components/common/RecordsTable';
 import { TypeIcon } from '@/components/common/TypeIcon';
 import { useFormat, useMessages, useNavigation, useWebsiteEventsQuery } from '@/components/hooks';
+import { useLocale } from '@/components/hooks/useLocale';
 import { AlertTriangle, Eye } from '@/components/icons';
 import { FilterButtons } from '@/components/input/FilterButtons';
 import { EventData } from '@/components/metrics/EventData';
@@ -28,6 +29,16 @@ export default function RecentEventsScreen({ websiteId }: { websiteId: string })
   const canKeepResults =
     query.data && !query.isPlaceholderData && (!status || Number(status) >= 500);
 
+  const { locale, messages } = useLocale();
+  const headerText = (key: 'recent-events' | 'recent-events-description') => {
+    const text = t(`appReportsNav.${key}`);
+    return locale !== 'en-US' && text === messages['en-US'].appReportsNav[key] ? (
+      <span lang="en">{text}</span>
+    ) : (
+      text
+    );
+  };
+
   const filters = [
     { id: 'all', label: t(labels.all) },
     { id: 'views', label: t(labels.views) },
@@ -42,8 +53,8 @@ export default function RecentEventsScreen({ websiteId }: { websiteId: string })
   return (
     <div className={styles.recentEvents}>
       <PageHeader
-        title={t('appReportsNav.recent-events')}
-        description="The latest events sent by your app in the selected range."
+        title={headerText('recent-events')}
+        description={headerText('recent-events-description')}
         showBorder={false}
       />
 

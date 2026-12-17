@@ -32,6 +32,8 @@ describe('useLocale', () => {
       ...result.current.messages['en-US'].workspaceHome,
       ...workspaceHome,
     });
+    expect(result.current.messages[locale].label['next-period']).toBe('Next period');
+    expect(result.current.messages[locale].label['more-ranges']).toBe('More ranges');
   });
 
   test('an older language request cannot overwrite a later choice or its clock override', async () => {

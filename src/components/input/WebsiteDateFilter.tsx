@@ -67,7 +67,7 @@ export function WebsiteDateFilter({
             onClick={() => handleIncrement(-1)}
             variant="secondary"
             fill="outline"
-            aria-label="Previous period"
+            aria-label={t(labels.previousPeriod)}
           >
             <span style={{ display: 'inline-flex', transform: 'rotate(180deg)' }}>
               <ChevronRight size={16} />
@@ -78,7 +78,7 @@ export function WebsiteDateFilter({
             variant="secondary"
             fill="outline"
             disabled={disableForward}
-            aria-label="Next period"
+            aria-label={t(labels.nextPeriod)}
           >
             <ChevronRight size={16} />
           </Button>
@@ -92,7 +92,7 @@ export function WebsiteDateFilter({
       />
       {showCompare && (
         <Stack alignItems="center">
-          <Text weight="bold">VS</Text>
+          <Text weight="bold">{t(labels.versus)}</Text>
           <select
             className={getInputStyles({ theme }).input}
             aria-label={t(labels.compare)}

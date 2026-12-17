@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { setLocale } from '@/store/app';
 import { getTestRouter, resetTestNavigation } from '@/test/navigation';
 import { render, screen, waitFor, within } from '@/test/render';
 import { EventsTable } from '../../events/EventsTable';
@@ -141,6 +142,29 @@ describe('RecentEventsScreen', () => {
     fail(403);
     expect(screen.queryByText(event.eventName)).not.toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent('You don’t have access to these events');
+  });
+
+  test('marks only the English fallback when the heading is translated', () => {
+    useWebsiteEventsQuery.mockReturnValue(mockQuery({ data: undefined, isLoading: true }));
+    setLocale('fr-FR');
+    try {
+      const { unmount } = render(<RecentEventsScreen websiteId="website-1" />, {
+        locale: 'fr-FR',
+        messages: {
+          appReportsNav: {
+            'recent-events': 'Événements récents',
+            'recent-events-description':
+              'The latest events sent by your app in the selected range.',
+          },
+        },
+      });
+      const heading = screen.getByRole('heading', { name: 'Événements récents' });
+      expect(heading.querySelector('[lang="en"]')).toBeNull();
+      expect(screen.getByText(/The latest events sent/)).toHaveAttribute('lang', 'en');
+      unmount();
+    } finally {
+      setLocale('en-US');
+    }
   });
 
   test('offers recovery when the feed request fails', async () => {
