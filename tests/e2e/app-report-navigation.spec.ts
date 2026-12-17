@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 import { authHeaders, deleteWebsite, loginPage } from './helpers';
 
 test('static-shell tabs and table refreshes never reload or discard loaded content', async ({
@@ -173,13 +173,19 @@ test.describe('touch report navigation', () => {
           data: [
             {
               websiteId: id,
+              id: 'event-2',
+              createdAt: new Date().toISOString(),
+              eventName: 'Checkout opened',
+            },
+            {
+              websiteId: id,
               id: 'event-1',
               createdAt: new Date().toISOString(),
               urlPath,
               hasData: true,
             },
           ],
-          count: 1,
+          count: 2,
           page: 1,
           pageSize: 20,
         };
@@ -195,25 +201,35 @@ test.describe('touch report navigation', () => {
     ['en-US', 390],
     ['ar-SA', 320],
   ] as const) {
-    test(`keeps long event details and Close in view at ${width}px (${locale})`, async ({
-      page,
-    }) => {
-      await page.setViewportSize({ width, height: 568 });
+    const openRecentEvents = async (page: Page, url: string) => {
       await page.addInitScript(
         value => localStorage.setItem('umami.locale', JSON.stringify(value)),
         locale,
       );
       await Promise.all([page.waitForResponse('**/api/auth/verify'), page.goto('/websites')]);
-      await page.evaluate(url => history.pushState(null, '', url), `${reports}/recent-events`);
+      await page.evaluate(url => history.pushState(null, '', url), url);
       await expect(page.locator('html')).toHaveAttribute('dir', locale === 'ar-SA' ? 'rtl' : 'ltr');
-      const inspect = page.getByRole('button', { name: locale === 'ar-SA' ? 'فحص' : 'Inspect' });
-      await inspect.tap();
+      const inspect = page
+        .getByRole('button', { name: locale === 'ar-SA' ? 'فحص' : 'Inspect' })
+        .nth(1);
       const title = locale === 'ar-SA' ? 'تفاصيل الحدث' : 'Event details';
       const dialog = page.getByRole('dialog', { name: `${title}: ${urlPath}` });
       const close = dialog.getByRole('button', { name: 'Close', exact: true });
+      const plan = dialog.getByText('pro', { exact: true });
+      return { inspect, dialog, close, plan };
+    };
+
+    test(`keeps long event details and Close in view at ${width}px (${locale})`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 568 });
+      const { inspect, dialog, close, plan } = await openRecentEvents(
+        page,
+        `${reports}/recent-events`,
+      );
+      await inspect.tap();
       await expect(dialog).toBeInViewport({ ratio: 1 });
       await expect(close).toBeInViewport({ ratio: 1 });
-      const plan = dialog.getByText('pro', { exact: true });
       await expect(plan).toBeAttached();
       await expect(plan).not.toBeInViewport();
       await plan.scrollIntoViewIfNeeded();
@@ -231,6 +247,49 @@ test.describe('touch report navigation', () => {
       await expect(inspect).toBeFocused();
       await page.setViewportSize({ width, height: 568 });
       await expect(dialog).toBeHidden();
+    });
+
+    test(`keeps Inspect focused when tablet rotation replaces cards with rows (${locale})`, async ({
+      page,
+    }) => {
+      const portrait = { width: 768, height: 1024 };
+      const landscape = { width: 1024, height: 768 };
+      const url = `${reports}/recent-events?date=30day&testMode=true`;
+      let properties = 0;
+      page.on('request', request => {
+        if (request.url().includes('/event-data/event-1')) properties++;
+      });
+      await page.setViewportSize(portrait);
+      const { inspect, dialog, close, plan } = await openRecentEvents(page, url);
+      await expect(inspect).toBeVisible();
+      expect(properties).toBe(0);
+      await inspect.press('Enter');
+      await expect(plan).toBeAttached();
+      await expect(close).toBeFocused();
+      const details = await plan.elementHandle();
+      for (const viewport of [landscape, portrait, landscape]) {
+        await page.setViewportSize(viewport);
+        await expect(page.locator('main table')).toHaveCount(viewport === landscape ? 1 : 0);
+        await expect(close).toBeFocused();
+        await expect(close).toBeInViewport({ ratio: 1 });
+        expect(await details.evaluate(node => node.isConnected)).toBe(true);
+        await expect(page).toHaveURL(url);
+      }
+      expect(properties).toBe(1);
+      await page.keyboard.press('Escape');
+      await expect(dialog).toBeHidden();
+      await expect(inspect).toBeFocused();
+      await inspect.press('Enter');
+      await expect(
+        page.locator('[data-testid="toggletip-content"]').getByRole('dialog'),
+      ).toBeVisible();
+      await page.setViewportSize(portrait);
+      await expect(page.locator('main table')).toHaveCount(0);
+      await expect(close).toBeFocused();
+      await expect(close).toBeInViewport({ ratio: 1 });
+      await close.tap();
+      await expect(dialog).toBeHidden();
+      await expect(inspect).toBeFocused();
     });
   }
 

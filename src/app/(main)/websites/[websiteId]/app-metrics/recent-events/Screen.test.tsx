@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { setLocale } from '@/store/app';
-import { getTestRouter, resetTestNavigation } from '@/test/navigation';
+import { getTestRouter, resetTestNavigation, setTestUrl } from '@/test/navigation';
 import { render, screen, waitFor, within } from '@/test/render';
 import { EventsTable } from '../../events/EventsTable';
 import RecentEventsScreen from './Screen';
@@ -118,6 +118,37 @@ describe('RecentEventsScreen', () => {
     rerender(<RecentEventsScreen websiteId="website-1" />);
     expect(dialog.getByText('No event data is available.')).toBeVisible();
     expect(dialog.getByRole('group', { name: 'Properties' })).toHaveFocus();
+  });
+
+  test('drops the inspected event when the feed, app or access changes', async () => {
+    vi.stubGlobal('innerWidth', 768);
+    try {
+      getEventData.mockReturnValue({ data: [{ dataKey: 'plan', stringValue: 'pro' }] });
+      const { user, rerender } = render(<RecentEventsScreen websiteId="website-1" />);
+      const inspect = async () => {
+        await user.click(screen.getByRole('button', { name: 'Inspect' }));
+        expect(await screen.findByText('pro')).toBeVisible();
+      };
+      await inspect();
+      setTestUrl('/?testMode=true');
+      rerender(<RecentEventsScreen websiteId="website-1" />);
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+      await inspect();
+      const query = mockQuery();
+      query.data.data[0].websiteId = 'website-2';
+      useWebsiteEventsQuery.mockReturnValue(query);
+      rerender(<RecentEventsScreen websiteId="website-2" />);
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+      await inspect();
+      useWebsiteEventsQuery.mockReturnValue({ ...query, error: { status: 403 } });
+      rerender(<RecentEventsScreen websiteId="website-2" />);
+      expect(screen.queryByText('pro')).not.toBeInTheDocument();
+      expect(screen.getByRole('alert')).toHaveTextContent('You don’t have access');
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   test('filters the paged feed without changing website scope', async () => {

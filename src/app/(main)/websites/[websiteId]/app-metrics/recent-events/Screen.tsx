@@ -1,7 +1,7 @@
 'use client';
 
 import { Box, Button, Grid, Modal, Stack, Text, Toggletip } from '@grafana/ui';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { DataGrid } from '@/components/common/DataGrid';
 import { DateDistance } from '@/components/common/DateDistance';
 import { Empty } from '@/components/common/Empty';
@@ -28,7 +28,7 @@ type EventView = 'all' | 'views' | 'events';
 
 export default function RecentEventsScreen({ websiteId }: { websiteId: string }) {
   const { t, labels } = useMessages();
-  const { router, updateParams } = useNavigation();
+  const { router, updateParams, searchParams } = useNavigation();
   const [view, setView] = useState<EventView>('all');
   const query = useWebsiteEventsQuery(websiteId, { view });
   const status = query.error && 'status' in query.error ? query.error.status : undefined;
@@ -121,7 +121,9 @@ export default function RecentEventsScreen({ websiteId }: { websiteId: string })
           )}
           renderEmpty={() => <Empty message={t('appReportsNav.events-empty')} />}
         >
-          {({ data }) => <RecentEventsTable data={data} />}
+          {({ data }) => (
+            <RecentEventsTable key={`${websiteId}:${view}:${searchParams}`} data={data} />
+          )}
         </DataGrid>
       )}
     </div>
@@ -132,8 +134,51 @@ function RecentEventsTable(props: Omit<RecordsTableProps<WebsiteEvent>, 'columns
   const { t, labels } = useMessages();
   const { formatValue } = useFormat();
   const { isMobile } = useMobile();
+  const triggerId = useId();
+  const [inspection, setInspection] = useState<{ id: string; modal: boolean }>();
+  const inspected = inspection && props.data.find(row => row.id === inspection.id);
+  if (inspection && !inspected) setInspection(undefined);
 
-  return (
+  // An open modal belongs to the feed, not the card that rotation can replace.
+  const modal = inspected && (isMobile || inspection.modal) ? inspected : null;
+  const nameOf = (row: WebsiteEvent) => row.eventName || row.urlPath || t(labels.unknown);
+  const detailsLabel = (row: WebsiteEvent) =>
+    t('appReportsNav.event-details', { name: nameOf(row) });
+
+  function renderInspect(row: WebsiteEvent) {
+    const button = (
+      <Button
+        id={inspected === row ? triggerId : undefined}
+        variant="secondary"
+        fill="text"
+        icon="file-alt"
+        aria-haspopup="dialog"
+        onClick={isMobile ? () => setInspection({ id: row.id, modal: true }) : undefined}
+      >
+        {t('appReportsNav.inspect-event')}
+      </Button>
+    );
+
+    if (isMobile) return button;
+
+    return (
+      <Toggletip
+        placement="left"
+        show={inspected === row && !modal}
+        onOpen={() => setInspection({ id: row.id, modal: false })}
+        onClose={() => setInspection(undefined)}
+        content={
+          <div role="dialog" aria-label={detailsLabel(row)} className={styles.eventTip}>
+            <EventDetails event={row} title={nameOf(row)} />
+          </div>
+        }
+      >
+        {button}
+      </Toggletip>
+    );
+  }
+
+  const table = (
     <RecordsTable
       {...props}
       getRowId={row => row.id}
@@ -143,7 +188,7 @@ function RecentEventsTable(props: Omit<RecordsTableProps<WebsiteEvent>, 'columns
           label: t(labels.event),
           width: 'minmax(220px, 2fr)',
           render: (row: WebsiteEvent) => {
-            const name = row.eventName || row.urlPath || t(labels.unknown);
+            const name = nameOf(row);
 
             return (
               <div style={{ display: 'flex', gap: 8, minWidth: 0, alignItems: 'center' }}>
@@ -203,61 +248,31 @@ function RecentEventsTable(props: Omit<RecordsTableProps<WebsiteEvent>, 'columns
           ariaLabel: t(labels.viewDetails),
           align: 'end',
           width: '110px',
-          render: (row: WebsiteEvent) => <InspectEventButton event={row} isMobile={isMobile} />,
+          render: renderInspect,
         },
       ]}
     />
   );
-}
-
-function InspectEventButton({ event, isMobile }: { event: WebsiteEvent; isMobile: boolean }) {
-  const [open, setOpen] = useState(false);
-  const { t, labels } = useMessages();
-  const name = event.eventName || event.urlPath || t(labels.unknown);
-  const label = t('appReportsNav.event-details', { name });
-  const details = <EventDetails event={event} title={name} />;
-  const button = (
-    <Button
-      variant="secondary"
-      fill="text"
-      icon="file-alt"
-      aria-haspopup="dialog"
-      onClick={isMobile ? () => setOpen(true) : undefined}
-    >
-      {t('appReportsNav.inspect-event')}
-    </Button>
-  );
-
-  if (isMobile) {
-    return (
-      <>
-        {button}
-        {open && (
-          <Modal
-            isOpen
-            title={<Text variant="h5">{t(labels.viewDetails)}</Text>}
-            ariaLabel={label}
-            onDismiss={() => setOpen(false)}
-            className={styles.eventModal}
-          >
-            {details}
-          </Modal>
-        )}
-      </>
-    );
-  }
 
   return (
-    <Toggletip
-      placement="left"
-      content={
-        <div role="dialog" aria-label={label} className={styles.eventTip}>
-          {details}
-        </div>
-      }
-    >
-      {button}
-    </Toggletip>
+    <>
+      {table}
+      {modal && (
+        <Modal
+          isOpen
+          title={<Text variant="h5">{t(labels.viewDetails)}</Text>}
+          ariaLabel={detailsLabel(modal)}
+          onDismiss={() => {
+            const trigger = document.getElementById(triggerId);
+            setInspection(undefined);
+            queueMicrotask(() => trigger?.focus());
+          }}
+          className={styles.eventModal}
+        >
+          <EventDetails event={modal} title={nameOf(modal)} />
+        </Modal>
+      )}
+    </>
   );
 }
 
