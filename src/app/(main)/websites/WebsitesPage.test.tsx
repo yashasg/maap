@@ -27,6 +27,7 @@ const websites = [
 
 vi.mock('@/components/hooks', async () => ({
   ...(await import('@/components/hooks/useNavigation')),
+  ...(await import('@/components/hooks/useMessages')),
   useDateParameters: () => ({ startAt: 1, endAt: 2 }),
   useLoginQuery: () => ({ user: { id: 'user-1', username: 'Acme', role: 'admin' } }),
   useLocale: () => ({ dir: 'ltr' }),
@@ -184,6 +185,69 @@ test('debounces search results and clears only search and paging', async () => {
   expect(await screen.findByText('0 of 2 apps and websites')).toBeVisible();
   expect(listApps).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ search: 'missing' }));
   await user.click(screen.getByRole('button', { name: 'Clear search' }));
+  expect(getTestRouter().replace).toHaveBeenCalledWith(path);
+});
+
+test('uses server pages, not partial folder totals or selections from another page', async () => {
+  const path = '/websites?date=30day&testMode=true';
+  listApps.mockImplementation(({ page }) => ({
+    data: {
+      data:
+        page === 1 ? [websites[0], { ...websites[0], id: 'other', name: 'Other' }] : [websites[1]],
+      count: 3,
+      page,
+      pageSize: 2,
+    },
+  }));
+  const { user, rerender } = render(<WebsitesPage />, { route: path });
+  expect(screen.getByText('Page 1 of 2')).toBeVisible();
+  expect(screen.queryByText('Production', { selector: 'summary' })).not.toBeInTheDocument();
+  expect(screen.getByText('Experiments', { selector: 'summary' })).toHaveTextContent(
+    'Experiments0',
+  );
+  await user.click(screen.getByRole('button', { name: 'Select apps' }));
+  await user.click(screen.getByRole('button', { name: 'Select all visible' }));
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Folder' }), 'folder-2');
+  await user.click(screen.getByRole('button', { name: 'Next' }));
+  expect(getTestRouter().push).toHaveBeenCalledWith(`${path}&page=2`);
+  setTestUrl(`${path}&page=2`);
+  rerender(<WebsitesPage />);
+  expect(screen.getByText('0 selected')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Move' })).toBeDisabled();
+  expect(screen.getByRole('heading', { name: 'Production' })).toBeVisible();
+  expect(screen.getByRole('link', { name: 'Beta' })).toHaveAttribute(
+    'href',
+    `/websites/${websites[1].id}?date=30day&testMode=true`,
+  );
+});
+
+test('pages filtered team results without mistaking one page for the folder total', async () => {
+  const path = '/teams/abc/websites?date=30day&search=a';
+  listApps.mockImplementation(({ page }) => ({
+    data: { data: [websites[page - 1]], count: 2, page, pageSize: 1 },
+  }));
+  const { user, rerender } = render(<WebsitesPage />, { route: `${path}&page=2` });
+  expect(screen.getByText('2 of 2 apps and websites')).toBeVisible();
+  expect(screen.getByText('Production', { selector: 'summary' })).toHaveTextContent(/^Production$/);
+  expect(screen.getByRole('link', { name: 'Beta' })).toHaveAttribute(
+    'href',
+    `/teams/abc/websites/${websites[1].id}?date=30day`,
+  );
+  await user.click(screen.getByRole('button', { name: 'Previous' }));
+  expect(getTestRouter().push).toHaveBeenCalledWith(`${path}&page=1`);
+  setTestUrl(`${path}&page=1`);
+  rerender(<WebsitesPage />);
+  expect(screen.getByRole('article', { name: 'Alpha app' })).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'New folder' })).not.toBeInTheDocument();
+});
+
+test('recovers an expired filtered team page without declaring an empty result', async () => {
+  const path = '/teams/abc/websites?date=30day&search=Beta';
+  listApps.mockReturnValue({ data: { data: [], count: 1, page: 3, pageSize: 2 } });
+  const { user } = render(<WebsitesPage />, { route: `${path}&page=3` });
+  expect(listApps).toHaveBeenCalledWith(expect.objectContaining({ page: 3, search: 'beta' }));
+  expect(screen.getByRole('alert')).toHaveTextContent('Apps could not be loaded');
+  await user.click(screen.getByRole('button', { name: 'Try again' }));
   expect(getTestRouter().replace).toHaveBeenCalledWith(path);
 });
 

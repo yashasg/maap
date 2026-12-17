@@ -4,6 +4,7 @@ import { useFormatter, useTranslations } from 'next-intl';
 import { type FormEvent, type ReactNode, useMemo, useState } from 'react';
 import Link from '@/components/common/Link';
 import { LinkButton } from '@/components/common/LinkButton';
+import { Pager } from '@/components/common/Pager';
 import {
   useDateParameters,
   useLoginQuery,
@@ -29,6 +30,7 @@ import { WebsiteDateFilter } from '@/components/input/WebsiteDateFilter';
 import type { Website } from '@/generated/prisma/client';
 import { ROLES, TEAM_ROLE_RANK } from '@/lib/constants';
 import { decodePunycodeDomain } from '@/lib/format';
+import type { PageResult } from '@/lib/types';
 import {
   useWorkspaceAppCount,
   useWorkspaceCardMetrics,
@@ -46,11 +48,6 @@ const timezones = [
   'UTC',
   ...Intl.supportedValuesOf('timeZone').filter(value => value !== 'UTC'),
 ].map(value => ({ value, label: value }));
-
-type WebsiteListResponse = {
-  data: Website[];
-  count: number;
-};
 
 type MoveIntent = WorkspaceMove & {
   name: string;
@@ -113,30 +110,30 @@ function WorkspaceHome({ navigation }: { navigation: ReturnType<typeof useNaviga
         )));
   const debouncedSearch = useDebounce(search, 300);
   const searchReady = !search || search === debouncedSearch;
+  const page = Number(query.page);
   const websitesQuery = useUserWebsitesQuery(
     { userId: user.id, teamId },
-    { pageSize: 1000, orderBy: 'name', search: search || undefined, page: undefined },
+    {
+      page: Number.isSafeInteger(page) && page > 0 ? page : 1,
+      pageSize: 100,
+      orderBy: 'name',
+      search: search || undefined,
+    },
     { enabled: searchReady },
   );
   const countQuery = useWorkspaceAppCount(user.id, teamId, !!search);
-  const response = websitesQuery.data as WebsiteListResponse | undefined;
-  const appsReady =
+  const response: PageResult<Website[]> | undefined = websitesQuery.data;
+  const pageReady =
     searchReady &&
     !!response &&
     !websitesQuery.isLoading &&
     !websitesQuery.isError &&
     !websitesQuery.isPlaceholderData;
-  const websites = response?.data ?? [];
-  const visibleWebsites = useMemo(
-    () =>
-      search
-        ? websites.filter(website =>
-            `${website.name} ${website.domain}`.toLocaleLowerCase().includes(search),
-          )
-        : websites,
-    [search, websites],
-  );
-  const websiteIds = useMemo(() => websites.map(website => website.id), [websites]);
+  const missingPage = pageReady && response.count > 0 && !response.data.length;
+  const appsReady = pageReady && !missingPage;
+  const paged = appsReady && response.count > response.pageSize;
+  const visibleWebsites = appsReady ? response.data : [];
+  const websiteIds = useMemo(() => visibleWebsites.map(website => website.id), [visibleWebsites]);
   const metricsQuery = useWorkspaceCardMetrics({
     websiteIds,
     startAt,
@@ -149,6 +146,7 @@ function WorkspaceHome({ navigation }: { navigation: ReturnType<typeof useNaviga
   const countError = !!search && countQuery.isError;
   const hasDataError =
     websitesQuery.isError ||
+    missingPage ||
     foldersQuery.isError ||
     metricsQuery.isError ||
     countError ||
@@ -161,6 +159,17 @@ function WorkspaceHome({ navigation }: { navigation: ReturnType<typeof useNaviga
     () => new Map(foldersQuery.assignments.map(item => [item.websiteId, item.folderId])),
     [foldersQuery.assignments],
   );
+  const folderCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const id of assignments.values()) counts.set(id, (counts.get(id) ?? 0) + 1);
+    return counts;
+  }, [assignments]);
+  const folderCount = (apps: Website[], folderId?: string) => {
+    if (!paged) return apps.length;
+    // Assignments cover the workspace, not the matches on other search pages.
+    if (search) return null;
+    return folderId ? (folderCounts.get(folderId) ?? 0) : response.count - assignments.size;
+  };
   const visibleIds = useMemo(
     () => new Set(visibleWebsites.map(website => website.id)),
     [visibleWebsites],
@@ -305,10 +314,7 @@ function WorkspaceHome({ navigation }: { navigation: ReturnType<typeof useNaviga
                   <Globe size={16} aria-hidden />
                   {search
                     ? t('matching-count', {
-                        matches:
-                          response.count > websites.length
-                            ? response.count
-                            : visibleWebsites.length,
+                        matches: response.count,
                         count: countQuery.data,
                       })
                     : t('app-count', { count: response.count })}
@@ -495,16 +501,22 @@ function WorkspaceHome({ navigation }: { navigation: ReturnType<typeof useNaviga
         )}
 
         <section className={styles.apps} aria-label={t('apps')}>
-          {!appsReady && !websitesQuery.isError ? (
-            <div className={styles.empty} role="status">
-              {t('loading-apps')}
-            </div>
-          ) : websitesQuery.isError ? (
+          {websitesQuery.isError || missingPage ? (
             <div className={styles.empty} role="alert">
               <p>{t('apps-error')}</p>
-              <Button variant="secondary" onClick={() => void websitesQuery.refetch()}>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  if (missingPage && page > 1) router.replace(updateParams({ page: undefined }));
+                  else void websitesQuery.refetch();
+                }}
+              >
                 {t('try-again')}
               </Button>
+            </div>
+          ) : !appsReady ? (
+            <div className={styles.empty} role="status">
+              {t('loading-apps')}
             </div>
           ) : visibleWebsites.length === 0 ? (
             <div className={styles.empty}>
@@ -526,9 +538,20 @@ function WorkspaceHome({ navigation }: { navigation: ReturnType<typeof useNaviga
             </div>
           ) : (
             <>
+              {paged && (
+                <div className={styles.pager}>
+                  <Pager
+                    page={response.page}
+                    pageSize={response.pageSize}
+                    count={response.count}
+                    onPageChange={page => router.push(updateParams({ page }))}
+                  />
+                </div>
+              )}
               {unfiled.length > 0 && (
                 <FolderSection
                   label={foldersQuery.folders.length > 0 ? t('unfiled') : t('apps')}
+                  count={folderCount(unfiled)}
                   websites={unfiled}
                   renderCard={renderCard}
                 />
@@ -538,7 +561,8 @@ function WorkspaceHome({ navigation }: { navigation: ReturnType<typeof useNaviga
                   website => assignments.get(website.id) === folder.id,
                 );
 
-                if (search && folderWebsites.length === 0) {
+                const count = folderCount(folderWebsites, folder.id);
+                if (!folderWebsites.length && (search || count)) {
                   return null;
                 }
 
@@ -546,6 +570,7 @@ function WorkspaceHome({ navigation }: { navigation: ReturnType<typeof useNaviga
                   <FolderSection
                     key={folder.id}
                     label={folder.name}
+                    count={count}
                     websites={folderWebsites}
                     renderCard={renderCard}
                     collapsible={!selected}
@@ -564,17 +589,19 @@ function WorkspaceHome({ navigation }: { navigation: ReturnType<typeof useNaviga
 
 function FolderSection({
   label,
+  count,
   websites,
   renderCard,
   collapsible = false,
 }: {
   label: string;
+  count: number | null;
   websites: Website[];
   renderCard: (website: Website) => ReactNode;
   collapsible?: boolean;
 }) {
   const format = useFormatter();
-  const count = format.number(websites.length);
+  const badge = count != null && <span className={styles.folderCount}>{format.number(count)}</span>;
   const content =
     websites.length > 0 ? (
       <div className={styles.cardGrid}>{websites.map(renderCard)}</div>
@@ -587,7 +614,7 @@ function FolderSection({
       <section className={styles.folder}>
         <div className={styles.folderHeading}>
           <h2>{label}</h2>
-          <span className={styles.folderCount}>{count}</span>
+          {badge}
         </div>
         {content}
       </section>
@@ -599,7 +626,7 @@ function FolderSection({
       <summary>
         <ChevronDown size={16} aria-hidden />
         {label}
-        <span className={styles.folderCount}>{count}</span>
+        {badge}
       </summary>
       {content}
     </details>
@@ -715,7 +742,10 @@ function WebsiteCard({
           {children}
           <div className={styles.cardLinks}>
             <LinkButton
-              href={renderUrl(`/websites/${website.id}/settings`)}
+              href={renderUrl(`/websites/${website.id}/settings`, {
+                search: undefined,
+                page: undefined,
+              })}
               variant="quiet"
               aria-label={t('edit-app', { name: website.name })}
               data-test="link-button-edit"

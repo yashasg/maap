@@ -203,6 +203,7 @@
   overflow-wrap: anywhere;
 }
 
+.pager,
 .folder {
   margin-bottom: 1.25rem;
 }
@@ -437,6 +438,10 @@
 .folderForm {
   display: grid;
   gap: 12px;
+}
+
+.folderForm input:not(:focus, [aria-invalid="true"], :disabled) {
+  border-color: var(--gf-text-secondary);
 }
 
 .formActions {

@@ -1,5 +1,10 @@
 import { expect, type Page, test } from '@playwright/test';
+import { colord, extend } from 'colord';
+import a11y from 'colord/plugins/a11y';
+import mix from 'colord/plugins/mix';
 import { addWebsite, deleteWebsite, loginPage } from './helpers';
+
+extend([a11y, mix]);
 
 function websiteCard(page: Page, name: string) {
   return page.getByTestId('website-card').filter({ hasText: name });
@@ -14,6 +19,32 @@ async function openSettings(page: Page, name: string) {
 }
 
 test.describe('Website tests', () => {
+  for (const colorScheme of ['light', 'dark'] as const) {
+    test.describe(`${colorScheme} touch workspace`, () => {
+      test.use({ colorScheme, hasTouch: true, viewport: { width: 390, height: 844 } });
+
+      test('keeps the empty folder name distinguishable after Tab', async ({ page, request }) => {
+        await loginPage(page, request);
+        await page.goto('/websites');
+        await page.getByRole('button', { name: 'New folder' }).tap();
+        const input = page.getByLabel('Folder name');
+        await expect(input).toBeFocused();
+        await page.keyboard.press('Tab');
+        await expect(input).not.toBeFocused();
+        await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme);
+        const colors = await input.evaluate(el => ({
+          border: getComputedStyle(el).borderColor,
+          fill: getComputedStyle(el).backgroundColor,
+          dialog: getComputedStyle(el.closest('[role="dialog"]')).backgroundColor,
+        }));
+        const border = colord(colors.border);
+        const painted = colord(colors.fill).mix(border.alpha(1), border.alpha(), 'rgb');
+        expect(painted.contrast(colors.fill)).toBeGreaterThanOrEqual(3);
+        expect(painted.contrast(colors.dialog)).toBeGreaterThanOrEqual(3);
+      });
+    });
+  }
+
   test('keeps mobile selection reachable and recovers failed moves without repeating successes', async ({
     page,
   }) => {

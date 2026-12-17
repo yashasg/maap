@@ -487,7 +487,7 @@ async fn website_page(
              )
            )
            AND ($3::text IS NULL OR w.name ILIKE $3 OR COALESCE(w.domain, '') ILIKE $3)
-         ORDER BY {} {}
+         ORDER BY {} {}, w.website_id
          LIMIT $4 OFFSET $5",
         options.order_by, options.direction
     );
