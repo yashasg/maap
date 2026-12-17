@@ -123,6 +123,7 @@ export const DateFilter = forwardRef<HTMLSelectElement, DateFilterProps>(functio
         className={className}
         style={{
           display: 'flex',
+          flexWrap: 'wrap',
           alignItems: 'center',
           gap: 4,
           maxWidth: '100%',
@@ -145,7 +146,7 @@ export const DateFilter = forwardRef<HTMLSelectElement, DateFilterProps>(functio
           name={name}
           onBlur={onBlur}
           onChange={event => handleChange(event.target.value)}
-          style={{ flex: '1 1 auto', maxWidth: '100%', minWidth: 0, textOverflow: 'ellipsis' }}
+          style={{ width: 'auto', maxWidth: '100%', minWidth: 0, textOverflow: 'ellipsis' }}
           value={selectedValue ?? ''}
         >
           {!selectedValue && <option value="">{placeholder ?? t(labels.selectDate)}</option>}

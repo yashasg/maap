@@ -1,7 +1,20 @@
 import { createRef } from 'react';
 import { expect, test, vi } from 'vitest';
 import { render, screen } from '@/test/render';
+import de from '../../../public/intl/messages/de-DE.json';
 import { DateFilter } from './DateFilter';
+
+test('lets the disclosure wrap around an intrinsically sized translated preset', async () => {
+  const { user } = render(<DateFilter value="24hour" />, { locale: 'de-DE', messages: de });
+  const select = screen.getByRole('combobox');
+  const more = screen.getByRole('button', { name: 'Mehr Zeiträume' });
+
+  expect(select.parentElement).toHaveStyle({ flexWrap: 'wrap' });
+  expect(select).toHaveStyle({ width: 'auto', maxWidth: '100%' });
+  await user.click(more);
+  expect(select).toHaveDisplayValue('Letzte 24 Stunden');
+  expect(more).toHaveAccessibleName('Weniger Zeiträume');
+});
 
 test('groups presets and progressively discloses extended ranges', async () => {
   const onChange = vi.fn();
