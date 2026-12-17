@@ -1,6 +1,6 @@
 'use client';
 
-import { Box, Button, Grid, Stack, Text, Toggletip } from '@grafana/ui';
+import { Box, Button, Grid, Modal, Stack, Text, Toggletip } from '@grafana/ui';
 import { useState } from 'react';
 import { DataGrid } from '@/components/common/DataGrid';
 import { DateDistance } from '@/components/common/DateDistance';
@@ -9,8 +9,14 @@ import { IconLabel } from '@/components/common/IconLabel';
 import { PageHeader } from '@/components/common/PageHeader';
 import { RecordsTable, type RecordsTableProps } from '@/components/common/RecordsTable';
 import { TypeIcon } from '@/components/common/TypeIcon';
-import { useFormat, useMessages, useNavigation, useWebsiteEventsQuery } from '@/components/hooks';
-import { useLocale } from '@/components/hooks/useLocale';
+import {
+  useFormat,
+  useLocale,
+  useMessages,
+  useMobile,
+  useNavigation,
+  useWebsiteEventsQuery,
+} from '@/components/hooks';
 import { AlertTriangle, Eye } from '@/components/icons';
 import { FilterButtons } from '@/components/input/FilterButtons';
 import { EventData } from '@/components/metrics/EventData';
@@ -127,6 +133,7 @@ export default function RecentEventsScreen({ websiteId }: { websiteId: string })
 function RecentEventsTable(props: Omit<RecordsTableProps<WebsiteEvent>, 'columns'>) {
   const { t, labels } = useMessages();
   const { formatValue } = useFormat();
+  const { isPhone } = useMobile();
 
   return (
     <RecordsTable
@@ -198,28 +205,60 @@ function RecentEventsTable(props: Omit<RecordsTableProps<WebsiteEvent>, 'columns
           ariaLabel: t(labels.viewDetails),
           align: 'end',
           width: '110px',
-          render: (row: WebsiteEvent) => <InspectEventButton event={row} />,
+          render: (row: WebsiteEvent) => <InspectEventButton event={row} isPhone={isPhone} />,
         },
       ]}
     />
   );
 }
 
-function InspectEventButton({ event }: { event: WebsiteEvent }) {
+function InspectEventButton({ event, isPhone }: { event: WebsiteEvent; isPhone: boolean }) {
+  const [open, setOpen] = useState(false);
+  const { t, labels } = useMessages();
   const name = event.eventName || event.urlPath || 'event';
+  const label = `Event details: ${name}`;
+  const details = <EventDetails event={event} title={name} />;
+  const button = (
+    <Button
+      variant="secondary"
+      fill="text"
+      icon="file-alt"
+      aria-haspopup="dialog"
+      onClick={isPhone ? () => setOpen(true) : undefined}
+    >
+      Inspect
+    </Button>
+  );
+
+  if (isPhone) {
+    return (
+      <>
+        {button}
+        {open && (
+          <Modal
+            isOpen
+            title={<Text variant="h5">{t(labels.viewDetails)}</Text>}
+            ariaLabel={label}
+            onDismiss={() => setOpen(false)}
+            className={styles.eventModal}
+          >
+            {details}
+          </Modal>
+        )}
+      </>
+    );
+  }
 
   return (
     <Toggletip
       placement="left"
       content={
-        <div role="dialog" aria-label={`Event details: ${name}`}>
-          <EventDetails event={event} title={name} />
+        <div role="dialog" aria-label={label} className={styles.eventTip}>
+          {details}
         </div>
       }
     >
-      <Button variant="secondary" fill="text" icon="file-alt">
-        Inspect
-      </Button>
+      {button}
     </Toggletip>
   );
 }
@@ -232,18 +271,11 @@ function EventDetails({ event, title }: { event: WebsiteEvent; title: string }) 
     : event.urlPath;
 
   return (
-    <div
-      style={{
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 20,
-        width: 'min(90vw, 32rem)',
-        maxWidth: '100%',
-        minWidth: '0',
-      }}
-    >
+    <Stack direction="column" gap={2.5} minWidth="0">
       <Stack direction="column" gap={1} minWidth="0">
-        <h2 style={{ overflowWrap: 'anywhere' }}>{title}</h2>
+        <h2 dir="auto" style={{ overflowWrap: 'anywhere' }}>
+          {title}
+        </h2>
         <Stack gap={1} alignItems="center" wrap="wrap">
           <Text color="secondary" variant="bodySmall">
             {event.eventName ? 'App event' : 'Page view'}
@@ -272,7 +304,7 @@ function EventDetails({ event, title }: { event: WebsiteEvent; title: string }) 
           <EventData websiteId={event.websiteId} eventId={event.id} />
         </div>
       )}
-    </div>
+    </Stack>
   );
 }
 
@@ -281,7 +313,9 @@ function Detail({ label, value }: { label: string; value?: string }) {
     <Stack direction="column" gap={0.5} minWidth="0">
       <Text weight="medium">{label}</Text>
       <span style={{ overflowWrap: 'anywhere' }}>
-        <Text>{value || 'Unknown'}</Text>
+        <Text>
+          <bdi>{value || 'Unknown'}</bdi>
+        </Text>
       </span>
     </Stack>
   );

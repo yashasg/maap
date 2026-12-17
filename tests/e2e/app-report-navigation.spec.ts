@@ -156,12 +156,11 @@ test('static-shell tabs and table refreshes never reload or discard loaded conte
 
 test.describe('touch report navigation', () => {
   test.use({ hasTouch: true, viewport: { width: 320, height: 900 } });
+  const id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const reports = `/websites/${id}/app-reports`;
+  const urlPath = `/checkout/${'chapter-17/'.repeat(36)}end`;
 
-  test('reveals the active tab in either direction and keeps event filters tappable', async ({
-    page,
-  }) => {
-    const id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
-    const reports = `/websites/${id}/app-reports`;
+  test.beforeEach(async ({ page }) => {
     await page.route('**/api/**', route => {
       const path = new URL(route.request().url()).pathname;
       let json: unknown = { data: [], count: 0, page: 1, pageSize: 20 };
@@ -169,8 +168,70 @@ test.describe('touch report navigation', () => {
       if (path === `/api/websites/${id}`)
         json = { id, name: 'Navigation fixture', domain: 'app.ios' };
       if (path.endsWith('/overview')) json = { summary: { users: 12, errors: 0 } };
+      if (path.endsWith('/events')) {
+        json = {
+          data: [
+            {
+              websiteId: id,
+              id: 'event-1',
+              createdAt: new Date().toISOString(),
+              urlPath,
+              hasData: true,
+            },
+          ],
+          count: 1,
+          page: 1,
+          pageSize: 20,
+        };
+      }
+      if (path === `/api/websites/${id}/event-data/event-1`) {
+        json = [{ dataKey: 'plan', stringValue: 'pro' }];
+      }
       return route.fulfill({ json });
     });
+  });
+
+  for (const [locale, width] of [
+    ['en-US', 390],
+    ['ar-SA', 320],
+  ] as const) {
+    test(`keeps long event details and Close in view at ${width}px (${locale})`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 568 });
+      await page.addInitScript(
+        value => localStorage.setItem('umami.locale', JSON.stringify(value)),
+        locale,
+      );
+      await Promise.all([page.waitForResponse('**/api/auth/verify'), page.goto('/websites')]);
+      await page.evaluate(url => history.pushState(null, '', url), `${reports}/recent-events`);
+      await expect(page.locator('html')).toHaveAttribute('dir', locale === 'ar-SA' ? 'rtl' : 'ltr');
+      const inspect = page.getByRole('button', { name: 'Inspect' });
+      await inspect.tap();
+      const dialog = page.getByRole('dialog', { name: `Event details: ${urlPath}` });
+      const close = dialog.getByRole('button', { name: 'Close', exact: true });
+      await expect(dialog).toBeInViewport({ ratio: 1 });
+      await expect(close).toBeInViewport({ ratio: 1 });
+      const plan = dialog.getByText('pro', { exact: true });
+      await expect(plan).toBeAttached();
+      await expect(plan).not.toBeInViewport();
+      await plan.scrollIntoViewIfNeeded();
+      await expect(plan).toBeInViewport({ ratio: 1 });
+      await expect(close).toBeInViewport({ ratio: 1 });
+      await close.tap();
+      await expect(dialog).toBeHidden();
+      await expect(inspect).toBeFocused();
+      await inspect.press('Enter');
+      await expect(dialog).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(dialog).toBeHidden();
+      await expect(inspect).toBeFocused();
+    });
+  }
+
+  test('reveals the active tab in either direction and keeps event filters tappable', async ({
+    page,
+  }) => {
     await Promise.all([page.waitForResponse('**/api/auth/verify'), page.goto('/websites')]);
     const tabs = page.getByRole('navigation', { name: 'App reports', exact: true });
     const pageTop = () => page.getByRole('main').evaluate(el => el.getBoundingClientRect().top);
@@ -214,11 +275,21 @@ test.describe('touch report navigation', () => {
 
       const banner = page.getByRole('banner');
       await expect(banner.getByRole('button', { name: 'Teams: reader' })).toBeInViewport();
-      await expect(banner.getByRole('button', { name: 'Profile: reader' })).toBeInViewport();
-      const scaled = await page.addStyleTag({ content: 'html { font-size: 175% }' });
-      const appName = banner.getByText('Navigation fixture', { exact: true });
-      expect(await appName.evaluate(el => el.clientWidth)).toBeGreaterThanOrEqual(64);
-      await scaled.evaluate(el => el.remove());
+      for (const size of ['87.5%', '175%']) {
+        const scaled = await page.addStyleTag({ content: `html { font-size: ${size} }` });
+        for (const control of [
+          banner.getByRole('link', { name: 'Maap' }),
+          banner.getByRole('button', { name: 'Profile: reader' }),
+        ]) {
+          await expect(control).toBeInViewport({ ratio: 1 });
+          const box = await control.boundingBox();
+          expect(box?.width).toBeGreaterThanOrEqual(44);
+          expect(box?.height).toBeGreaterThanOrEqual(44);
+        }
+        const appName = banner.getByText('Navigation fixture', { exact: true });
+        expect(await appName.evaluate(el => el.clientWidth)).toBeGreaterThanOrEqual(64);
+        await scaled.evaluate(el => el.remove());
+      }
 
       await page.setViewportSize({ width: 1280, height: 900 });
       await page.evaluate(url => history.pushState(null, '', url), `${reports}/playground`);

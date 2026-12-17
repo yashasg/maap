@@ -213,6 +213,14 @@
   margin-bottom: 0;
 }
 
+.eventTip {
+  width: 32rem;
+  max-width: 100%;
+  max-height: calc(100dvh - 64px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
 @media (max-width: 800px) {
   .shell {
     --report-gutter: 12px;
@@ -238,6 +246,29 @@
 }
 
 @media (pointer: coarse) {
+  .eventModal {
+    padding-top: 4px;
+  }
+
+  .brand {
+    justify-content: center;
+  }
+
+  .brand svg {
+    width: 28px;
+    height: 28px;
+  }
+
+  .account {
+    width: 44px;
+  }
+
+  .account button {
+    height: 44px;
+  }
+
+  .brand,
+  .eventModal button,
   .eventFilters > div,
   .recentEvents div:has(> div > input[type="search"]),
   .recentEvents button,

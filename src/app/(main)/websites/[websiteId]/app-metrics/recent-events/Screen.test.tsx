@@ -59,7 +59,7 @@ test('Activity links to the scoped session and only requests properties on inspe
 function mockQuery(overrides = {}) {
   return {
     data: {
-      data: [event],
+      data: [{ ...event, hasData: true }],
       count: 1,
       page: 1,
       pageSize: 50,
@@ -80,6 +80,7 @@ describe('RecentEventsScreen', () => {
   });
 
   test('shows scoped event data and lets the user inspect one event', async () => {
+    getEventData.mockClear().mockReturnValue({ data: [{ dataKey: 'plan', stringValue: 'pro' }] });
     const { user } = render(<RecentEventsScreen websiteId="website-1" />, {
       route: '/websites/website-1/app-reports/recent-events?range=30d&timezone=UTC&testMode=true',
     });
@@ -87,13 +88,20 @@ describe('RecentEventsScreen', () => {
     expect(screen.getByRole('heading', { name: 'Recent Events' })).toBeInTheDocument();
     expect(screen.getByText('checkout.completed')).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: 'View details' })).toBeEmptyDOMElement();
+    expect(getEventData).not.toHaveBeenCalled();
 
-    await user.click(screen.getByRole('button', { name: 'Inspect' }));
+    const inspect = screen.getByRole('button', { name: 'Inspect' });
+    await user.click(inspect);
 
     expect(await screen.findByRole('heading', { name: 'checkout.completed' })).toBeInTheDocument();
     const dialog = screen.getByRole('dialog', { name: 'Event details: checkout.completed' });
     expect(within(dialog).getByText('Austin, United States')).toBeInTheDocument();
     expect(within(dialog).getByText('iOS')).toBeInTheDocument();
+    expect(getEventData).toHaveBeenCalledWith('website-1', 'event-1');
+    expect(within(dialog).getByText('pro')).toBeVisible();
+    await user.keyboard('{Escape}');
+    expect(dialog).not.toBeInTheDocument();
+    await waitFor(() => expect(inspect).toHaveFocus());
   });
 
   test('filters the paged feed without changing website scope', async () => {
