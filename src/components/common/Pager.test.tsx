@@ -1,6 +1,16 @@
 import { expect, test, vi } from 'vitest';
 import { render, screen } from '@/test/render';
+import ar from '../../../public/intl/messages/ar-SA.json';
 import { Pager } from './Pager';
+
+test('uses the selected locale for totals and page numbers', () => {
+  render(<Pager page="2" pageSize={100} count={1200} onPageChange={vi.fn()} />, {
+    locale: 'ar-SA',
+    messages: ar,
+  });
+  expect(screen.getByRole('status')).toHaveTextContent('صفحة ٢ من ١٢');
+  expect(screen.getByText(/١٬٢٠٠/)).toBeVisible();
+});
 
 test('respects page boundaries for URL values and emits numeric pages', async () => {
   const props = { pageSize: '10', count: '11', onPageChange: vi.fn() };

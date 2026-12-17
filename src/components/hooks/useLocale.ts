@@ -27,16 +27,10 @@ async function loadMessages(locale: string) {
 
   messages[locale] = {
     ...data,
-    label: {
-      monitoring: enUS.label.monitoring,
-      'language-default': enUS.label['language-default'],
-      '12-hour': enUS.label['12-hour'],
-      '24-hour': enUS.label['24-hour'],
-      'time-format': enUS.label['time-format'],
-      ...data.label,
-    },
+    label: { ...enUS.label, ...data.label },
     errorTracking: { ...enUS.errorTracking, ...data.errorTracking },
     appReportsNav: { ...enUS.appReportsNav, ...data.appReportsNav },
+    workspaceHome: { ...enUS.workspaceHome, ...data.workspaceHome },
     googleAds: { ...enUS.googleAds, ...data.googleAds },
   };
 }

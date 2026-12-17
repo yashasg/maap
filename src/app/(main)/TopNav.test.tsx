@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { render, screen, waitFor } from '@/test/render';
+import ar from '../../../public/intl/messages/ar-SA.json';
+import de from '../../../public/intl/messages/de-DE.json';
 import { TopNav } from './TopNav';
 
 const mockPush = vi.fn();
@@ -137,6 +139,17 @@ test('mounts a single app picker and updates search on the workspace home', asyn
 
   expect(mockUpdateParams).toHaveBeenLastCalledWith({ search: 'a', page: undefined });
   expect(mockReplace).toHaveBeenCalledWith('/websites?search=alpha');
+});
+
+test.each([
+  ['de-DE', de, 'App wählen', 'Apps suchen'],
+  ['ar-SA', ar, 'اختر تطبيقًا', 'البحث في التطبيقات'],
+] as const)('localizes the %s app picker and search name', (locale, messages, picker, search) => {
+  render(<TopNav workspaceHome />, { locale, messages });
+  expect(mockWebsiteSelectProps).toHaveBeenLastCalledWith(
+    expect.objectContaining({ placeholder: picker }),
+  );
+  expect(screen.getByRole('searchbox', { name: search })).toHaveAttribute('placeholder', search);
 });
 
 test('keeps rapid search input while URL updates settle, then follows history changes', async () => {

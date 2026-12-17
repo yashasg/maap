@@ -1,5 +1,10 @@
 import { expect, type Page, test } from '@playwright/test';
+import { colord, extend } from 'colord';
+import a11y from 'colord/plugins/a11y';
+import mix from 'colord/plugins/mix';
 import { addWebsite, deleteWebsite, loginPage } from './helpers';
+
+extend([a11y, mix]);
 
 function websiteCard(page: Page, name: string) {
   return page.getByTestId('website-card').filter({ hasText: name });
@@ -14,6 +19,36 @@ async function openSettings(page: Page, name: string) {
 }
 
 test.describe('Website tests', () => {
+  for (const colorScheme of ['light', 'dark'] as const) {
+    test.describe(`${colorScheme} touch workspace`, () => {
+      test.use({ colorScheme, hasTouch: true, viewport: { width: 390, height: 844 } });
+
+      test('keeps the empty folder name distinguishable after Tab', async ({ page, request }) => {
+        await loginPage(page, request);
+        await page.goto('/websites');
+        await page.getByRole('button', { name: 'New folder' }).tap();
+        const input = page.getByLabel('Folder name');
+        await expect(input).toBeFocused();
+        const field = await input.boundingBox();
+        const cancel = await page.getByRole('button', { name: 'Cancel' }).boundingBox();
+        expect(field.height).toBeGreaterThanOrEqual(44);
+        expect(cancel.y - field.y - field.height).toBeGreaterThanOrEqual(12);
+        await page.keyboard.press('Tab');
+        await expect(input).not.toBeFocused();
+        await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme);
+        const colors = await input.evaluate(el => ({
+          border: getComputedStyle(el).borderColor,
+          fill: getComputedStyle(el).backgroundColor,
+          dialog: getComputedStyle(el.closest('[role="dialog"]')).backgroundColor,
+        }));
+        const border = colord(colors.border);
+        const painted = colord(colors.fill).mix(border.alpha(1), border.alpha(), 'rgb');
+        expect(painted.contrast(colors.fill)).toBeGreaterThanOrEqual(3);
+        expect(painted.contrast(colors.dialog)).toBeGreaterThanOrEqual(3);
+      });
+    });
+  }
+
   test('keeps mobile selection reachable and recovers failed moves without repeating successes', async ({
     page,
   }) => {
@@ -57,9 +92,32 @@ test.describe('Website tests', () => {
     await search.pressSequentially('Docs');
     await expect(page).toHaveURL(/search=Docs/);
     await expect(search).toHaveValue('Docs');
+    await expect(page.getByText('8 of 8 apps and websites')).toBeVisible();
+
+    async function checkReverseTab(bulk: boolean) {
+      const last = bulk
+        ? page.getByRole('checkbox', { name: 'Select Docs 7' })
+        : page.getByRole('combobox', { name: 'Move Docs 7 to folder' });
+      await last.scrollIntoViewIfNeeded();
+      await last.focus();
+      const stickyBottom = bulk
+        ? await page
+            .getByRole('group', { name: 'Move selected apps' })
+            .evaluate(el => el.parentElement.getBoundingClientRect().bottom)
+        : await page.getByRole('banner').evaluate(el => el.getBoundingClientRect().bottom);
+      for (let i = 0; i < 14; i++) {
+        await page.keyboard.press('Shift+Tab');
+        const top = await page
+          .locator('article :focus')
+          .evaluate(el => el.getBoundingClientRect().top);
+        expect(top).toBeGreaterThanOrEqual(stickyBottom);
+      }
+    }
+
+    await checkReverseTab(false);
     await page.getByRole('button', { name: 'Select apps', exact: true }).click();
     await page.getByRole('button', { name: 'Select all visible' }).click();
-    await page.getByRole('checkbox', { name: 'Select Docs 7' }).scrollIntoViewIfNeeded();
+    await checkReverseTab(true);
     const move = page.getByRole('button', { name: 'Move', exact: true });
     await expect(move).toBeInViewport({ ratio: 1 });
     await page.getByRole('combobox', { name: 'Folder', exact: true }).selectOption('beta');
@@ -130,6 +188,36 @@ test.describe('Website tests', () => {
         ).toBe(true);
       }
     }
+  });
+
+  test('keeps the selected date and app search readable at double text size', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 844 });
+    await page.route('**/api/**', route => {
+      const path = new URL(route.request().url()).pathname;
+      const json = path.endsWith('/auth/verify')
+        ? { id: 'reader', username: 'reader', role: 'user' }
+        : { data: [], count: 0 };
+      return route.fulfill({ json });
+    });
+    await page.goto('/websites?locale=de-DE&date=24hour');
+    await page.addStyleTag({ content: 'html { font-size: 175% }' });
+    const select = page.getByRole('combobox', { name: 'Datum auswählen' });
+    const search = page.getByRole('searchbox', { name: 'Apps suchen' });
+    await expect(select).toHaveValue('24hour');
+    await page.evaluate(() => document.fonts.ready);
+    for (const control of [select, search]) {
+      const space = await control.evaluate((el: HTMLSelectElement | HTMLInputElement) => {
+        const ctx = document.createElement('canvas').getContext('2d');
+        ctx.font = getComputedStyle(el).font;
+        const text = el instanceof HTMLSelectElement ? el.selectedOptions[0].text : el.placeholder;
+        return el.clientWidth - ctx.measureText(text).width;
+      });
+      expect(space).toBeGreaterThanOrEqual(32);
+    }
+    await page.getByRole('button', { name: 'Mehr Zeiträume' }).click();
+    await expect(select).toHaveValue('24hour');
+    await expect(page.getByRole('button', { name: 'Weniger Zeiträume' })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   });
 
   test('adds a website', async ({ page, request }) => {

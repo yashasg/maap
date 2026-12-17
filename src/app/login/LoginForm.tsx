@@ -1,6 +1,7 @@
 import { Button, Field, Input, Stack, Text } from '@grafana/ui';
 import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
+import styles from '@/app/CredentialInput.module.css';
 import { PasswordInput } from '@/app/PasswordInput';
 import { useUpdateQuery } from '@/components/hooks/queries/useUpdateQuery';
 import { useMessages } from '@/components/hooks/useMessages';
@@ -50,6 +51,7 @@ export function LoginForm() {
         >
           <Input
             {...register('username', { required: t(labels.required) })}
+            className={styles.field}
             autoComplete="username"
             autoFocus
           />
@@ -67,6 +69,7 @@ export function LoginForm() {
         </Field>
         <Button
           type="submit"
+          className={styles.submit}
           fullWidth
           data-test="button-submit"
           disabled={isPending}

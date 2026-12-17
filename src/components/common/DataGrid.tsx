@@ -31,6 +31,7 @@ export interface DataGridProps {
   autoFocus?: boolean;
   renderActions?: () => ReactNode;
   renderEmpty?: () => ReactNode;
+  staleMessage?: string;
   children: ReactNode | ((data: any) => ReactNode);
 }
 
@@ -43,10 +44,12 @@ export function DataGrid({
   autoFocus,
   renderActions,
   renderEmpty = () => <Empty />,
+  staleMessage,
   children,
 }: DataGridProps) {
   const { t, labels } = useMessages();
   const { data, error, isLoading, isFetching } = query;
+  const showStale = !!(error && data && staleMessage);
   const { router, updateParams, query: queryParams } = useNavigation();
   const [search, setSearch] = useState(queryParams?.search || data?.search || '');
   const pushedSearch = useRef<string | null>(null);
@@ -145,11 +148,12 @@ export function DataGrid({
           )}
         </div>
       </Stack>
+      {showStale && <div role="alert">{staleMessage}</div>}
       <LoadingPanel
         data={data?.data}
         isLoading={isLoading}
         isFetching={isFetching}
-        error={error}
+        error={showStale ? undefined : error}
         renderEmpty={renderEmpty}
       >
         {data && (

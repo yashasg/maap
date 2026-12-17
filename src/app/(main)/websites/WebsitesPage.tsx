@@ -1,9 +1,10 @@
 'use client';
 import { Button, Checkbox, Combobox, Field, getInputStyles, Input, useTheme2 } from '@grafana/ui';
-import { useTranslations } from 'next-intl';
-import { type FormEvent, type ReactNode, useMemo, useState } from 'react';
+import { useFormatter, useTranslations } from 'next-intl';
+import { type FormEvent, type ReactNode, useMemo, useRef, useState } from 'react';
 import Link from '@/components/common/Link';
 import { LinkButton } from '@/components/common/LinkButton';
+import { Pager } from '@/components/common/Pager';
 import {
   useDateParameters,
   useLoginQuery,
@@ -12,6 +13,7 @@ import {
   useTimezone,
   useUserWebsitesQuery,
 } from '@/components/hooks';
+import { useDebounce } from '@/components/hooks/useDebounce';
 import {
   Apple,
   ChevronDown,
@@ -28,6 +30,7 @@ import { WebsiteDateFilter } from '@/components/input/WebsiteDateFilter';
 import type { Website } from '@/generated/prisma/client';
 import { ROLES, TEAM_ROLE_RANK } from '@/lib/constants';
 import { decodePunycodeDomain } from '@/lib/format';
+import type { PageResult } from '@/lib/types';
 import {
   useWorkspaceAppCount,
   useWorkspaceCardMetrics,
@@ -45,11 +48,6 @@ const timezones = [
   'UTC',
   ...Intl.supportedValuesOf('timeZone').filter(value => value !== 'UTC'),
 ].map(value => ({ value, label: value }));
-
-type WebsiteListResponse = {
-  data: Website[];
-  count: number;
-};
 
 type MoveIntent = WorkspaceMove & {
   name: string;
@@ -110,28 +108,33 @@ function WorkspaceHome({ navigation }: { navigation: ReturnType<typeof useNaviga
             member.userId === user.id &&
             TEAM_ROLE_RANK[member.role] >= TEAM_ROLE_RANK[ROLES.teamMember],
         )));
+  const debouncedSearch = useDebounce(search, 300);
+  const appsRegion = useRef<HTMLElement>(null);
+  const searchReady = !search || search === debouncedSearch;
+  const page = Number(query.page);
   const websitesQuery = useUserWebsitesQuery(
     { userId: user.id, teamId },
-    { pageSize: 1000, orderBy: 'name', search: search || undefined, page: undefined },
+    {
+      page: Number.isSafeInteger(page) && page > 0 ? page : 1,
+      pageSize: 100,
+      orderBy: 'name',
+      search: search || undefined,
+    },
+    { enabled: searchReady },
   );
   const countQuery = useWorkspaceAppCount(user.id, teamId, !!search);
-  const response = websitesQuery.data as WebsiteListResponse | undefined;
-  const appsReady =
+  const response: PageResult<Website[]> | undefined = websitesQuery.data;
+  const pageReady =
+    searchReady &&
     !!response &&
     !websitesQuery.isLoading &&
     !websitesQuery.isError &&
     !websitesQuery.isPlaceholderData;
-  const websites = response?.data ?? [];
-  const visibleWebsites = useMemo(
-    () =>
-      search
-        ? websites.filter(website =>
-            `${website.name} ${website.domain}`.toLocaleLowerCase().includes(search),
-          )
-        : websites,
-    [search, websites],
-  );
-  const websiteIds = useMemo(() => websites.map(website => website.id), [websites]);
+  const missingPage = pageReady && response.count > 0 && !response.data.length;
+  const appsReady = pageReady && !missingPage;
+  const paged = appsReady && response.count > response.pageSize;
+  const visibleWebsites = appsReady ? response.data : [];
+  const websiteIds = useMemo(() => visibleWebsites.map(website => website.id), [visibleWebsites]);
   const metricsQuery = useWorkspaceCardMetrics({
     websiteIds,
     startAt,
@@ -144,6 +147,7 @@ function WorkspaceHome({ navigation }: { navigation: ReturnType<typeof useNaviga
   const countError = !!search && countQuery.isError;
   const hasDataError =
     websitesQuery.isError ||
+    missingPage ||
     foldersQuery.isError ||
     metricsQuery.isError ||
     countError ||
@@ -152,10 +156,29 @@ function WorkspaceHome({ navigation }: { navigation: ReturnType<typeof useNaviga
     () => new Map(metricsQuery.data?.data.map(metric => [metric.websiteId, metric])),
     [metricsQuery.data],
   );
+  const [retryScope, setRetryScope] = useState<string>();
+  const metricsScope = JSON.stringify([startAt, endAt, testMode, search, page, websiteIds]);
+  if (retryScope && retryScope !== metricsScope) setRetryScope(undefined);
+  const metricsRecovered =
+    retryScope === metricsScope &&
+    !metricsQuery.isError &&
+    websiteIds.length > 0 &&
+    websiteIds.every(id => metrics.has(id));
   const assignments = useMemo(
     () => new Map(foldersQuery.assignments.map(item => [item.websiteId, item.folderId])),
     [foldersQuery.assignments],
   );
+  const folderCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const id of assignments.values()) counts.set(id, (counts.get(id) ?? 0) + 1);
+    return counts;
+  }, [assignments]);
+  const folderCount = (apps: Website[], folderId?: string) => {
+    if (!paged) return apps.length;
+    // Assignments cover the workspace, not the matches on other search pages.
+    if (search) return null;
+    return folderId ? (folderCounts.get(folderId) ?? 0) : response.count - assignments.size;
+  };
   const visibleIds = useMemo(
     () => new Set(visibleWebsites.map(website => website.id)),
     [visibleWebsites],
@@ -300,10 +323,7 @@ function WorkspaceHome({ navigation }: { navigation: ReturnType<typeof useNaviga
                   <Globe size={16} aria-hidden />
                   {search
                     ? t('matching-count', {
-                        matches:
-                          response.count > websites.length
-                            ? response.count
-                            : visibleWebsites.length,
+                        matches: response.count,
                         count: countQuery.data,
                       })
                     : t('app-count', { count: response.count })}
@@ -315,7 +335,11 @@ function WorkspaceHome({ navigation }: { navigation: ReturnType<typeof useNaviga
                   {t('count-details')}
                 </details>
               )}
-              {metricsQuery.isFetching && <span>{t('updating-metrics')}</span>}
+              <span role="status" className={styles.metricsStatus}>
+                {metricsQuery.isFetching
+                  ? t('updating-metrics')
+                  : metricsRecovered && t('metrics-updated')}
+              </span>
             </div>
           </div>
           {canManage && (
@@ -324,13 +348,12 @@ function WorkspaceHome({ navigation }: { navigation: ReturnType<typeof useNaviga
               <FolderCreateButton
                 onCreate={name => foldersQuery.createFolder.mutateAsync(name)}
                 isPending={foldersQuery.createFolder.isPending}
-                error={foldersQuery.createFolder.error}
               />
             </div>
           )}
         </header>
 
-        <div className={styles.controls} aria-label={t('report-controls')}>
+        <div className={styles.controls} role="group" aria-label={t('report-controls')}>
           <WebsiteDateFilter showButtons={false} showAllTime={false} />
           <div className={styles.timezone}>
             <Combobox
@@ -472,11 +495,15 @@ function WorkspaceHome({ navigation }: { navigation: ReturnType<typeof useNaviga
             <Button
               variant="secondary"
               fill="text"
-              onClick={() => {
+              onClick={event => {
+                if (event.currentTarget === document.activeElement) {
+                  appsRegion.current?.focus({ preventScroll: true });
+                }
                 if (foldersQuery.isError) {
                   void foldersQuery.refetch();
                 }
                 if (metricsQuery.isError) {
+                  setRetryScope(metricsScope);
                   void metricsQuery.refetch();
                 }
                 if (countError) {
@@ -489,17 +516,23 @@ function WorkspaceHome({ navigation }: { navigation: ReturnType<typeof useNaviga
           </div>
         )}
 
-        <section className={styles.apps} aria-label={t('apps')}>
-          {!appsReady && !websitesQuery.isError ? (
-            <div className={styles.empty} role="status">
-              {t('loading-apps')}
-            </div>
-          ) : websitesQuery.isError ? (
+        <section ref={appsRegion} className={styles.apps} aria-label={t('apps')} tabIndex={-1}>
+          {websitesQuery.isError || missingPage ? (
             <div className={styles.empty} role="alert">
               <p>{t('apps-error')}</p>
-              <Button variant="secondary" onClick={() => void websitesQuery.refetch()}>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  if (missingPage && page > 1) router.replace(updateParams({ page: undefined }));
+                  else void websitesQuery.refetch();
+                }}
+              >
                 {t('try-again')}
               </Button>
+            </div>
+          ) : !appsReady ? (
+            <div className={styles.empty} role="status">
+              {t('loading-apps')}
             </div>
           ) : visibleWebsites.length === 0 ? (
             <div className={styles.empty}>
@@ -521,9 +554,24 @@ function WorkspaceHome({ navigation }: { navigation: ReturnType<typeof useNaviga
             </div>
           ) : (
             <>
+              {paged && (
+                <div className={styles.pager}>
+                  <Pager
+                    page={response.page}
+                    pageSize={response.pageSize}
+                    count={response.count}
+                    onPageChange={page => {
+                      // The pager unmounts while the next page loads.
+                      appsRegion.current?.focus({ preventScroll: true });
+                      router.push(updateParams({ page }));
+                    }}
+                  />
+                </div>
+              )}
               {unfiled.length > 0 && (
                 <FolderSection
                   label={foldersQuery.folders.length > 0 ? t('unfiled') : t('apps')}
+                  count={folderCount(unfiled)}
                   websites={unfiled}
                   renderCard={renderCard}
                 />
@@ -533,7 +581,8 @@ function WorkspaceHome({ navigation }: { navigation: ReturnType<typeof useNaviga
                   website => assignments.get(website.id) === folder.id,
                 );
 
-                if (search && folderWebsites.length === 0) {
+                const count = folderCount(folderWebsites, folder.id);
+                if (!folderWebsites.length && (search || count)) {
                   return null;
                 }
 
@@ -541,6 +590,7 @@ function WorkspaceHome({ navigation }: { navigation: ReturnType<typeof useNaviga
                   <FolderSection
                     key={folder.id}
                     label={folder.name}
+                    count={count}
                     websites={folderWebsites}
                     renderCard={renderCard}
                     collapsible={!selected}
@@ -559,15 +609,19 @@ function WorkspaceHome({ navigation }: { navigation: ReturnType<typeof useNaviga
 
 function FolderSection({
   label,
+  count,
   websites,
   renderCard,
   collapsible = false,
 }: {
   label: string;
+  count: number | null;
   websites: Website[];
   renderCard: (website: Website) => ReactNode;
   collapsible?: boolean;
 }) {
+  const format = useFormatter();
+  const badge = count != null && <span className={styles.folderCount}>{format.number(count)}</span>;
   const content =
     websites.length > 0 ? (
       <div className={styles.cardGrid}>{websites.map(renderCard)}</div>
@@ -578,7 +632,10 @@ function FolderSection({
   if (!collapsible) {
     return (
       <section className={styles.folder}>
-        <FolderHeading label={label} count={websites.length} />
+        <div className={styles.folderHeading}>
+          <h2>{label}</h2>
+          {badge}
+        </div>
         {content}
       </section>
     );
@@ -589,19 +646,10 @@ function FolderSection({
       <summary>
         <ChevronDown size={16} aria-hidden />
         {label}
-        <span className={styles.folderCount}>{websites.length}</span>
+        {badge}
       </summary>
       {content}
     </details>
-  );
-}
-
-function FolderHeading({ label, count }: { label: string; count: number }) {
-  return (
-    <div className={styles.folderHeading}>
-      <h2>{label}</h2>
-      <span className={styles.folderCount}>{count}</span>
-    </div>
   );
 }
 
@@ -666,8 +714,9 @@ function WebsiteCard({
 }) {
   const t = useTranslations('workspaceHome');
   const platform = getPlatform(website);
+  const format = useFormatter();
   const formatNumber = (value: number | null | undefined) =>
-    value == null ? '—' : new Intl.NumberFormat().format(value);
+    value == null ? '—' : format.number(value);
   const appUrl = renderUrl(`/websites/${website.id}`, {
     search: undefined,
     page: undefined,
@@ -713,7 +762,10 @@ function WebsiteCard({
           {children}
           <div className={styles.cardLinks}>
             <LinkButton
-              href={renderUrl(`/websites/${website.id}/settings`)}
+              href={renderUrl(`/websites/${website.id}/settings`, {
+                search: undefined,
+                page: undefined,
+              })}
               variant="quiet"
               aria-label={t('edit-app', { name: website.name })}
               data-test="link-button-edit"
@@ -731,47 +783,63 @@ function WebsiteCard({
 function FolderCreateButton({
   onCreate,
   isPending,
-  error,
 }: {
   onCreate: (name: string) => Promise<unknown>;
   isPending: boolean;
-  error: Error | null;
 }) {
   const t = useTranslations('workspaceHome');
   const [name, setName] = useState('');
+  const [error, setError] = useState(false);
+  const draftRevision = useRef(0);
+  const invalidateSubmission = () => {
+    draftRevision.current++;
+    setError(false);
+  };
   const handleSubmit = async (event: FormEvent, close: () => void) => {
     event.preventDefault();
     const trimmed = name.trim();
 
-    if (!trimmed) {
+    if (isPending || !trimmed) {
       return;
     }
 
+    const submitted = draftRevision.current;
+    setError(false);
     try {
       await onCreate(trimmed);
-      setName('');
-      close();
     } catch {
-      // The mutation error is rendered in the dialog.
+      if (submitted === draftRevision.current) setError(true);
+      return;
     }
+    setName(current => (current === name ? '' : current));
+    if (submitted === draftRevision.current) close();
   };
 
   return (
-    <DialogButton label={t('new-folder')} icon={<FolderPlus />} width="400px">
+    <DialogButton
+      label={t('new-folder')}
+      icon={<FolderPlus />}
+      width="400px"
+      onOpenChange={invalidateSubmission}
+    >
       {({ close }) => (
         <form className={styles.folderForm} onSubmit={event => handleSubmit(event, close)}>
           <Field
             label={t('folder-name')}
             noMargin
-            invalid={!!error}
+            invalid={error}
             error={error ? t('folder-error') : undefined}
           >
             <Input
+              className={styles.folderInput}
               value={name}
               maxLength={100}
               autoFocus
               autoComplete="off"
-              onChange={event => setName(event.target.value)}
+              onChange={event => {
+                invalidateSubmission();
+                setName(event.target.value);
+              }}
             />
           </Field>
           <div className={styles.formActions}>

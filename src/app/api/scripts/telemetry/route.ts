@@ -15,6 +15,7 @@ export async function GET() {
 
   const script = `
     (()=>{const i=document.createElement('img');
+      i.alt='';
       i.setAttribute('src','${TELEMETRY_PIXEL}?v=${CURRENT_VERSION}');
       i.setAttribute('style','width:0;height:0;position:absolute;pointer-events:none;');
       document.body.appendChild(i);})();

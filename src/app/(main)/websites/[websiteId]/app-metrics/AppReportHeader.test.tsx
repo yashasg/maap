@@ -1,6 +1,8 @@
 import { beforeEach, expect, test, vi } from 'vitest';
 import { getTestRouter } from '@/test/navigation';
 import { render, screen, within } from '@/test/render';
+import ar from '../../../../../../public/intl/messages/ar-SA.json';
+import de from '../../../../../../public/intl/messages/de-DE.json';
 import { AppReportHeader } from './AppReportHeader';
 
 const refetch = vi.fn();
@@ -35,11 +37,36 @@ test('the dashboard header keeps the localized scope without repeating panel tot
   render(<AppReportHeader websiteId="app-1" name="Field Notes" showSummary={false} />, {
     route: `/websites/app-1?date=range:${start}:${end}`,
     locale: 'de-DE',
+    messages: de,
   });
-  expect(screen.getByTestId('masthead-scope')).toHaveTextContent(/20\. März.*Release data/);
-  expect(screen.queryByText('App identities')).not.toBeInTheDocument();
+  expect(screen.getByTestId('masthead-scope')).toHaveTextContent(/20\. März.*Produktivdaten/);
+  expect(screen.queryByText('App-Identitäten')).not.toBeInTheDocument();
   expect(screen.queryByText('Swift')).not.toBeInTheDocument();
 });
+
+test.each([
+  ['de-DE', de, 'App-Identitäten', 'Meistgenutztes SDK', 'Fehler', '12.345'],
+  ['ar-SA', ar, 'هويات التطبيق', 'حزمة SDK الأكثر استخدامًا', 'الأخطاء', '١٢٬٣٤٥'],
+] as const)(
+  'localizes the %s summary without translating SDK identifiers',
+  (locale, messages, identities, sdk, errors, total) => {
+    summaryState.data.summary.users = 12345;
+    render(<AppReportHeader websiteId="app-1" name="Field Notes" screen="versions" />, {
+      locale,
+      messages,
+    });
+    expect(screen.getByText(identities)).toHaveAttribute(
+      'title',
+      expect.stringContaining('clientUser'),
+    );
+    expect(screen.getByText(total)).toBeVisible();
+    expect(screen.getByText(sdk).nextElementSibling).toHaveTextContent('Swift');
+    expect(screen.getByText(errors).nextElementSibling).toHaveTextContent(
+      new Intl.NumberFormat(locale).format(4),
+    );
+    expect(document.title).toBe(`${messages.appReportsNav.versions} — Field Notes | Maap`);
+  },
+);
 
 test('renders Overview label, browser title, masthead scope line, App identities definition, and reported error count', () => {
   render(<AppReportHeader websiteId="app-1" name="Field Notes" />, {
@@ -56,6 +83,22 @@ test('renders Overview label, browser title, masthead scope line, App identities
   const errorsTerm = within(header).getByText('Errors');
   expect(errorsTerm.closest('div')).toHaveTextContent('Errors4');
   expect(within(header).queryByRole('link')).not.toBeInTheDocument();
+});
+
+test('uses the translated report name and restores the shell title when leaving reports', () => {
+  document.title = 'Workspace | Maap';
+  const { unmount } = render(
+    <AppReportHeader
+      websiteId="app-1"
+      name="Field Notes"
+      screen="recent-events"
+      showSummary={false}
+    />,
+    { locale: 'de-DE', messages: { appReportsNav: { 'recent-events': 'Letzte Ereignisse' } } },
+  );
+  expect(document.title).toBe('Letzte Ereignisse — Field Notes | Maap');
+  unmount();
+  expect(document.title).toBe('Workspace | Maap');
 });
 
 test('renders zero error count without hyperlinking to Setup or Errors', () => {

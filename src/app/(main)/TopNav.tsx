@@ -1,4 +1,5 @@
 'use client';
+import { useTranslations } from 'next-intl';
 import { useEffect, useRef, useState } from 'react';
 import Link from '@/components/common/Link';
 import { useNavigation } from '@/components/hooks';
@@ -22,6 +23,7 @@ export function TopNav({
 }) {
   const { websiteId, linkId, pixelId, boardId, teamId, query, router, updateParams, renderUrl } =
     useNavigation();
+  const t = useTranslations('workspaceHome');
   const searchRef = useRef<HTMLInputElement>(null);
   const pendingSearchRef = useRef<string | null>(null);
   const urlSearch = String(query.search || '');
@@ -130,7 +132,7 @@ export function TopNav({
         className={`${workspaceStyles.selectors} ${propertyReports ? styles.pickers : workspaceHome ? workspaceStyles.pickers : ''}`}
       >
         <div className={workspaceHome ? workspaceStyles.teamPicker : workspaceStyles.team}>
-          <TeamsButton compact={standalone} />
+          <TeamsButton compact={standalone} collapseOnPhone={propertyReports} />
         </div>
         {(workspaceHome || websiteId || linkId || pixelId || boardId) && (
           <>
@@ -147,7 +149,7 @@ export function TopNav({
                 teamId={teamId}
                 includeTeams={!teamId}
                 onChange={handleWebsiteChange}
-                placeholder={workspaceHome ? 'Select an app' : undefined}
+                placeholder={workspaceHome ? t('choose-app') : undefined}
               />
             )}
             {linkId && (
@@ -185,8 +187,8 @@ export function TopNav({
             <input
               ref={searchRef}
               type="search"
-              aria-label="Search apps"
-              placeholder="Search apps"
+              aria-label={t('search-apps')}
+              placeholder={t('search-apps')}
               value={searchValue}
               onChange={event => handleSearchChange(event.target.value)}
             />

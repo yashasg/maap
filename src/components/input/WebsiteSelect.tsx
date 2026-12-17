@@ -26,6 +26,7 @@ export function WebsiteSelect({
   const { data, isLoading } = useUserWebsitesQuery(
     { userId: user?.id, teamId },
     { search, pageSize: 100, includeTeams: includeTeams || undefined },
+    { urlPagination: false },
   );
 
   return (

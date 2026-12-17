@@ -102,6 +102,7 @@
 
 @media (max-width: 760px) {
   .workspaceTopBar {
+    container-type: inline-size;
     display: grid;
     grid-template-columns: minmax(160px, 2fr) minmax(0, 3fr) auto;
     min-height: 7.25rem;
@@ -144,6 +145,17 @@
     margin-inline-start: 0;
     gap: 4px;
     padding-inline: 4px;
+  }
+
+  @container (width < 15rem) {
+    .workspaceTopBar .entityPicker,
+    .search {
+      grid-column: 1 / -1;
+    }
+
+    .search {
+      grid-row: 3;
+    }
   }
 
   @media (max-width: 480px) {

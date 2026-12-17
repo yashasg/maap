@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 import { authHeaders, deleteWebsite, loginPage } from './helpers';
 
 test('static-shell tabs and table refreshes never reload or discard loaded content', async ({
@@ -28,7 +28,13 @@ test('static-shell tabs and table refreshes never reload or discard loaded conte
     else if (path === `/api/websites/${id}`) {
       json = { id, name: 'Navigation fixture', domain: 'app.ios' };
     } else if (path.endsWith('/app-reports/overview')) {
-      json = { summary: { users: 12, mostUsedSdk: 'Swift', errors: null } };
+      json = {
+        range: { timezone: 'UTC' },
+        summary: { users: 12, events: 20, usersLastHour: 1, mostUsedSdk: 'Swift', errors: null },
+        dailyUsers: [{ x: '2026-03-09', y: 12 }],
+        retention: [],
+        dimensions: { appVersion: [], systemVersion: [] },
+      };
     } else if (path.endsWith('/events')) {
       eventRequests++;
       if (delayEvents) await new Promise<void>(resolve => (release = resolve));
@@ -62,15 +68,29 @@ test('static-shell tabs and table refreshes never reload or discard loaded conte
     // Rust serves this same entry point at property URLs.
     await page.evaluate(
       url => window.history.replaceState(null, '', url),
-      `${reports}/recent-events?date=30day&testMode=true`,
+      `${reports}/overview?date=30day&testMode=true`,
     );
+    const tabs = page.getByRole('navigation', { name: 'App reports', exact: true });
+    await expect(page).toHaveTitle('Overview — Navigation fixture | Maap');
+    await tabs.getByRole('link', { name: 'Explore', exact: true }).click();
     await expect(page.getByText('Checkout opened', { exact: true })).toBeVisible();
+    await expect(page).toHaveTitle('Recent Events — Navigation fixture | Maap');
+    await expect(page.locator('head > title')).toHaveCount(1);
+    await expect(page.locator('next-route-announcer [role=alert]')).toHaveText(
+      'Recent Events — Navigation fixture | Maap',
+    );
+    if (width === 1440) {
+      await expect(page.getByRole('columnheader', { name: 'View details' })).toBeVisible();
+    } else {
+      await expect(page.getByText('View details', { exact: true })).toHaveCount(0);
+    }
     const header = await page.getByRole('main').locator('header').first().elementHandle();
     const documentsBefore = documentRequests.length;
     rscRequests.length = 0;
     const sidebar = page.getByRole('navigation', { name: 'Explore reports' });
     await sidebar.getByRole('link', { name: 'Parameters', exact: true }).click();
     await expect(page).toHaveURL(`${reports}/parameters?date=30day&testMode=true`);
+    await expect(page).toHaveTitle('Parameters — Navigation fixture | Maap');
     await expect(sidebar.getByRole('link', { name: 'Parameters', exact: true })).toHaveAttribute(
       'aria-current',
       'page',
@@ -84,10 +104,10 @@ test('static-shell tabs and table refreshes never reload or discard loaded conte
     await expect(page).toHaveURL(`${reports}/parameters?date=30day&testMode=true`);
     await sidebar.getByRole('link', { name: 'Recent Events', exact: true }).click();
     await expect(page.getByText('Checkout opened', { exact: true })).toBeVisible();
-    const tabs = page.getByRole('navigation', { name: 'App reports', exact: true });
     await tabs.getByRole('button', { name: 'Manage', exact: true }).click();
     await page.getByRole('menuitemradio', { name: 'Setup', exact: true }).click();
     await expect(page).toHaveURL(`${reports}/setup?date=30day&testMode=true`);
+    await expect(page).toHaveTitle('Setup — Navigation fixture | Maap');
     await tabs.getByRole('link', { name: 'Explore', exact: true }).click();
     await expect(page.getByText('Checkout opened', { exact: true })).toBeVisible();
 
@@ -97,7 +117,7 @@ test('static-shell tabs and table refreshes never reload or discard loaded conte
     try {
       await page.getByRole('button', { name: 'Refresh', exact: true }).click();
       await expect.poll(() => eventRequests).toBeGreaterThan(requestsBefore);
-      await expect(page.getByRole('button', { name: 'Refreshing', exact: true })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Refreshing…', exact: true })).toBeVisible();
       await expect(page.getByText('Checkout opened', { exact: true })).toBeVisible();
       expect(await cell?.evaluate(node => node.isConnected)).toBe(true);
     } finally {
@@ -132,6 +152,220 @@ test('static-shell tabs and table refreshes never reload or discard loaded conte
     );
     await page.screenshot({ path: test.info().outputPath(`navigation-${width}.png`) });
   }
+});
+
+test.describe('touch report navigation', () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 900 } });
+  const id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const reports = `/websites/${id}/app-reports`;
+  const urlPath = `/checkout/${'chapter-17/'.repeat(36)}end`;
+
+  test.beforeEach(async ({ page }) => {
+    await page.route('**/api/**', route => {
+      const path = new URL(route.request().url()).pathname;
+      let json: unknown = { data: [], count: 0, page: 1, pageSize: 20 };
+      if (path === '/api/auth/verify') json = { id: 'reader', username: 'reader', role: 'user' };
+      if (path === `/api/websites/${id}`)
+        json = { id, name: 'Navigation fixture', domain: 'app.ios' };
+      if (path.endsWith('/overview')) json = { summary: { users: 12, errors: 0 } };
+      if (path.endsWith('/events')) {
+        json = {
+          data: [
+            {
+              websiteId: id,
+              id: 'event-2',
+              createdAt: new Date().toISOString(),
+              eventName: 'Checkout opened',
+            },
+            {
+              websiteId: id,
+              id: 'event-1',
+              createdAt: new Date().toISOString(),
+              urlPath,
+              hasData: true,
+            },
+          ],
+          count: 2,
+          page: 1,
+          pageSize: 20,
+        };
+      }
+      if (path === `/api/websites/${id}/event-data/event-1`) {
+        json = [{ dataKey: 'plan', stringValue: 'pro' }];
+      }
+      return route.fulfill({ json });
+    });
+  });
+
+  for (const [locale, width] of [
+    ['en-US', 390],
+    ['ar-SA', 320],
+  ] as const) {
+    const openRecentEvents = async (page: Page, url: string) => {
+      await page.addInitScript(
+        value => localStorage.setItem('umami.locale', JSON.stringify(value)),
+        locale,
+      );
+      await Promise.all([page.waitForResponse('**/api/auth/verify'), page.goto('/websites')]);
+      await page.evaluate(url => history.pushState(null, '', url), url);
+      await expect(page.locator('html')).toHaveAttribute('dir', locale === 'ar-SA' ? 'rtl' : 'ltr');
+      const inspect = page
+        .getByRole('button', { name: locale === 'ar-SA' ? 'فحص' : 'Inspect' })
+        .nth(1);
+      const title = locale === 'ar-SA' ? 'تفاصيل الحدث' : 'Event details';
+      const dialog = page.getByRole('dialog', { name: `${title}: ${urlPath}` });
+      const close = dialog.getByRole('button', { name: 'Close', exact: true });
+      const plan = dialog.getByText('pro', { exact: true });
+      return { inspect, dialog, close, plan };
+    };
+
+    test(`keeps long event details and Close in view at ${width}px (${locale})`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 568 });
+      const { inspect, dialog, close, plan } = await openRecentEvents(
+        page,
+        `${reports}/recent-events`,
+      );
+      await inspect.tap();
+      await expect(dialog).toBeInViewport({ ratio: 1 });
+      await expect(close).toBeInViewport({ ratio: 1 });
+      await expect(plan).toBeAttached();
+      await expect(plan).not.toBeInViewport();
+      await plan.scrollIntoViewIfNeeded();
+      await expect(plan).toBeInViewport({ ratio: 1 });
+      await expect(close).toBeInViewport({ ratio: 1 });
+      await close.tap();
+      await expect(dialog).toBeHidden();
+      await expect(inspect).toBeFocused();
+      await inspect.press('Enter');
+      await expect(dialog).toBeVisible();
+      await page.setViewportSize({ width: 844, height: 390 });
+      await expect(close).toBeInViewport({ ratio: 1 });
+      await page.keyboard.press('Escape');
+      await expect(dialog).toBeHidden();
+      await expect(inspect).toBeFocused();
+      await page.setViewportSize({ width, height: 568 });
+      await expect(dialog).toBeHidden();
+    });
+
+    test(`keeps Inspect focused when tablet rotation replaces cards with rows (${locale})`, async ({
+      page,
+    }) => {
+      const portrait = { width: 768, height: 1024 };
+      const landscape = { width: 1024, height: 768 };
+      const url = `${reports}/recent-events?date=30day&testMode=true`;
+      let properties = 0;
+      page.on('request', request => {
+        if (request.url().includes('/event-data/event-1')) properties++;
+      });
+      await page.setViewportSize(portrait);
+      const { inspect, dialog, close, plan } = await openRecentEvents(page, url);
+      await expect(inspect).toBeVisible();
+      expect(properties).toBe(0);
+      await inspect.press('Enter');
+      await expect(plan).toBeAttached();
+      await expect(close).toBeFocused();
+      const details = await plan.elementHandle();
+      for (const viewport of [landscape, portrait, landscape]) {
+        await page.setViewportSize(viewport);
+        await expect(page.locator('main table')).toHaveCount(viewport === landscape ? 1 : 0);
+        await expect(close).toBeFocused();
+        await expect(close).toBeInViewport({ ratio: 1 });
+        expect(await details.evaluate(node => node.isConnected)).toBe(true);
+        await expect(page).toHaveURL(url);
+      }
+      expect(properties).toBe(1);
+      await page.keyboard.press('Escape');
+      await expect(dialog).toBeHidden();
+      await expect(inspect).toBeFocused();
+      const table = page.locator('main table');
+      expect(await table.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+      await inspect.press('Enter');
+      await expect(
+        page.locator('[data-testid="toggletip-content"]').getByRole('dialog'),
+      ).toBeVisible();
+      await page.setViewportSize(portrait);
+      await expect(page.locator('main table')).toHaveCount(0);
+      await expect(close).toBeFocused();
+      await expect(close).toBeInViewport({ ratio: 1 });
+      await close.tap();
+      await expect(dialog).toBeHidden();
+      await expect(inspect).toBeFocused();
+    });
+  }
+
+  test('reveals the active tab in either direction and keeps event filters tappable', async ({
+    page,
+  }) => {
+    await Promise.all([page.waitForResponse('**/api/auth/verify'), page.goto('/websites')]);
+    const tabs = page.getByRole('navigation', { name: 'App reports', exact: true });
+    const pageTop = () => page.getByRole('main').evaluate(el => el.getBoundingClientRect().top);
+    for (const dir of ['ltr', 'rtl']) {
+      await page.evaluate(
+        ({ dir, reports }) => {
+          document.documentElement.dir = dir;
+          window.history.pushState(null, '', `${reports}/setup`);
+        },
+        { dir, reports },
+      );
+      const manage = tabs.getByRole('button', { name: 'Manage' });
+      await expect(manage).toHaveAttribute('aria-current', 'location');
+      await expect(manage).toBeInViewport({ ratio: 1 });
+      await manage.focus();
+      await manage.evaluate(el => el.parentElement.scrollTo(0, 0));
+      const explore = tabs.getByRole('link', { name: 'Explore' });
+      await expect(explore).not.toBeInViewport();
+      const top = await pageTop();
+      await page.evaluate(
+        url => window.history.pushState(null, '', url),
+        `${reports}/recent-events`,
+      );
+      await expect(explore).toHaveAttribute('aria-current', 'location');
+      await expect(explore).toBeInViewport({ ratio: 1 });
+      await expect(manage).toBeFocused();
+      expect(await pageTop()).toBe(top);
+      const search = await page.getByRole('searchbox').boundingBox();
+      expect(search?.height).toBeGreaterThanOrEqual(44);
+      for (const name of ['Views', 'Events', 'All']) {
+        const radio = page.getByRole('radio', { name, exact: true });
+        const box = await radio.boundingBox();
+        expect(box?.width).toBeGreaterThanOrEqual(44);
+        expect(box?.height).toBeGreaterThanOrEqual(44);
+        await radio.tap();
+        await expect(radio).toBeChecked();
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+        true,
+      );
+
+      const banner = page.getByRole('banner');
+      await expect(banner.getByRole('button', { name: 'Teams: reader' })).toBeInViewport();
+      for (const size of ['87.5%', '175%']) {
+        const scaled = await page.addStyleTag({ content: `html { font-size: ${size} }` });
+        for (const control of [
+          banner.getByRole('link', { name: 'Maap' }),
+          banner.getByRole('button', { name: 'Profile: reader' }),
+        ]) {
+          await expect(control).toBeInViewport({ ratio: 1 });
+          const box = await control.boundingBox();
+          expect(box?.width).toBeGreaterThanOrEqual(44);
+          expect(box?.height).toBeGreaterThanOrEqual(44);
+        }
+        const appName = banner.getByText('Navigation fixture', { exact: true });
+        expect(await appName.evaluate(el => el.clientWidth)).toBeGreaterThanOrEqual(64);
+        await scaled.evaluate(el => el.remove());
+      }
+
+      await page.setViewportSize({ width: 1280, height: 900 });
+      await page.evaluate(url => history.pushState(null, '', url), `${reports}/playground`);
+      const playground = page.getByRole('link', { name: 'Playground', exact: true });
+      await expect(playground).toHaveAttribute('aria-current', 'page');
+      await page.setViewportSize({ width: 320, height: 900 });
+      await expect(explore).toBeInViewport({ ratio: 1 });
+      await expect(playground).toBeInViewport({ ratio: 1 });
+    }
+  });
 });
 
 test('platform shortcuts intersect with saved card rules without leaving the dashboard', async ({

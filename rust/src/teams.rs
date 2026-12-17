@@ -1229,7 +1229,7 @@ async fn handle_team_websites(
         LEFT JOIN "user" creator ON creator.user_id = w.created_by
         WHERE w.team_id = $1 AND w.deleted_at IS NULL
           AND ($2 = '' OR w.name ILIKE '%' || $2 || '%' OR w.domain ILIKE '%' || $2 || '%')
-        ORDER BY {order} {direction}
+        ORDER BY {order} {direction}, w.website_id
         LIMIT $3 OFFSET $4
         "#
     );

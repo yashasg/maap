@@ -4,6 +4,7 @@ import { UNKNOWN_UUID } from './helpers/constants';
 import { dateRange } from './helpers/dates';
 import {
   createTeam,
+  createWebsite,
   deleteTeam,
   deleteWebsite,
   uniqueDomain,
@@ -106,6 +107,29 @@ test.describe('Websites', () => {
 
     expect(response.status).toBe(200);
     expect(response.body.data.map((w: any) => w.id)).toContain(teamWebsiteId);
+  });
+
+  test('personal and team website pages break duplicate name ties by ID', async ({
+    admin,
+    seed,
+  }) => {
+    for (const team of [undefined, teamId]) {
+      const path = team ? `/api/teams/${team}/websites` : `/api/users/${seed.admin.id}/websites`;
+      const name = uniqueName('paging');
+      const ids = [randomUUID(), randomUUID()].sort();
+      try {
+        for (const id of [...ids].reverse()) {
+          await createWebsite(admin, { id, name, teamId: team });
+        }
+        for (const [index, id] of ids.entries()) {
+          const params = { search: name, orderBy: 'name', page: index + 1, pageSize: 1 };
+          const { body } = await admin.get(path, { params });
+          expect(body).toMatchObject({ count: 2, page: params.page, pageSize: 1, data: [{ id }] });
+        }
+      } finally {
+        for (const id of ids) await deleteWebsite(admin, id);
+      }
+    }
   });
 
   test('GET /api/websites/{websiteId} returns a website', async ({

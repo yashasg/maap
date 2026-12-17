@@ -13,9 +13,9 @@ export function PageHeader({
   className,
   children,
 }: {
-  title: string;
+  title: ReactNode;
   titleSuffix?: ReactNode;
-  description?: string;
+  description?: ReactNode;
   label?: ReactNode;
   icon?: ReactNode;
   showBorder?: boolean;

@@ -67,10 +67,10 @@ export const DateFilter = forwardRef<HTMLSelectElement, DateFilterProps>(functio
 
   const recentOptions = [
     { label: t(labels.today), value: '0day' },
-    { label: t(labels.lastHours, { x: '24' }), value: '24hour' },
-    { label: t(labels.lastDays, { x: '7' }), value: '7day' },
-    { label: t(labels.lastDays, { x: '30' }), value: '30day' },
-    { label: t(labels.lastDays, { x: '90' }), value: '90day' },
+    { label: t(labels.lastHours, { x: 24 }), value: '24hour' },
+    { label: t(labels.lastDays, { x: 7 }), value: '7day' },
+    { label: t(labels.lastDays, { x: 30 }), value: '30day' },
+    { label: t(labels.lastDays, { x: 90 }), value: '90day' },
   ];
 
   const calendarOptions = [
@@ -80,8 +80,8 @@ export const DateFilter = forwardRef<HTMLSelectElement, DateFilterProps>(functio
   ];
 
   const extendedOptions = [
-    { label: t(labels.lastMonths, { x: '6' }), value: '6month' },
-    { label: t(labels.lastMonths, { x: '12' }), value: '12month' },
+    { label: t(labels.lastMonths, { x: 6 }), value: '6month' },
+    { label: t(labels.lastMonths, { x: 12 }), value: '12month' },
     ...(showAllTime ? [{ label: t(labels.allTime), value: 'all' }] : []),
   ];
 
@@ -123,6 +123,7 @@ export const DateFilter = forwardRef<HTMLSelectElement, DateFilterProps>(functio
         className={className}
         style={{
           display: 'flex',
+          flexWrap: 'wrap',
           alignItems: 'center',
           gap: 4,
           maxWidth: '100%',
@@ -145,26 +146,26 @@ export const DateFilter = forwardRef<HTMLSelectElement, DateFilterProps>(functio
           name={name}
           onBlur={onBlur}
           onChange={event => handleChange(event.target.value)}
-          style={{ flex: '1 1 auto', maxWidth: '100%', minWidth: 0, textOverflow: 'ellipsis' }}
+          style={{ width: 'auto', maxWidth: '100%', minWidth: 0, textOverflow: 'ellipsis' }}
           value={selectedValue ?? ''}
         >
           {!selectedValue && <option value="">{placeholder ?? t(labels.selectDate)}</option>}
           {renderDateLabel && <option value={selectedValue}>{renderDateLabel}</option>}
-          <optgroup label="Recent">
+          <optgroup label={t(labels.recentRanges)}>
             {recentOptions.map(option => (
               <option key={option.value} value={option.value}>
                 {option.label}
               </option>
             ))}
           </optgroup>
-          <optgroup label="Calendar">
+          <optgroup label={t(labels.calendarRanges)}>
             {calendarOptions.map(option => (
               <option key={option.value} value={option.value}>
                 {option.label}
               </option>
             ))}
           </optgroup>
-          <optgroup label="Advanced">
+          <optgroup label={t(labels.advancedRanges)}>
             {advancedOptions.map(option => (
               <option key={option.value} value={option.value}>
                 {option.label}
@@ -182,7 +183,7 @@ export const DateFilter = forwardRef<HTMLSelectElement, DateFilterProps>(functio
             disabled={disabled ?? isDisabled}
             onClick={() => setShowMore(previous => !previous)}
           >
-            {showMore ? 'Fewer ranges' : 'More ranges'}
+            {t(showMore ? labels.fewerRanges : labels.moreRanges)}
           </Button>
         )}
       </div>

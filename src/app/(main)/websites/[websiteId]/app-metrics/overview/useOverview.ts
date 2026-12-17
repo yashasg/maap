@@ -1,6 +1,25 @@
+import { useFormatter, useLocale } from 'next-intl';
+import { useCallback } from 'react';
 import { useDateParameters, useDateRange, useNavigation } from '@/components/hooks';
 import { useAnalyticsQuery } from '@/components/hooks/queries/useAnalyticsQuery';
 import { getDateRangeValue } from '@/lib/date';
+import { formatLongNumber } from '@/lib/format';
+
+export function useReportCount() {
+  const locale = useLocale();
+  const format = useFormatter();
+  return useCallback(
+    (value: number, signDisplay: 'auto' | 'exceptZero' = 'auto') => {
+      if (locale !== 'en-US') return format.number(value, { signDisplay });
+      return `${signDisplay === 'exceptZero' && value > 0 ? '+' : ''}${formatLongNumber(value)}`;
+    },
+    [locale, format],
+  );
+}
+
+export function reportValue(value: string | null, unknown: string) {
+  return value == null || value === 'Unknown' ? unknown : value;
+}
 
 export interface BreakdownValue {
   value: string;

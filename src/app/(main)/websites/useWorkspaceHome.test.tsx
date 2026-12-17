@@ -125,35 +125,77 @@ test('loads card metrics in backend-sized batches', async () => {
   expect(mocks.post.mock.calls.map(([, body]) => body.websiteIds.length)).toEqual([20, 20, 5]);
 });
 
-test('does not retain release metrics while test metrics load', async () => {
-  let resolveTestMetrics = (_value: unknown) => {};
-  mocks.post
-    .mockResolvedValueOnce({
-      data: [{ websiteId: 'website-1', users: 8, errors: 0 }],
-    })
-    .mockImplementationOnce(
-      () =>
-        new Promise(resolve => {
-          resolveTestMetrics = resolve;
-        }),
-    );
-  const { result, rerender } = renderHook(
-    ({ testMode }) =>
-      useWorkspaceCardMetrics({
-        websiteIds: ['website-1'],
-        startAt: 1,
-        endAt: 2,
-        testMode,
-      }),
-    { wrapper: createWrapper(), initialProps: { testMode: false } },
-  );
+test('keeps successful card metrics and retries only the failed batch', async () => {
+  const websiteIds = Array.from({ length: 500 }, (_, index) => `website-${index}`);
+  mocks.post.mockImplementation(async (_path, { websiteIds }: { websiteIds: string[] }) => {
+    if (mocks.post.mock.calls.length === 13) {
+      throw Object.assign(new Error('Service unavailable'), { status: 503 });
+    }
+    return { data: websiteIds.map(websiteId => ({ websiteId, users: 1, errors: 0 })) };
+  });
+  const { result, rerender } = renderHook(useWorkspaceCardMetrics, {
+    wrapper: createWrapper(),
+    initialProps: { websiteIds, startAt: 1, endAt: 2, testMode: false },
+  });
+  await waitFor(() => expect(result.current.isError).toBe(true));
+  rerender({ websiteIds: [...websiteIds].reverse(), startAt: 1, endAt: 2, testMode: false });
+  expect(mocks.post).toHaveBeenCalledTimes(25);
+  const failed = mocks.post.mock.calls[12];
+  const available = websiteIds.filter(id => !failed[1].websiteIds.includes(id));
+  expect(result.current.data?.data.map(row => row.websiteId).sort()).toEqual(available.sort());
+
+  const retry = Promise.withResolvers();
+  mocks.post.mockReturnValueOnce(retry.promise);
+  const pending = result.current.refetch();
+  await waitFor(() => expect(result.current.isFetching).toBe(true));
+  expect(result.current.data?.data).toHaveLength(480);
+  retry.resolve({
+    data: failed[1].websiteIds.map(websiteId => ({ websiteId, users: 2, errors: 0 })),
+  });
+  await pending;
+  await waitFor(() => expect(result.current.data?.data).toHaveLength(500));
+  expect(result.current.isError).toBe(false);
+  expect(mocks.post).toHaveBeenCalledTimes(26);
+  expect(mocks.post.mock.calls[25]).toEqual(failed);
+});
+
+test.each([
+  { testMode: true },
+  { teamId: 'team' },
+  { startAt: 0 },
+  { endAt: 3 },
+  { websiteIds: ['website-2'] },
+])('clears old card metrics while loading a new scope: %o', async change => {
+  const scope = { websiteIds: ['website-1'], startAt: 1, endAt: 2, testMode: false };
+  mocks.post.mockResolvedValueOnce({ data: [{ websiteId: 'website-1', users: 8, errors: 0 }] });
+  const { result, rerender } = renderHook(useWorkspaceCardMetrics, {
+    wrapper: createWrapper(),
+    initialProps: scope,
+  });
 
   await waitFor(() => expect(result.current.data?.data[0].users).toBe(8));
-
-  rerender({ testMode: true });
-
-  await waitFor(() => expect(result.current.isPending).toBe(true));
+  mocks.post.mockResolvedValueOnce({ data: [] });
+  rerender({ ...scope, ...change });
+  expect(result.current.isPending).toBe(true);
   expect(result.current.data).toBeUndefined();
+  await waitFor(() => expect(result.current.data?.data).toEqual([]));
+  expect(mocks.post).toHaveBeenLastCalledWith('/websites/card-metrics', { ...scope, ...change });
+});
 
-  resolveTestMetrics({ data: [] });
+test('disables metrics and drops retries for empty or invalid scopes', async () => {
+  const scope = { websiteIds: ['website-1'], startAt: 1, endAt: 2, testMode: false };
+  mocks.post.mockRejectedValue(new Error('Service unavailable'));
+  const { result, rerender } = renderHook(useWorkspaceCardMetrics, {
+    wrapper: createWrapper(),
+    initialProps: scope,
+  });
+  await waitFor(() => expect(result.current.isError).toBe(true));
+  for (const change of [{ websiteIds: [] }, { startAt: NaN }, { endAt: Infinity }, { endAt: 0 }]) {
+    rerender({ ...scope, ...change });
+    expect(result.current.isError).toBe(false);
+    expect(result.current.isFetching).toBe(false);
+    expect(result.current.data).toBeUndefined();
+    await result.current.refetch();
+  }
+  expect(mocks.post).toHaveBeenCalledTimes(1);
 });

@@ -1,6 +1,7 @@
 import { Button, Input } from '@grafana/ui';
 import { Eye, EyeOff } from 'lucide-react';
 import { type ComponentProps, useState } from 'react';
+import styles from './CredentialInput.module.css';
 
 export function PasswordInput(props: ComponentProps<typeof Input>) {
   const [visible, setVisible] = useState(false);
@@ -8,6 +9,7 @@ export function PasswordInput(props: ComponentProps<typeof Input>) {
   return (
     <Input
       {...props}
+      className={[styles.field, props.className].filter(Boolean).join(' ')}
       type={visible ? 'text' : 'password'}
       suffix={
         <Button

@@ -1,7 +1,7 @@
 'use client';
 import { Dropdown, Menu } from '@grafana/ui';
-import { useTranslations } from 'next-intl';
-import type { ReactNode } from 'react';
+import { useLocale, useTranslations } from 'next-intl';
+import { type ReactNode, useLayoutEffect, useRef } from 'react';
 import Link from '@/components/common/Link';
 import { useMessages, useNavigation, useWebsiteNavItems } from '@/components/hooks';
 import { clearDashboardFilters } from '@/components/hooks/useFilterScope';
@@ -16,7 +16,7 @@ import {
 } from '@/components/icons';
 import { AppReportControls } from './AppReportControls';
 import styles from './AppReports.module.css';
-import { type AppReport, manageReports, reportGroups } from './sections';
+import { type AppReport, manageReports, reportGroups, reportLabelKey } from './sections';
 
 const groupIcons = {
   Overview: CircleGauge,
@@ -24,14 +24,6 @@ const groupIcons = {
   Metrics: ChartNoAxesCombined,
   Explore: Compass,
   Dashboards: LayoutDashboard,
-};
-
-const slugLabelKeys: Partial<Record<AppReport, string>> = {
-  overview: 'Overview',
-  dashboards: 'Dashboards',
-  notebooks: 'Notebooks',
-  setup: 'Setup',
-  settings: 'Settings',
 };
 
 export function AppReportNav({
@@ -58,7 +50,7 @@ export function AppReportNav({
       page: undefined,
       search: undefined,
     });
-  const labelFor = (slug: AppReport) => t(slugLabelKeys[slug] ?? slug);
+  const labelFor = (slug: AppReport) => t(reportLabelKey(slug));
   const groups = Object.entries(reportGroups).map(([group, items]) => {
     const Icon = groupIcons[group as keyof typeof groupIcons];
     return {
@@ -158,15 +150,39 @@ function ReportNav({
 }) {
   const { router } = useNavigation();
   const t = useTranslations('appReportsNav');
+  const locale = useLocale();
+  const reportLanguage = manageItems ? t('language') : undefined;
   const activeGroup = groups.find(group => group.items.some(item => item.id === selectedKey));
   const activeManageItem = manageItems?.find(item => item.id === selectedKey);
   const siblings = activeGroup?.items ?? [];
   const hasSidebar = siblings.length > 1;
+  const tabs = useRef<HTMLDivElement>(null);
+  const side = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (!selectedKey) return;
+    const tracks = [tabs.current, side.current];
+    const reveal = () => {
+      for (const track of tracks) {
+        if (!track || track.scrollWidth <= track.clientWidth) continue;
+        const active = track.querySelector('[aria-current]')?.getBoundingClientRect();
+        if (!active) continue;
+        const bounds = track.getBoundingClientRect();
+        if (active.left < bounds.left) track.scrollLeft += Math.floor(active.left - bounds.left);
+        else if (active.right > bounds.right)
+          track.scrollLeft += Math.ceil(active.right - bounds.right);
+      }
+    };
+    reveal();
+    const observer = new ResizeObserver(reveal);
+    for (const track of tracks) if (track) observer.observe(track);
+    return () => observer.disconnect();
+  }, [selectedKey]);
+
   return (
     <div className={styles.shell}>
       {header}
-      <nav className={styles.tabs} aria-label={navigationLabel}>
-        <div className={styles.tabsTrack}>
+      <nav className={styles.tabs} aria-label={navigationLabel} lang={reportLanguage}>
+        <div ref={tabs} className={styles.tabsTrack}>
           {groups.map(group => {
             const item = group.items.find(item => item.id === selectedKey) ?? group.items[0];
             return (
@@ -200,6 +216,7 @@ function ReportNav({
             >
               <button
                 type="button"
+                lang={locale}
                 aria-haspopup="menu"
                 className={styles.manageTrigger}
                 aria-current={activeManageItem ? 'location' : undefined}
@@ -216,6 +233,8 @@ function ReportNav({
       <div className={`${styles.reportBody} ${hasSidebar ? styles.columns : ''}`}>
         {hasSidebar && (
           <nav
+            ref={side}
+            lang={reportLanguage}
             aria-label={t('section-navigation', { group: activeGroup.label })}
             className={styles.side}
           >

@@ -126,10 +126,10 @@ export function DatePickerForm({
           </Field>
         ) : (
           <Stack gap={2} wrap>
-            <Field label="Start date" noMargin>
+            <Field label={t(labels.startDate)} noMargin>
               <input
                 ref={startInput}
-                aria-label="Start date"
+                aria-label={t(labels.startDate)}
                 className={input}
                 type="date"
                 value={startValue}
@@ -139,9 +139,9 @@ export function DatePickerForm({
                 onChange={event => setStartValue(event.currentTarget.value)}
               />
             </Field>
-            <Field label="End date" noMargin>
+            <Field label={t(labels.endDate)} noMargin>
               <input
-                aria-label="End date"
+                aria-label={t(labels.endDate)}
                 className={input}
                 type="date"
                 value={endValue}

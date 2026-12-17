@@ -15,6 +15,27 @@ describe('useLocale', () => {
     localStorage.clear();
   });
 
+  test.each([
+    { locale: 'de-DE', workspaceHome: { apps: 'Anwendungen' } },
+    { locale: 'ar-SA', workspaceHome: undefined },
+  ])('fills missing $locale workspace labels from English', async ({ locale, workspaceHome }) => {
+    vi.mocked(httpGet).mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      data: { label: {}, workspaceHome },
+    });
+    const { result } = renderHook(() => useLocale());
+    await act(async () => {
+      await result.current.saveLocale(locale);
+    });
+    expect(result.current.messages[locale].workspaceHome).toEqual({
+      ...result.current.messages['en-US'].workspaceHome,
+      ...workspaceHome,
+    });
+    expect(result.current.messages[locale].label['next-period']).toBe('Next period');
+    expect(result.current.messages[locale].label['more-ranges']).toBe('More ranges');
+  });
+
   test('an older language request cannot overwrite a later choice or its clock override', async () => {
     const response = { ok: true, status: 200, data: { label: {} } };
     const deferred = Promise.withResolvers<typeof response>();

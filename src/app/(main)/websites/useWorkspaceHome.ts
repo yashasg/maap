@@ -1,6 +1,6 @@
 'use client';
 
-import { useQueryClient } from '@tanstack/react-query';
+import { type UseQueryResult, useQueries, useQueryClient } from '@tanstack/react-query';
 import { useApi } from '@/components/hooks/useApi';
 import { useModified } from '@/components/hooks/useModified';
 
@@ -90,6 +90,18 @@ export function useWorkspaceFolders(teamId?: string) {
   };
 }
 
+function combineCardMetrics(queries: UseQueryResult<WorkspaceCardMetric[]>[]) {
+  const successful = queries.filter(query => query.isSuccess);
+  const failed = queries.filter(query => query.isError);
+  return {
+    data: successful.length ? { data: successful.flatMap(query => query.data) } : undefined,
+    isPending: queries.every(query => query.isPending),
+    isFetching: queries.some(query => query.isFetching),
+    isError: failed.length > 0,
+    refetch: () => Promise.all(failed.map(query => query.refetch())),
+  };
+}
+
 export function useWorkspaceCardMetrics({
   websiteIds,
   startAt,
@@ -103,40 +115,31 @@ export function useWorkspaceCardMetrics({
   testMode: boolean;
   teamId?: string;
 }) {
-  const { post, useQuery } = useApi();
+  const { post } = useApi();
+  const ids =
+    Number.isFinite(startAt) && Number.isFinite(endAt) && endAt >= startAt
+      ? [...websiteIds].sort()
+      : [];
 
-  return useQuery<{ data: WorkspaceCardMetric[] }>({
-    queryKey: [
-      'workspace-card-metrics',
-      { websiteIds: [...websiteIds].sort(), startAt, endAt, testMode, teamId },
-    ],
-    queryFn: async () => {
-      const batches = Array.from(
-        { length: Math.ceil(websiteIds.length / CARD_METRICS_BATCH_SIZE) },
-        (_, index) =>
-          websiteIds.slice(index * CARD_METRICS_BATCH_SIZE, (index + 1) * CARD_METRICS_BATCH_SIZE),
-      );
-      const responses = await Promise.all(
-        batches.map(batch =>
-          post('/websites/card-metrics', {
-            websiteIds: batch,
-            startAt,
-            endAt,
-            testMode,
-            ...(teamId ? { teamId } : {}),
-          }),
+  return useQueries({
+    queries: Array.from({ length: Math.ceil(ids.length / CARD_METRICS_BATCH_SIZE) }, (_, index) => {
+      const body = {
+        websiteIds: ids.slice(
+          index * CARD_METRICS_BATCH_SIZE,
+          (index + 1) * CARD_METRICS_BATCH_SIZE,
         ),
-      );
-
-      return {
-        data: responses.flatMap(response => response.data ?? []),
+        startAt,
+        endAt,
+        testMode,
+        ...(teamId ? { teamId } : {}),
       };
-    },
-    enabled:
-      websiteIds.length > 0 &&
-      Number.isFinite(startAt) &&
-      Number.isFinite(endAt) &&
-      endAt >= startAt,
+      return {
+        queryKey: ['workspace-card-metrics', body],
+        queryFn: async (): Promise<WorkspaceCardMetric[]> =>
+          (await post('/websites/card-metrics', body)).data,
+      };
+    }),
+    combine: combineCardMetrics,
   });
 }
 
