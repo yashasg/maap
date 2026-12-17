@@ -85,6 +85,7 @@ describe('RecentEventsScreen', () => {
 
     expect(screen.getByRole('heading', { name: 'Recent Events' })).toBeInTheDocument();
     expect(screen.getByText('checkout.completed')).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'View details' })).toBeEmptyDOMElement();
 
     await user.click(screen.getByRole('button', { name: 'Inspect' }));
 

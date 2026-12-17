@@ -15,6 +15,7 @@ import { FilterButtons } from '@/components/input/FilterButtons';
 import { EventData } from '@/components/metrics/EventData';
 import { Lightning } from '@/components/svg';
 import type { WebsiteEvent } from '@/lib/types';
+import styles from '../AppReports.module.css';
 
 type EventView = 'all' | 'views' | 'events';
 
@@ -75,7 +76,12 @@ export default function RecentEventsScreen({ websiteId }: { websiteId: string })
           allowPaging
           renderActions={() => (
             <Stack gap={1.5} alignItems="center" wrap="wrap">
-              <FilterButtons items={filters} value={view} onChange={handleViewChange} />
+              <FilterButtons
+                className={styles.eventFilters}
+                items={filters}
+                value={view}
+                onChange={handleViewChange}
+              />
               <Button
                 variant="secondary"
                 fill="text"
@@ -169,7 +175,7 @@ function RecentEventsTable(props: Omit<RecordsTableProps<WebsiteEvent>, 'columns
         },
         {
           id: 'inspect',
-          label: '',
+          ariaLabel: t(labels.viewDetails),
           align: 'end',
           width: '110px',
           render: (row: WebsiteEvent) => <InspectEventButton event={row} />,

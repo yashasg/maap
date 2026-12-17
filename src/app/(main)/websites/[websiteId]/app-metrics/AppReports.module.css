@@ -225,6 +225,15 @@
 }
 
 @media (pointer: coarse) {
+  .eventFilters > div {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .eventFilters label {
+    height: auto;
+  }
+
   .tabsTrack a,
   .manageTrigger,
   .side a,

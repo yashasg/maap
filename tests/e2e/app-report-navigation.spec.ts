@@ -28,7 +28,13 @@ test('static-shell tabs and table refreshes never reload or discard loaded conte
     else if (path === `/api/websites/${id}`) {
       json = { id, name: 'Navigation fixture', domain: 'app.ios' };
     } else if (path.endsWith('/app-reports/overview')) {
-      json = { summary: { users: 12, mostUsedSdk: 'Swift', errors: null } };
+      json = {
+        range: { timezone: 'UTC' },
+        summary: { users: 12, events: 20, usersLastHour: 1, mostUsedSdk: 'Swift', errors: null },
+        dailyUsers: [{ x: '2026-03-09', y: 12 }],
+        retention: [],
+        dimensions: { appVersion: [], systemVersion: [] },
+      };
     } else if (path.endsWith('/events')) {
       eventRequests++;
       if (delayEvents) await new Promise<void>(resolve => (release = resolve));
@@ -62,15 +68,29 @@ test('static-shell tabs and table refreshes never reload or discard loaded conte
     // Rust serves this same entry point at property URLs.
     await page.evaluate(
       url => window.history.replaceState(null, '', url),
-      `${reports}/recent-events?date=30day&testMode=true`,
+      `${reports}/overview?date=30day&testMode=true`,
     );
+    const tabs = page.getByRole('navigation', { name: 'App reports', exact: true });
+    await expect(page).toHaveTitle('Overview — Navigation fixture | Maap');
+    await tabs.getByRole('link', { name: 'Explore', exact: true }).click();
     await expect(page.getByText('Checkout opened', { exact: true })).toBeVisible();
+    await expect(page).toHaveTitle('Recent Events — Navigation fixture | Maap');
+    await expect(page.locator('head > title')).toHaveCount(1);
+    await expect(page.locator('next-route-announcer [role=alert]')).toHaveText(
+      'Recent Events — Navigation fixture | Maap',
+    );
+    if (width === 1440) {
+      await expect(page.getByRole('columnheader', { name: 'View details' })).toBeVisible();
+    } else {
+      await expect(page.getByText('View details', { exact: true })).toHaveCount(0);
+    }
     const header = await page.getByRole('main').locator('header').first().elementHandle();
     const documentsBefore = documentRequests.length;
     rscRequests.length = 0;
     const sidebar = page.getByRole('navigation', { name: 'Explore reports' });
     await sidebar.getByRole('link', { name: 'Parameters', exact: true }).click();
     await expect(page).toHaveURL(`${reports}/parameters?date=30day&testMode=true`);
+    await expect(page).toHaveTitle('Parameters — Navigation fixture | Maap');
     await expect(sidebar.getByRole('link', { name: 'Parameters', exact: true })).toHaveAttribute(
       'aria-current',
       'page',
@@ -84,10 +104,10 @@ test('static-shell tabs and table refreshes never reload or discard loaded conte
     await expect(page).toHaveURL(`${reports}/parameters?date=30day&testMode=true`);
     await sidebar.getByRole('link', { name: 'Recent Events', exact: true }).click();
     await expect(page.getByText('Checkout opened', { exact: true })).toBeVisible();
-    const tabs = page.getByRole('navigation', { name: 'App reports', exact: true });
     await tabs.getByRole('button', { name: 'Manage', exact: true }).click();
     await page.getByRole('menuitemradio', { name: 'Setup', exact: true }).click();
     await expect(page).toHaveURL(`${reports}/setup?date=30day&testMode=true`);
+    await expect(page).toHaveTitle('Setup — Navigation fixture | Maap');
     await tabs.getByRole('link', { name: 'Explore', exact: true }).click();
     await expect(page.getByText('Checkout opened', { exact: true })).toBeVisible();
 
@@ -132,6 +152,65 @@ test('static-shell tabs and table refreshes never reload or discard loaded conte
     );
     await page.screenshot({ path: test.info().outputPath(`navigation-${width}.png`) });
   }
+});
+
+test.describe('touch report navigation', () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 900 } });
+
+  test('reveals the active tab in either direction and keeps event filters tappable', async ({
+    page,
+  }) => {
+    const id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const reports = `/websites/${id}/app-reports`;
+    await page.route('**/api/**', route => {
+      const path = new URL(route.request().url()).pathname;
+      let json: unknown = { data: [], count: 0, page: 1, pageSize: 20 };
+      if (path === '/api/auth/verify') json = { id: 'reader', username: 'reader', role: 'user' };
+      if (path === `/api/websites/${id}`)
+        json = { id, name: 'Navigation fixture', domain: 'app.ios' };
+      if (path.endsWith('/overview')) json = { summary: { users: 12, errors: 0 } };
+      return route.fulfill({ json });
+    });
+    await Promise.all([page.waitForResponse('**/api/auth/verify'), page.goto('/websites')]);
+    const tabs = page.getByRole('navigation', { name: 'App reports', exact: true });
+    const pageTop = () => page.getByRole('main').evaluate(el => el.getBoundingClientRect().top);
+    for (const dir of ['ltr', 'rtl']) {
+      await page.evaluate(
+        ({ dir, reports }) => {
+          document.documentElement.dir = dir;
+          window.history.pushState(null, '', `${reports}/setup`);
+        },
+        { dir, reports },
+      );
+      const manage = tabs.getByRole('button', { name: 'Manage' });
+      await expect(manage).toHaveAttribute('aria-current', 'location');
+      await expect(manage).toBeInViewport({ ratio: 1 });
+      await manage.focus();
+      await manage.evaluate(el => el.parentElement.scrollTo(0, 0));
+      const explore = tabs.getByRole('link', { name: 'Explore' });
+      await expect(explore).not.toBeInViewport();
+      const top = await pageTop();
+      await page.evaluate(
+        url => window.history.pushState(null, '', url),
+        `${reports}/recent-events`,
+      );
+      await expect(explore).toHaveAttribute('aria-current', 'location');
+      await expect(explore).toBeInViewport({ ratio: 1 });
+      await expect(manage).toBeFocused();
+      expect(await pageTop()).toBe(top);
+      for (const name of ['Views', 'Events', 'All']) {
+        const radio = page.getByRole('radio', { name, exact: true });
+        const box = await radio.boundingBox();
+        expect(box?.width).toBeGreaterThanOrEqual(44);
+        expect(box?.height).toBeGreaterThanOrEqual(44);
+        await radio.tap();
+        await expect(radio).toBeChecked();
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+        true,
+      );
+    }
+  });
 });
 
 test('platform shortcuts intersect with saved card rules without leaving the dashboard', async ({

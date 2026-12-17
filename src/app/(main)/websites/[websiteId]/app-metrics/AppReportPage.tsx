@@ -46,15 +46,14 @@ export function AppReportPage({ websiteId, screen }: { websiteId: string; screen
   const { domain, name } = useWebsite();
   if (!isNativeApp(domain)) return <NotFound />;
   const Screen = screens[screen];
-  const showSummary = screen !== 'overview';
   return (
     <AppReportNav
       header={
         <AppReportHeader
           websiteId={websiteId}
           name={name}
-          summaryOnly={showSummary}
-          showSummary={showSummary}
+          screen={screen}
+          showSummary={screen !== 'overview'}
         />
       }
       websiteId={websiteId}

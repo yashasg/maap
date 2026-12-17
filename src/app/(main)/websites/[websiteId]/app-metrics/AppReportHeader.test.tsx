@@ -58,6 +58,22 @@ test('renders Overview label, browser title, masthead scope line, App identities
   expect(within(header).queryByRole('link')).not.toBeInTheDocument();
 });
 
+test('uses the translated report name and restores the shell title when leaving reports', () => {
+  document.title = 'Workspace | Maap';
+  const { unmount } = render(
+    <AppReportHeader
+      websiteId="app-1"
+      name="Field Notes"
+      screen="recent-events"
+      showSummary={false}
+    />,
+    { locale: 'de-DE', messages: { appReportsNav: { 'recent-events': 'Letzte Ereignisse' } } },
+  );
+  expect(document.title).toBe('Letzte Ereignisse — Field Notes | Maap');
+  unmount();
+  expect(document.title).toBe('Workspace | Maap');
+});
+
 test('renders zero error count without hyperlinking to Setup or Errors', () => {
   summaryState.data = { summary: { users: 0, mostUsedSdk: null, errors: 0 } };
 

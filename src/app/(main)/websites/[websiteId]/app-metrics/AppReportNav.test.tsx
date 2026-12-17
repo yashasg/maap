@@ -298,10 +298,13 @@ test.each(['', '&testMode=true'])('reuses a fresh overview summary for date=7day
     first.unmount();
     mockUseAnalyticsQuery.mockClear();
 
-    const second = render(<AppReportHeader websiteId="app" name="Field Notes" summaryOnly />, {
-      queryClient,
-      route: `/websites/app/app-reports/versions?date=7day${mode}`,
-    });
+    const second = render(
+      <AppReportHeader websiteId="app" name="Field Notes" screen="versions" />,
+      {
+        queryClient,
+        route: `/websites/app/app-reports/versions?date=7day${mode}`,
+      },
+    );
     const header = screen.getByRole('banner');
     expect(within(header).getByText('42')).toBeVisible();
     expect(within(header).getByText('Kotlin')).toBeVisible();
@@ -321,7 +324,7 @@ test.each(['', '&testMode=true'])('reuses a fresh overview summary for date=7day
     mockUseAnalyticsQuery.mockClear();
 
     // The other mode must not reuse this overview.
-    render(<AppReportHeader websiteId="app" name="Field Notes" summaryOnly />, {
+    render(<AppReportHeader websiteId="app" name="Field Notes" screen="versions" />, {
       queryClient,
       route: `/websites/app/app-reports/versions?date=7day${mode ? '' : '&testMode=true'}`,
     });

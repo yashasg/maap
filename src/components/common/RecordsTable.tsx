@@ -4,6 +4,7 @@ import styles from './RecordsTable.module.css';
 export interface RecordColumn<T> {
   id: string;
   label?: ReactNode;
+  ariaLabel?: string;
   render: (row: T, index: number) => ReactNode;
   width?: string;
   align?: 'start' | 'center' | 'end';
@@ -57,8 +58,8 @@ export function RecordsTable<T>({
     >
       <thead>
         <tr className={styles.row}>
-          {columns.map(({ id, label, align }) => (
-            <th key={id} scope="col" style={align && { textAlign: align }}>
+          {columns.map(({ id, label, ariaLabel, align }) => (
+            <th key={id} scope="col" aria-label={ariaLabel} style={align && { textAlign: align }}>
               {label}
             </th>
           ))}
