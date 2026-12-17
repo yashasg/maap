@@ -2,6 +2,8 @@ import { beforeEach, expect, test, vi } from 'vitest';
 import { WebsiteContext } from '@/app/(main)/websites/WebsiteProvider';
 import { getTestRouter } from '@/test/navigation';
 import { createTestQueryClient, render, screen, waitFor, within } from '@/test/render';
+import ar from '../../../../../../public/intl/messages/ar-SA.json';
+import de from '../../../../../../public/intl/messages/de-DE.json';
 import { WebsiteControls } from '../WebsiteControls';
 import { AppReportHeader } from './AppReportHeader';
 import { AppReportNav, WebsiteReportNav } from './AppReportNav';
@@ -137,6 +139,31 @@ test('the app identity and real summary precede the report navigation', () => {
   expect(within(header).queryByRole('link')).not.toBeInTheDocument();
   expect(header.nextElementSibling).toBe(screen.getByRole('navigation', { name: 'App reports' }));
 });
+
+test.each([
+  ['de-DE', de, 'App-Berichte', 'Kennzahlen', 'Berichte: Kennzahlen', 'Versionen'],
+  ['ar-SA', ar, 'تقارير التطبيق', 'المقاييس', 'تقارير المقاييس', 'الإصدارات'],
+] as const)(
+  'keeps %s navigation and active links localized and scoped',
+  (locale, messages, reports, metrics, group, versions) => {
+    render(
+      <AppReportNav websiteId="app" screen="versions">
+        Report
+      </AppReportNav>,
+      {
+        locale,
+        messages,
+        route: '/websites/app/app-reports/versions?testMode=true',
+      },
+    );
+    const tabs = within(screen.getByRole('navigation', { name: reports }));
+    expect(tabs.getByRole('link', { name: metrics })).toHaveAttribute('aria-current', 'location');
+    const side = within(screen.getByRole('navigation', { name: group }));
+    const active = side.getByRole('link', { name: versions });
+    expect(active).toHaveAttribute('aria-current', 'page');
+    expect(active).toHaveAttribute('href', '/websites/app/app-reports/versions?testMode=true');
+  },
+);
 
 test('every Metrics sidebar item is a scoped link that preserves Test Mode and date', () => {
   const team = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';

@@ -1,6 +1,6 @@
 'use client';
 import { Dropdown, Menu } from '@grafana/ui';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { type ReactNode, useLayoutEffect, useRef } from 'react';
 import Link from '@/components/common/Link';
 import { useMessages, useNavigation, useWebsiteNavItems } from '@/components/hooks';
@@ -150,6 +150,8 @@ function ReportNav({
 }) {
   const { router } = useNavigation();
   const t = useTranslations('appReportsNav');
+  const locale = useLocale();
+  const reportLanguage = manageItems ? t('language') : undefined;
   const activeGroup = groups.find(group => group.items.some(item => item.id === selectedKey));
   const activeManageItem = manageItems?.find(item => item.id === selectedKey);
   const siblings = activeGroup?.items ?? [];
@@ -179,7 +181,7 @@ function ReportNav({
   return (
     <div className={styles.shell}>
       {header}
-      <nav className={styles.tabs} aria-label={navigationLabel}>
+      <nav className={styles.tabs} aria-label={navigationLabel} lang={reportLanguage}>
         <div ref={tabs} className={styles.tabsTrack}>
           {groups.map(group => {
             const item = group.items.find(item => item.id === selectedKey) ?? group.items[0];
@@ -214,6 +216,7 @@ function ReportNav({
             >
               <button
                 type="button"
+                lang={locale}
                 aria-haspopup="menu"
                 className={styles.manageTrigger}
                 aria-current={activeManageItem ? 'location' : undefined}
@@ -231,6 +234,7 @@ function ReportNav({
         {hasSidebar && (
           <nav
             ref={side}
+            lang={reportLanguage}
             aria-label={t('section-navigation', { group: activeGroup.label })}
             className={styles.side}
           >

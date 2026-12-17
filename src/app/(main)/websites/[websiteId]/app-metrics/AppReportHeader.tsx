@@ -15,6 +15,7 @@ import { useWebsiteStatsQuery } from '@/components/hooks/queries/useWebsiteStats
 import { serializeAnalyticsQuery } from '@/lib/analytics-query';
 import { formatLongNumber } from '@/lib/format';
 import styles from './AppReports.module.css';
+import { reportValue, useReportCount } from './overview/useOverview';
 import { type AppReport, reportLabelKey } from './sections';
 
 const SUMMARY_STALE_TIME = 60_000;
@@ -94,13 +95,12 @@ export function AppReportHeader({
   const scopeParts = [
     formatScopeRange(startDate, endDate, timezone, locale),
     formatTimezoneLabel(timezone, locale),
-    testMode ? t('scope-test') : t('scope-release'),
   ].filter(Boolean);
 
   return (
     <header>
       {testMode && (
-        <div role="status" data-scope="test" className={styles.testBanner}>
+        <div role="status" data-scope="test" className={styles.testBanner} lang={t('language')}>
           <strong>{t('test-banner-title')}</strong>
           <span>{t('test-banner-detail')}</span>
           <Button
@@ -127,7 +127,11 @@ export function AppReportHeader({
             <Text element="h1" variant="h4" weight="medium">
               {name}
             </Text>
-            {nativeApp && screen === 'overview' && <Text color="secondary">{report}</Text>}
+            {nativeApp && screen === 'overview' && (
+              <Text color="secondary" lang={t('language')}>
+                {report}
+              </Text>
+            )}
           </Stack>
           <Text
             element="p"
@@ -136,7 +140,8 @@ export function AppReportHeader({
             color={testMode ? 'warning' : 'secondary'}
             weight={testMode ? 'medium' : 'regular'}
           >
-            {scopeParts.join(' · ')}
+            {scopeParts.join(' · ')} ·{' '}
+            <span lang={t('language')}>{t(testMode ? 'scope-test' : 'scope-release')}</span>
           </Text>
         </Stack>
         {showSummary &&
@@ -182,6 +187,7 @@ function WebsiteSummary({ websiteId }: { websiteId: string }) {
 
 function AppSummary({ websiteId, summaryOnly }: { websiteId: string; summaryOnly: boolean }) {
   const t = useTranslations('appReportsNav');
+  const count = useReportCount();
   const queryClient = useQueryClient();
   const { startAt, endAt, timezone, unit } = useDateParameters();
   const filters = useFilterParameters({ includePagination: false });
@@ -219,7 +225,7 @@ function AppSummary({ websiteId, summaryOnly }: { websiteId: string; summaryOnly
 
   if (error) {
     return (
-      <div role="status" className={styles.summaryError}>
+      <div role="status" className={styles.summaryError} lang={t('language')}>
         <span>{t('summary-error-detail')}</span>
         <Button variant="secondary" disabled={isFetching} onClick={() => refetch()}>
           {t('retry')}
@@ -229,7 +235,7 @@ function AppSummary({ websiteId, summaryOnly }: { websiteId: string; summaryOnly
   }
 
   return (
-    <dl aria-busy={!summary}>
+    <dl aria-busy={!summary} lang={t('language')}>
       <div>
         <dt title={t('users-definition')}>
           {t('users')}
@@ -237,20 +243,18 @@ function AppSummary({ websiteId, summaryOnly }: { websiteId: string; summaryOnly
             {t('users-definition')}
           </Text>
         </dt>
-        <dd>{summary ? formatLongNumber(summary.users) : '—'}</dd>
+        <dd>{summary ? count(summary.users) : '—'}</dd>
       </div>
       <div>
         <dt>{t('most-used-sdk')}</dt>
-        <dd>{summary ? (summary.mostUsedSdk ?? t('unknown')) : '—'}</dd>
+        <dd>
+          <bdi>{summary ? reportValue(summary.mostUsedSdk, t('unknown')) : '—'}</bdi>
+        </dd>
       </div>
       <div>
         <dt>{t('errors')}</dt>
         <dd>
-          {!summary
-            ? '—'
-            : summary.errors != null
-              ? formatLongNumber(summary.errors)
-              : t('not-available')}
+          {!summary ? '—' : summary.errors != null ? count(summary.errors) : t('not-available')}
         </dd>
       </div>
     </dl>

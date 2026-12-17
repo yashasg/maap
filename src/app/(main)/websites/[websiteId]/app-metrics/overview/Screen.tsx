@@ -16,12 +16,13 @@ import {
   useTheme2,
 } from '@grafana/ui';
 import { endOfDay, isValid, parseISO } from 'date-fns';
-import { useLocale, useTranslations } from 'next-intl';
+import { useFormatter, useLocale, useTranslations } from 'next-intl';
 import {
   type CSSProperties,
   cloneElement,
   type KeyboardEvent,
   type PointerEvent,
+  useCallback,
   useId,
   useMemo,
   useRef,
@@ -43,8 +44,10 @@ import styles from './Overview.module.css';
 import {
   type AppOverviewData,
   type BreakdownValue,
+  reportValue,
   type useOverview,
   useOverviewZoom,
+  useReportCount,
 } from './useOverview';
 
 function useDayFormat(includeYear: boolean) {
@@ -94,29 +97,11 @@ function periodDays({ dailyUsers, range }: AppOverviewData) {
   };
 }
 
-function formatDeltaSummary(current: number, previous: number, compareLabel: string) {
-  const diff = current - previous;
-  const sign = diff > 0 ? '+' : '';
-  const prefix = compareLabel ? ` in ${compareLabel}` : '';
-  if (previous === 0) {
-    return diff === 0
-      ? `No change vs 0${prefix}`
-      : `${sign}${formatLongNumber(diff)} vs 0${prefix}`;
-  }
-  const pct = (diff / previous) * 100;
-  return `${sign}${pct.toFixed(1)}% (${sign}${formatLongNumber(diff)} vs ${formatLongNumber(previous)}${prefix})`;
-}
-
-function formatPercentChange(current: number, previous: number) {
-  const diff = current - previous;
-  const sign = diff > 0 ? '+' : '';
-  if (previous === 0) return diff === 0 ? '0%' : `${sign}${formatLongNumber(diff)}`;
-  return `${sign}${((diff / previous) * 100).toFixed(1)}%`;
-}
-
-function identityUnit(count: number) {
-  return count === 1 ? 'app identity' : 'app identities';
-}
+const percentFormat = {
+  style: 'percent',
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+} as const;
 
 const panel = {
   backgroundColor: 'primary',
@@ -205,6 +190,7 @@ function DailyUsersChart({
   const commitZoom = useOverviewZoom();
   const locale = useLocale();
   const count = useMemo(() => new Intl.NumberFormat(locale).format, [locale]);
+  const format = useFormatter();
   const [dialog, setDialog] = useState<'view' | 'inspect' | null>(null);
   const [hidden, setHidden] = useState<'current' | 'comparison' | null>(null);
   const [activeIndex, setActiveIndex] = useState(-1);
@@ -260,7 +246,7 @@ function DailyUsersChart({
           t('daily-comparison', {
             date: compareDate,
             count: count(previous),
-            delta: `${diff > 0 ? '+' : ''}${count(diff)}`,
+            delta: format.number(diff, { signDisplay: 'exceptZero' }),
           }),
         );
       } else if (showComparison) {
@@ -293,6 +279,7 @@ function DailyUsersChart({
     annotationsByDate,
     formatDate,
     count,
+    format,
     max,
     t,
   ]);
@@ -506,7 +493,9 @@ function DailyUsersChart({
               className={styles.yAxisLabel}
               style={{ bottom: `${(tick / max) * 100}%` }}
             >
-              {formatLongNumber(tick)}
+              {locale === 'en-US'
+                ? formatLongNumber(tick)
+                : format.number(tick, { notation: 'compact', maximumSignificantDigits: 3 })}
             </span>
           ))}
         </div>
@@ -630,10 +619,7 @@ function DailyUsersChart({
           </ul>
         )}
         {(hasCompare || matchedAnnotations.length > 0) && (
-          <p className={styles.causalityNote}>
-            A change after a release or across periods shows timing, not proof the release caused
-            it.
-          </p>
+          <p className={styles.causalityNote}>{t('causality')}</p>
         )}
       </div>
     </div>
@@ -681,7 +667,7 @@ function DailyUsersChart({
           title={dialog === 'view' ? t('daily-title') : t('inspect-data')}
           onDismiss={() => setDialog(null)}
         >
-          <div className={styles.screen}>
+          <div className={styles.screen} lang={t('language')}>
             <Text color="secondary">
               {t(testMode ? 'scope-test' : 'scope-release')} · {timezone} · {currentPeriodLabel}
             </Text>
@@ -760,7 +746,7 @@ function Fact({
         {label}
       </Text>
       <Text variant={text ? 'h5' : 'h1'} weight="medium" tabular={!text}>
-        {value}
+        {text ? <bdi>{value}</bdi> : value}
       </Text>
       {delta && (
         <Text variant="bodySmall" weight="medium" tabular dir="auto">
@@ -806,10 +792,11 @@ function SegmentedControl<T extends string>({
 }
 
 function Breakdown({ values, total }: { values: BreakdownValue[]; total: number }) {
+  const t = useTranslations('appReportsNav');
+  const count = useReportCount();
+  const format = useFormatter();
   if (!values.length || !Number.isFinite(total) || total <= 0) {
-    return (
-      <EmptyState variant="not-found" hideImage message="No app identity data for this period" />
-    );
+    return <EmptyState variant="not-found" hideImage message={t('no-identities')} />;
   }
 
   return (
@@ -821,10 +808,13 @@ function Breakdown({ values, total }: { values: BreakdownValue[]; total: number 
         return (
           <div className={styles.breakdownRow} key={item.value}>
             <div className={styles.breakdownLabel}>
-              <span dir="auto">{item.value}</span>
+              <span dir="auto">{reportValue(item.value, t('unknown'))}</span>
               <strong dir="auto">
-                {formatLongNumber(safeUsers)} {identityUnit(safeUsers)} · {rawPct.toFixed(1)}% of
-                selected range
+                {t('version-share', {
+                  count: safeUsers,
+                  users: count(safeUsers),
+                  percent: format.number(safeUsers / total, percentFormat),
+                })}
               </strong>
             </div>
             <div className={styles.track}>
@@ -863,7 +853,10 @@ interface OverviewProps {
 }
 
 export default function Screen({ websiteId, report }: OverviewProps) {
-  const t = useTranslations();
+  const t = useTranslations('appReportsNav');
+  const label = useTranslations('label');
+  const format = useFormatter();
+  const count = useReportCount();
   const { query: navQuery, renderUrl } = useNavigation();
   const { startAt, endAt, startDate, endDate, timezone } = report.dates;
   const { query, compareQuery, compareMode, isComparing, refresh, refreshing } = report;
@@ -922,11 +915,41 @@ export default function Screen({ websiteId, report }: OverviewProps) {
     return first === last ? formatDate(first) : `${formatDate(first)} – ${formatDate(last)}`;
   };
   const currentPeriodLabel = periodLabel(current);
-  const compareKindLabel = t(
-    compareMode === 'yoy' ? 'label.previous-year' : 'label.previous-period',
-  );
+  const compareKindLabel = label(compareMode === 'yoy' ? 'previous-year' : 'previous-period');
   const compareRange = comparison && periodLabel(comparison);
   const comparePeriodLabel = compareRange || compareKindLabel;
+
+  const change = useCallback(
+    (current: number, previous: number) => {
+      if (previous === 0) {
+        return current === 0
+          ? format.number(0, { style: 'percent' })
+          : count(current, 'exceptZero');
+      }
+      return format.number((current - previous) / previous, {
+        ...percentFormat,
+        signDisplay: 'exceptZero',
+      });
+    },
+    [format, count],
+  );
+  const delta = (current: number, previous: number) => {
+    const difference = count(current - previous, 'exceptZero');
+    const period = comparePeriodLabel;
+    if (previous === 0) {
+      return t(current === 0 ? 'delta-unchanged' : 'delta-zero', {
+        difference,
+        zero: count(0),
+        period,
+      });
+    }
+    return t('delta', {
+      change: change(current, previous),
+      difference,
+      previous: count(previous),
+      period,
+    });
+  };
 
   const reportHref = (slug: string) =>
     renderUrl(`/websites/${websiteId}/app-reports/${slug}`, {
@@ -941,19 +964,33 @@ export default function Screen({ websiteId, report }: OverviewProps) {
     if (compareData) {
       items.push({
         id: 'compare',
-        text: `App identities moved from ${formatLongNumber(compareData.summary.users)} to ${formatLongNumber(data.summary.users)} (${formatPercentChange(data.summary.users, compareData.summary.users)}) and events moved from ${formatLongNumber(compareData.summary.events)} to ${formatLongNumber(data.summary.events)} (${formatPercentChange(data.summary.events, compareData.summary.events)}) vs ${comparePeriodLabel}.`,
-        linkLabel: 'Explore recent events',
+        text: t('insight-comparison', {
+          previousUsers: count(compareData.summary.users),
+          users: count(data.summary.users),
+          userChange: change(data.summary.users, compareData.summary.users),
+          previousEvents: count(compareData.summary.events),
+          events: count(data.summary.events),
+          eventChange: change(data.summary.events, compareData.summary.events),
+          period: comparePeriodLabel,
+        }),
+        linkLabel: t('explore-events'),
         href: reportHref('recent-events'),
       });
     }
 
     const topVersion = data.dimensions.appVersion[0];
     if (topVersion && data.summary.users > 0) {
-      const share = ((topVersion.users / data.summary.users) * 100).toFixed(1);
       items.push({
         id: 'version',
-        text: `App version ${topVersion.value} accounts for ${formatLongNumber(topVersion.users)} of ${formatLongNumber(data.summary.users)} ${identityUnit(data.summary.users)} (${share}%) in ${currentPeriodLabel || 'the selected range'}.`,
-        linkLabel: 'Inspect Versions',
+        text: t('insight-version', {
+          version: reportValue(topVersion.value, t('unknown')),
+          users: count(topVersion.users),
+          total: count(data.summary.users),
+          count: data.summary.users,
+          percent: format.number(topVersion.users / data.summary.users, percentFormat),
+          period: currentPeriodLabel || t('selected-range'),
+        }),
+        linkLabel: t('inspect-versions'),
         href: reportHref('versions'),
       });
     }
@@ -964,8 +1001,14 @@ export default function Screen({ websiteId, report }: OverviewProps) {
     if (activeCohort && activeCohort.percentage != null) {
       items.push({
         id: 'retention',
-        text: `Day ${activeCohort.day} retention is ${activeCohort.percentage.toFixed(1)}% (${formatLongNumber(activeCohort.returningUsers)} of ${formatLongNumber(activeCohort.eligibleUsers)} eligible identities returned).`,
-        linkLabel: 'Open Retention',
+        text: t('insight-retention', {
+          day: activeCohort.day,
+          percent: format.number(activeCohort.percentage / 100, percentFormat),
+          returned: count(activeCohort.returningUsers),
+          eligible: count(activeCohort.eligibleUsers),
+          count: activeCohort.eligibleUsers,
+        }),
+        linkLabel: t('open-retention'),
         href: reportHref('retention'),
       });
     }
@@ -973,8 +1016,11 @@ export default function Screen({ websiteId, report }: OverviewProps) {
     if (data.summary.errors != null && data.summary.errors > 0) {
       items.push({
         id: 'errors',
-        text: `${formatLongNumber(data.summary.errors)} errors were recorded in this range.`,
-        linkLabel: 'Review Errors',
+        text: t('insight-errors', {
+          errors: count(data.summary.errors),
+          count: data.summary.errors,
+        }),
+        linkLabel: t('review-errors'),
         href: reportHref('errors'),
       });
     }
@@ -982,14 +1028,26 @@ export default function Screen({ websiteId, report }: OverviewProps) {
     if (testMode) {
       items.push({
         id: 'test-mode',
-        text: 'Test Mode is active — verify incoming SDK signals before shipping to release.',
-        linkLabel: 'Open Recent Events',
+        text: t('insight-test'),
+        linkLabel: t('open-events'),
         href: reportHref('recent-events'),
       });
     }
 
     return items;
-  }, [data, compareData, comparePeriodLabel, currentPeriodLabel, testMode, websiteId, renderUrl]);
+  }, [
+    data,
+    compareData,
+    comparePeriodLabel,
+    currentPeriodLabel,
+    testMode,
+    websiteId,
+    renderUrl,
+    t,
+    count,
+    change,
+    format,
+  ]);
 
   return (
     <section
@@ -997,37 +1055,30 @@ export default function Screen({ websiteId, report }: OverviewProps) {
       data-overview-layout={layout}
       data-comparing={isComparing}
       data-scope={testMode ? 'test' : 'release'}
-      aria-label="Overview"
+      aria-label={t('Overview')}
+      lang={t('language')}
     >
       {settingsQuery.error && !settingsQuery.isLoading && (
         <RetryNotice
-          message={t(
-            settingsQuery.data
-              ? 'appReportsNav.settings-stale'
-              : 'appReportsNav.settings-unavailable',
-          )}
+          message={t(settingsQuery.data ? 'settings-stale' : 'settings-unavailable')}
           busy={settingsQuery.isFetching}
           onRetry={() => settingsQuery.refetch()}
         />
       )}
 
       {data && query.error && (
-        <RetryNotice
-          message={t('appReportsNav.overview-stale')}
-          busy={refreshing}
-          onRetry={refresh}
-        />
+        <RetryNotice message={t('overview-stale')} busy={refreshing} onRetry={refresh} />
       )}
       {data && annotationsQuery.error && (
         <RetryNotice
-          message={t('appReportsNav.markers-unavailable')}
+          message={t('markers-unavailable')}
           busy={annotationsQuery.isFetching}
           onRetry={() => annotationsQuery.refetch()}
         />
       )}
       {isComparing && compareQuery.error && !query.error && data && (
         <RetryNotice
-          message={t('appReportsNav.comparison-unavailable')}
+          message={t('comparison-unavailable')}
           busy={compareQuery.isFetching}
           onRetry={() => compareQuery.refetch()}
         />
@@ -1038,21 +1089,21 @@ export default function Screen({ websiteId, report }: OverviewProps) {
           variant="error"
           action={
             <Button disabled={query.isFetching} onClick={() => query.refetch()}>
-              {t('appReportsNav.retry')}
+              {t('retry')}
             </Button>
           }
         >
           <Text element="h2" variant="h5" weight="bold">
-            Couldn’t load Overview
+            {t('overview-error')}
           </Text>
           <Text element="p" weight="medium">
-            Selected scope: {currentPeriodLabel} · {timezone} ·{' '}
-            {t(testMode ? 'appReportsNav.scope-test' : 'appReportsNav.scope-release')}
+            {t('selected-scope', {
+              period: currentPeriodLabel,
+              timezone,
+              scope: t(testMode ? 'scope-test' : 'scope-release'),
+            })}
           </Text>
-          <Text element="p">
-            The analytics service may be temporarily unavailable, your session may have expired, or
-            the selected date range timed out.
-          </Text>
+          <Text element="p">{t('overview-error-detail')}</Text>
         </Banner>
       ) : (
         <Stack
@@ -1068,51 +1119,37 @@ export default function Screen({ websiteId, report }: OverviewProps) {
             <>
               <div className={styles.metricStrip}>
                 <Fact
-                  label="Total app identities"
-                  value={formatLongNumber(data.summary.users)}
+                  label={t('total-identities')}
+                  value={count(data.summary.users)}
                   delta={
-                    compareData
-                      ? formatDeltaSummary(
-                          data.summary.users,
-                          compareData.summary.users,
-                          comparePeriodLabel,
-                        )
-                      : undefined
+                    compareData ? delta(data.summary.users, compareData.summary.users) : undefined
                   }
-                  detail="Distinct clientUser IDs in selected range"
+                  detail={t('total-definition')}
                 />
                 <Fact
-                  label="App identities in the last hour"
-                  value={formatLongNumber(data.summary.usersLastHour)}
-                  detail="Rolling 60 minutes · distinct clientUser IDs"
+                  label={t('hour-identities')}
+                  value={count(data.summary.usersLastHour)}
+                  detail={t('hour-definition')}
                 />
                 <Fact
-                  label="Events"
-                  value={formatLongNumber(data.summary.events)}
+                  label={t('events')}
+                  value={count(data.summary.events)}
                   delta={
-                    compareData
-                      ? formatDeltaSummary(
-                          data.summary.events,
-                          compareData.summary.events,
-                          comparePeriodLabel,
-                        )
-                      : undefined
+                    compareData ? delta(data.summary.events, compareData.summary.events) : undefined
                   }
-                  detail="All SDK signals (lifecycle, custom, and error) in selected range"
+                  detail={t('events-definition')}
                 />
                 <Fact
-                  label={t('appReportsNav.errors')}
+                  label={t('errors')}
                   text={data.summary.errors == null}
                   value={
-                    data.summary.errors == null
-                      ? t('appReportsNav.not-available')
-                      : formatLongNumber(data.summary.errors)
+                    data.summary.errors == null ? t('not-available') : count(data.summary.errors)
                   }
                 />
                 <Fact
-                  label={t('appReportsNav.most-used-sdk')}
+                  label={t('most-used-sdk')}
                   text
-                  value={data.summary.mostUsedSdk ?? t('appReportsNav.unknown')}
+                  value={reportValue(data.summary.mostUsedSdk, t('unknown'))}
                 />
               </div>
 
@@ -1133,21 +1170,25 @@ export default function Screen({ websiteId, report }: OverviewProps) {
               <div className={styles.detailGrid}>
                 <Box {...panel}>
                   <div>
-                    <PanelTitle title="App Identity Retention" testMode={testMode} />
+                    <PanelTitle title={t('retention-title')} testMode={testMode} />
                     <Text color="secondary" variant="bodySmall">
-                      New app identities returning on the exact day; cohorts are eligible only when
-                      first-seen day + N falls inside the selected range.
+                      {t('retention-definition')}
                     </Text>
                   </div>
                   <div className={styles.retention}>
                     {data.retention.map(item => (
                       <div className={styles.retentionRow} key={item.day}>
                         <div className={styles.retentionLabel}>
-                          <span>Day {item.day}</span>
+                          <span>{t('retention-day', { day: item.day })}</span>
                           <strong dir="auto">
                             {item.eligibleUsers > 0 && item.percentage != null
-                              ? `${formatLongNumber(item.returningUsers)} of ${formatLongNumber(item.eligibleUsers)} identities returned · ${item.percentage.toFixed(1)}%`
-                              : '0 eligible identities · —'}
+                              ? t('retention-result', {
+                                  returned: count(item.returningUsers),
+                                  eligible: count(item.eligibleUsers),
+                                  count: item.eligibleUsers,
+                                  percent: format.number(item.percentage / 100, percentFormat),
+                                })
+                              : t('retention-none')}
                           </strong>
                         </div>
                         <div className={styles.track}>
@@ -1162,20 +1203,20 @@ export default function Screen({ websiteId, report }: OverviewProps) {
                   </div>
                   {!data.retention.some(item => item.eligibleUsers > 0) && (
                     <Text color="secondary" variant="bodySmall">
-                      The selected range has no app identity cohort old enough to measure.
+                      {t('retention-empty')}
                     </Text>
                   )}
                 </Box>
 
                 <Box {...panel}>
                   <div className={styles.panelHeading}>
-                    <PanelTitle title="App Versions" testMode={testMode} />
+                    <PanelTitle title={t('app-versions')} testMode={testMode} />
                     <SegmentedControl
-                      label={t('appReportsNav.app-version-grouping')}
+                      label={t('app-version-grouping')}
                       value={appMode}
                       options={[
-                        { value: 'versions', label: t('appReportsNav.versions') },
-                        { value: 'builds', label: t('appReportsNav.builds') },
+                        { value: 'versions', label: t('versions') },
+                        { value: 'builds', label: t('builds') },
                       ]}
                       onChange={setAppMode}
                     />
@@ -1192,13 +1233,13 @@ export default function Screen({ websiteId, report }: OverviewProps) {
 
                 <Box {...panel}>
                   <div className={styles.panelHeading}>
-                    <PanelTitle title="System Versions" testMode={testMode} />
+                    <PanelTitle title={t('system-versions')} testMode={testMode} />
                     <SegmentedControl
-                      label={t('appReportsNav.system-version-grouping')}
+                      label={t('system-version-grouping')}
                       value={systemMode}
                       options={[
-                        { value: 'major', label: t('appReportsNav.major') },
-                        { value: 'minor', label: t('appReportsNav.minor') },
+                        { value: 'major', label: t('major') },
+                        { value: 'minor', label: t('minor') },
                       ]}
                       onChange={setSystemMode}
                     />
@@ -1207,11 +1248,11 @@ export default function Screen({ websiteId, report }: OverviewProps) {
                 </Box>
               </div>
 
-              <Box {...panel} element="section" aria-label="What changed and next to investigate">
+              <Box {...panel} element="section" aria-label={t('insights-title')}>
                 <div>
-                  <PanelTitle title="What changed &amp; next to investigate" testMode={testMode} />
+                  <PanelTitle title={t('insights-title')} testMode={testMode} />
                   <Text color="secondary" variant="body">
-                    Observed signals from this Overview range with direct report links.
+                    {t('insights-description')}
                   </Text>
                 </div>
                 {synthesisItems.length > 0 ? (
@@ -1228,15 +1269,15 @@ export default function Screen({ websiteId, report }: OverviewProps) {
                 ) : (
                   <p className={styles.synthesisEmpty}>
                     {data.summary.users || data.summary.events
-                      ? t('appReportsNav.no-overview-insights')
-                      : t('appReportsNav.no-overview-activity')}
+                      ? t('no-overview-insights')
+                      : t('no-overview-activity')}
                   </p>
                 )}
-                <nav className={styles.synthesisLinks} aria-label="Next investigation reports">
-                  <Link href={reportHref('recent-events')}>Explore</Link>
-                  <Link href={reportHref('devices')}>Metrics</Link>
-                  <Link href={reportHref('retention')}>Customers</Link>
-                  <Link href={reportHref('versions')}>Versions</Link>
+                <nav className={styles.synthesisLinks} aria-label={t('insights-nav')}>
+                  <Link href={reportHref('recent-events')}>{t('Explore')}</Link>
+                  <Link href={reportHref('devices')}>{t('Metrics')}</Link>
+                  <Link href={reportHref('retention')}>{t('Customers')}</Link>
+                  <Link href={reportHref('versions')}>{t('versions')}</Link>
                 </nav>
               </Box>
             </>

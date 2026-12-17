@@ -5,6 +5,8 @@ import { themes } from '@/app/GrafanaTheme';
 import { SpaNavigationContext } from '@/components/hooks/useNavigation';
 import { getTestRouter, setTestUrl } from '@/test/navigation';
 import { render, screen, within } from '@/test/render';
+import ar from '../../../../../../../public/intl/messages/ar-SA.json';
+import de from '../../../../../../../public/intl/messages/de-DE.json';
 import { AppReportControls } from '../AppReportControls';
 import Screen from './Screen';
 import { useOverview } from './useOverview';
@@ -285,6 +287,66 @@ test('renders standardized app-identity metrics, events definition, cohort count
   expect(screen.queryByText(/^Sessions$/)).not.toBeInTheDocument();
 });
 
+test.each([
+  [
+    'de-DE',
+    de,
+    'Übersicht',
+    'App-Identitäten insgesamt',
+    'Täglich aktive App-Identitäten',
+    '1 App-Identität',
+    '2 App-Identitäten',
+    '66,7',
+    'Versionen prüfen',
+  ],
+  [
+    'ar-SA',
+    ar,
+    'نظرة عامة',
+    'إجمالي هويات التطبيق',
+    'هويات التطبيق النشطة يوميًا',
+    'هوية تطبيق واحدة (١)',
+    'هويتا تطبيق (٢)',
+    '٦٦٫٧',
+    'فحص الإصدارات',
+  ],
+] as const)(
+  'localizes %s definitions, chart counts, comparison, and investigation links',
+  (locale, messages, overview, total, daily, one, two, share, versions) => {
+    render(<OverviewScreen websiteId="website-1" />, {
+      locale,
+      messages,
+      route: '/websites/website-1?date=7day&testMode=true&compare=prev',
+    });
+    const report = screen.getByRole('region', { name: overview });
+    expect(report).toHaveAttribute('data-scope', 'test');
+    expect(report).not.toHaveTextContent(
+      /App identities|selected range|previous period|eligible identities|release caused|app version |Test Mode/i,
+    );
+    expect(screen.getByText(total).parentElement).toHaveTextContent('clientUser');
+    expect(screen.getByText('TelemetryDeckSwift')).toBeVisible();
+    const chart = within(screen.getByRole('listbox', { name: daily }));
+    const points = chart.getAllByRole('option');
+    expect(points[0].getAttribute('aria-label')).toContain(one);
+    expect(points[1].getAttribute('aria-label')).toContain(two);
+    const link = screen.getByRole('link', { name: versions });
+    expect(link.parentElement).toHaveTextContent(share);
+    expect(link.parentElement).toHaveTextContent('2.0.0');
+    expect(link).toHaveAttribute(
+      'href',
+      '/websites/website-1/app-reports/versions?date=7day&testMode=true&compare=prev',
+    );
+  },
+);
+
+test('marks English Overview fallback passages for speech in untranslated locales', () => {
+  render(<OverviewScreen websiteId="website-1" />, { locale: 'fr-FR' });
+  expect(screen.getByText(/New app identities returning/).closest('[lang]')).toHaveAttribute(
+    'lang',
+    'en',
+  );
+});
+
 test('repeats Test data scope badge in every chart and card header when Test Mode is active', () => {
   render(<OverviewScreen websiteId="website-1" />, {
     route: '/websites/website-1?testMode=true',
@@ -521,14 +583,15 @@ test('shows exact localized counts and distinct years in the readout and table',
   overviewState.days = [{ x: '2027-11-15', y: 12345 }];
   const { user } = render(<OverviewScreen websiteId="website-1" />, {
     locale: 'de-DE',
+    messages: de,
     route: '/websites/website-1?date=7day&compare=yoy',
   });
-  const legend = screen.getByRole('group', { name: 'Chart series' });
+  const legend = screen.getByRole('group', { name: 'Datenreihen' });
   expect(legend).toHaveTextContent('2027');
   expect(legend).toHaveTextContent('2026');
   act(() => screen.getByRole('listbox').focus());
   expect(screen.getByRole('status')).toHaveTextContent(/2027: 12\.345 .*2026: 1/);
-  await user.click(screen.getByText('View daily data table'));
+  await user.click(screen.getByText('Tagesdaten als Tabelle anzeigen'));
   expect(within(screen.getByRole('table')).getByText('12.345')).toBeVisible();
 });
 
