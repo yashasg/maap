@@ -209,6 +209,14 @@ test.describe('touch report navigation', () => {
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
         true,
       );
+
+      const banner = page.getByRole('banner');
+      await expect(banner.getByRole('button', { name: 'Teams: reader' })).toBeInViewport();
+      await expect(banner.getByRole('button', { name: 'Profile: reader' })).toBeInViewport();
+      const scaled = await page.addStyleTag({ content: 'html { font-size: 175% }' });
+      const appName = banner.getByText('Navigation fixture', { exact: true });
+      expect(await appName.evaluate(el => el.clientWidth)).toBeGreaterThanOrEqual(64);
+      await scaled.evaluate(el => el.remove());
     }
   });
 });
