@@ -12,6 +12,7 @@ import {
   useTimezone,
   useUserWebsitesQuery,
 } from '@/components/hooks';
+import { useDebounce } from '@/components/hooks/useDebounce';
 import {
   Apple,
   ChevronDown,
@@ -110,13 +111,17 @@ function WorkspaceHome({ navigation }: { navigation: ReturnType<typeof useNaviga
             member.userId === user.id &&
             TEAM_ROLE_RANK[member.role] >= TEAM_ROLE_RANK[ROLES.teamMember],
         )));
+  const debouncedSearch = useDebounce(search, 300);
+  const searchReady = !search || search === debouncedSearch;
   const websitesQuery = useUserWebsitesQuery(
     { userId: user.id, teamId },
     { pageSize: 1000, orderBy: 'name', search: search || undefined, page: undefined },
+    { enabled: searchReady },
   );
   const countQuery = useWorkspaceAppCount(user.id, teamId, !!search);
   const response = websitesQuery.data as WebsiteListResponse | undefined;
   const appsReady =
+    searchReady &&
     !!response &&
     !websitesQuery.isLoading &&
     !websitesQuery.isError &&

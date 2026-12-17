@@ -6,6 +6,7 @@ import { useNavigation } from './useNavigation';
 export function usePagedQuery<TData = any, TError = Error>({
   queryKey,
   queryFn,
+  urlPagination = true,
   ...options
 }: Omit<
   UseQueryOptions<PageResult<TData>, TError, PageResult<TData>, readonly unknown[]>,
@@ -13,10 +14,10 @@ export function usePagedQuery<TData = any, TError = Error>({
 > & {
   queryKey: readonly unknown[];
   queryFn: (params?: object) => Promise<PageResult<TData>> | PageResult<TData>;
+  urlPagination?: boolean;
 }): UseQueryResult<PageResult<TData>, TError> {
-  const {
-    query: { page, search, orderBy, sortDescending },
-  } = useNavigation();
+  const { query } = useNavigation();
+  const { page, search, orderBy, sortDescending } = urlPagination ? query : {};
   const { useQuery } = useApi();
 
   return useQuery<PageResult<TData>, TError>({

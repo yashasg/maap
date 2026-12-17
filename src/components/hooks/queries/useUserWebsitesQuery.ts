@@ -6,7 +6,7 @@ import { usePagedQuery } from '../usePagedQuery';
 export function useUserWebsitesQuery(
   { userId, teamId }: { userId?: string; teamId?: string },
   params?: Record<string, any>,
-  options?: ReactQueryOptions,
+  options?: ReactQueryOptions & { urlPagination?: boolean },
 ) {
   const { get } = useApi();
   const { modified } = useModified(`websites`);

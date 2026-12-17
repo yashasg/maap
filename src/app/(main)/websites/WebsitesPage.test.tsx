@@ -33,7 +33,8 @@ vi.mock('@/components/hooks', async () => ({
   useTeamQuery: () => teamQuery(),
   useTimezone: () => ({ timezone: 'UTC', saveTimezone }),
   useMobile: () => ({ isMobile: false }),
-  useUserWebsitesQuery: (_scope, params) => listApps(params),
+  useUserWebsitesQuery: (_scope, params, options) =>
+    options?.enabled === false ? { isPlaceholderData: true } : listApps(params),
 }));
 
 vi.mock('@/components/input/WebsiteDateFilter', () => ({
@@ -158,13 +159,19 @@ test('only claims zero apps after a successful empty list and hides a conflictin
   expect(screen.queryByText('Service is responding')).not.toBeInTheDocument();
 });
 
-test('search reports matches against the workspace and clears only search and paging', async () => {
+test('debounces search results and clears only search and paging', async () => {
   const path = '/teams/abc/websites?date=30day&testMode=true&tag=test';
   const { user, rerender } = render(<WebsitesPage />, { route: `${path}&search=beta` });
   expect(screen.getByText('1 of 2 apps and websites')).toBeVisible();
+  listApps.mockClear();
+  setTestUrl(`${path}&search=mis`);
+  rerender(<WebsitesPage />);
   setTestUrl(`${path}&search=missing&page=2`);
   rerender(<WebsitesPage />);
-  expect(screen.getByText('0 of 2 apps and websites')).toBeVisible();
+  expect(listApps).not.toHaveBeenCalled();
+  expect(screen.getByText('Loading apps…')).toBeVisible();
+  expect(await screen.findByText('0 of 2 apps and websites')).toBeVisible();
+  expect(listApps).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ search: 'missing' }));
   await user.click(screen.getByRole('button', { name: 'Clear search' }));
   expect(getTestRouter().replace).toHaveBeenCalledWith(path);
 });
@@ -258,13 +265,15 @@ test('does not move hidden selections or carry management into a read-only works
   const { user, rerender } = render(<WebsitesPage />, { route: '/websites' });
   await user.click(screen.getByRole('button', { name: 'Select apps' }));
   for (const checkbox of screen.getAllByRole('checkbox')) await user.click(checkbox);
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Folder' }), '');
+  expect(screen.getByRole('button', { name: 'Move' })).toBeEnabled();
   setTestUrl('/websites?search=beta');
   rerender(<WebsitesPage />);
-  expect(screen.getByText('1 selected')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Move' })).toBeDisabled();
+  expect(await screen.findByText('1 selected')).toBeVisible();
   setTestUrl('/websites');
   rerender(<WebsitesPage />);
   expect(screen.getByRole('checkbox', { name: 'Select Alpha' })).not.toBeChecked();
-  await user.selectOptions(screen.getByRole('combobox', { name: 'Folder' }), '');
   await user.click(screen.getByRole('button', { name: 'Move' }));
   expect(moveWebsites).toHaveBeenCalledExactlyOnceWith([
     { websiteId: websites[1].id, folderId: null },
