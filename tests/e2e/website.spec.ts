@@ -190,6 +190,36 @@ test.describe('Website tests', () => {
     }
   });
 
+  test('keeps the selected date and app search readable at double text size', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 844 });
+    await page.route('**/api/**', route => {
+      const path = new URL(route.request().url()).pathname;
+      const json = path.endsWith('/auth/verify')
+        ? { id: 'reader', username: 'reader', role: 'user' }
+        : { data: [], count: 0 };
+      return route.fulfill({ json });
+    });
+    await page.goto('/websites?locale=de-DE&date=24hour');
+    await page.addStyleTag({ content: 'html { font-size: 175% }' });
+    const select = page.getByRole('combobox', { name: 'Datum auswählen' });
+    const search = page.getByRole('searchbox', { name: 'Apps suchen' });
+    await expect(select).toHaveValue('24hour');
+    await page.evaluate(() => document.fonts.ready);
+    for (const control of [select, search]) {
+      const space = await control.evaluate((el: HTMLSelectElement | HTMLInputElement) => {
+        const ctx = document.createElement('canvas').getContext('2d');
+        ctx.font = getComputedStyle(el).font;
+        const text = el instanceof HTMLSelectElement ? el.selectedOptions[0].text : el.placeholder;
+        return el.clientWidth - ctx.measureText(text).width;
+      });
+      expect(space).toBeGreaterThanOrEqual(32);
+    }
+    await page.getByRole('button', { name: 'Mehr Zeiträume' }).click();
+    await expect(select).toHaveValue('24hour');
+    await expect(page.getByRole('button', { name: 'Weniger Zeiträume' })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  });
+
   test('adds a website', async ({ page, request }) => {
     const auth = await loginPage(page, request);
 

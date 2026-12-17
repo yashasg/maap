@@ -279,6 +279,8 @@ test.describe('touch report navigation', () => {
       await page.keyboard.press('Escape');
       await expect(dialog).toBeHidden();
       await expect(inspect).toBeFocused();
+      const table = page.locator('main table');
+      expect(await table.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
       await inspect.press('Enter');
       await expect(
         page.locator('[data-testid="toggletip-content"]').getByRole('dialog'),

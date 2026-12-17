@@ -811,9 +811,8 @@ function FolderCreateButton({
       if (submitted === draftRevision.current) setError(true);
       return;
     }
-    if (submitted !== draftRevision.current) return;
-    setName('');
-    close();
+    setName(current => (current === name ? '' : current));
+    if (submitted === draftRevision.current) close();
   };
 
   return (

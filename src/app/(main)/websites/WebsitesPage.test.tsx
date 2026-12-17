@@ -451,6 +451,26 @@ test('folder errors belong to the submitted draft, including after dismissal and
   expect(field()).toBeValid();
 });
 
+test.each(['', 'Other'])('late folder success clears only the submitted draft: %s', async next => {
+  const pending = Promise.withResolvers();
+  createFolder.mockReturnValueOnce(pending.promise);
+  const { user } = render(<WebsitesPage />);
+  const trigger = screen.getByRole('button', { name: 'New folder' });
+  await user.click(trigger);
+  await user.paste('Trial');
+  await user.keyboard('{Enter}{Escape}');
+  await user.click(trigger);
+  const field = screen.getByLabelText('Folder name');
+  if (next) {
+    await user.clear(field);
+    await user.paste(next);
+  }
+  pending.resolve({ id: 'trial' });
+  await user.tab();
+  expect(field).toBeVisible();
+  expect(field).toHaveValue(next);
+});
+
 test('creates a workspace folder', async () => {
   const { user } = render(<WebsitesPage />);
 

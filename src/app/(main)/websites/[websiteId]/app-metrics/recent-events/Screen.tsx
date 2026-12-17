@@ -209,7 +209,7 @@ function RecentEventsTable(props: Omit<RecordsTableProps<WebsiteEvent>, 'columns
         {
           id: 'location',
           label: t(labels.location),
-          width: 'minmax(160px, 1fr)',
+          width: 'minmax(140px, 1fr)',
           render: (row: WebsiteEvent) => (
             <TypeIcon type="country" value={row.country}>
               {row.city ? `${row.city}, ` : ''}
@@ -220,7 +220,7 @@ function RecentEventsTable(props: Omit<RecordsTableProps<WebsiteEvent>, 'columns
         {
           id: 'environment',
           label: t(labels.environment),
-          width: 'minmax(180px, 1fr)',
+          width: 'minmax(150px, 1fr)',
           render: (row: WebsiteEvent) => (
             <Stack direction="column" gap={0.5} minWidth="0">
               <TypeIcon type="os" value={row.os}>
@@ -239,7 +239,7 @@ function RecentEventsTable(props: Omit<RecordsTableProps<WebsiteEvent>, 'columns
         },
         {
           id: 'created',
-          width: '150px',
+          width: '140px',
           label: t(labels.created),
           render: (row: WebsiteEvent) => <DateDistance date={new Date(row.createdAt)} />,
         },
@@ -247,7 +247,7 @@ function RecentEventsTable(props: Omit<RecordsTableProps<WebsiteEvent>, 'columns
           id: 'inspect',
           ariaLabel: t(labels.viewDetails),
           align: 'end',
-          width: '110px',
+          width: 'max-content',
           render: renderInspect,
         },
       ]}

@@ -442,6 +442,7 @@
 .folderForm {
   display: grid;
   gap: 12px;
+  padding-block-end: 4px;
 }
 
 .folderForm input:not(:focus, [aria-invalid="true"], :disabled) {
