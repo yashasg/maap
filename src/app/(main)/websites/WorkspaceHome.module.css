@@ -88,6 +88,10 @@
   max-width: 65ch;
 }
 
+.metricsStatus:empty {
+  position: absolute;
+}
+
 .meta summary {
   width: fit-content;
   padding-block: 6px;
@@ -452,7 +456,7 @@
 
 @media (pointer: coarse), (max-width: 760px) {
   .page :is(button, select, summary),
-  .folderForm :is(input, button),
+  .folderForm :is(.folderInput, button),
   .cardLinks a,
   .selectApp,
   .timezone input,

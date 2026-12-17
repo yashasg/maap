@@ -55,7 +55,7 @@ vi.mock('./useWorkspaceHome', () => ({
       { id: 'folder-2', name: 'Experiments' },
     ],
     assignments: [{ websiteId: websites[1].id, folderId: 'folder-1' }],
-    createFolder: { mutateAsync: createFolder, isPending: false, error: null },
+    createFolder: { mutateAsync: createFolder, isPending: false },
     moveWebsites,
   }),
   useWorkspaceHeartbeat: () => ({ data: { ok: true }, isError: false }),
@@ -169,6 +169,40 @@ test('only claims zero apps after a successful empty list and hides a conflictin
   metricsQuery.mockReturnValue({ isError: true });
   rerender(<WebsitesPage />);
   expect(screen.queryByText('Service is responding')).not.toBeInTheDocument();
+});
+
+test('keeps retry focus in Apps and announces only recovered metrics in the same scope', async () => {
+  const refetch = vi.fn();
+  const failure = { isError: true, refetch };
+  const success = metricsQuery();
+  metricsQuery.mockReturnValue(failure);
+  const { user, rerender } = render(<WebsitesPage />, { route: '/websites' });
+  const retry = () => screen.getByRole('button', { name: 'Try again' });
+  retry().focus();
+  await user.keyboard('{Enter}');
+  expect(refetch).toHaveBeenCalledOnce();
+  metricsQuery.mockReturnValue({ isFetching: true });
+  rerender(<WebsitesPage />);
+  expect(screen.getByRole('region', { name: 'Apps' })).toHaveFocus();
+  expect(screen.queryByText('App metrics updated.')).not.toBeInTheDocument();
+  metricsQuery.mockReturnValue(failure);
+  rerender(<WebsitesPage />);
+  expect(screen.getByRole('alert')).toHaveTextContent('Some app metrics could not be loaded.');
+  expect(screen.queryByText('App metrics updated.')).not.toBeInTheDocument();
+  await user.click(retry());
+  setTestUrl('/websites?testMode=true');
+  metricsQuery.mockReturnValue(success);
+  rerender(<WebsitesPage />);
+  expect(screen.queryByText('App metrics updated.')).not.toBeInTheDocument();
+  metricsQuery.mockReturnValue(failure);
+  rerender(<WebsitesPage />);
+  await user.click(retry());
+  const link = screen.getByRole('link', { name: 'Alpha' });
+  link.focus();
+  metricsQuery.mockReturnValue(success);
+  rerender(<WebsitesPage />);
+  expect(screen.getByText('App metrics updated.')).toHaveAttribute('role', 'status');
+  expect(link).toHaveFocus();
 });
 
 test('debounces search results and clears only search and paging', async () => {
@@ -382,6 +416,39 @@ test('returns focus to the new folder trigger after Escape and cancel', async ()
   await user.click(trigger);
   await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }));
   await waitFor(() => expect(trigger).toHaveFocus());
+});
+
+test('folder errors belong to the submitted draft, including after dismissal and late failure', async () => {
+  const { user } = render(<WebsitesPage />);
+  const trigger = screen.getByRole('button', { name: 'New folder' });
+  await user.click(trigger);
+  const field = () => screen.getByLabelText('Folder name');
+  const error = 'The folder could not be created. Try again.';
+  const unavailable = new Error('Unavailable');
+  createFolder.mockRejectedValue(unavailable);
+  await user.paste('Trial');
+  await user.keyboard('{Enter}');
+  expect(await screen.findByText(error)).toBeVisible();
+  expect(field()).toBeInvalid();
+  await user.keyboard('{Escape}');
+  await user.click(trigger);
+  expect(field()).toHaveValue('Trial');
+  expect(field()).toBeValid();
+  await user.keyboard('{Enter}');
+  expect(await screen.findByText(error)).toBeVisible();
+  await user.clear(field());
+  await user.paste('New name');
+  expect(field()).toBeValid();
+  expect(screen.queryByText(error)).not.toBeInTheDocument();
+  const pending = Promise.withResolvers();
+  createFolder.mockReturnValueOnce(pending.promise);
+  await user.keyboard('{Enter}');
+  expect(createFolder).toHaveBeenLastCalledWith('New name');
+  await user.paste(' 2');
+  pending.reject(unavailable);
+  await user.tab();
+  expect(field()).toHaveValue('New name 2');
+  expect(field()).toBeValid();
 });
 
 test('creates a workspace folder', async () => {

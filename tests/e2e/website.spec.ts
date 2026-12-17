@@ -29,6 +29,10 @@ test.describe('Website tests', () => {
         await page.getByRole('button', { name: 'New folder' }).tap();
         const input = page.getByLabel('Folder name');
         await expect(input).toBeFocused();
+        const field = await input.boundingBox();
+        const cancel = await page.getByRole('button', { name: 'Cancel' }).boundingBox();
+        expect(field.height).toBeGreaterThanOrEqual(44);
+        expect(cancel.y - field.y - field.height).toBeGreaterThanOrEqual(12);
         await page.keyboard.press('Tab');
         await expect(input).not.toBeFocused();
         await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme);

@@ -156,6 +156,14 @@ function WorkspaceHome({ navigation }: { navigation: ReturnType<typeof useNaviga
     () => new Map(metricsQuery.data?.data.map(metric => [metric.websiteId, metric])),
     [metricsQuery.data],
   );
+  const [retryScope, setRetryScope] = useState<string>();
+  const metricsScope = JSON.stringify([startAt, endAt, testMode, search, page, websiteIds]);
+  if (retryScope && retryScope !== metricsScope) setRetryScope(undefined);
+  const metricsRecovered =
+    retryScope === metricsScope &&
+    !metricsQuery.isError &&
+    websiteIds.length > 0 &&
+    websiteIds.every(id => metrics.has(id));
   const assignments = useMemo(
     () => new Map(foldersQuery.assignments.map(item => [item.websiteId, item.folderId])),
     [foldersQuery.assignments],
@@ -327,7 +335,11 @@ function WorkspaceHome({ navigation }: { navigation: ReturnType<typeof useNaviga
                   {t('count-details')}
                 </details>
               )}
-              {metricsQuery.isFetching && <span>{t('updating-metrics')}</span>}
+              <span role="status" className={styles.metricsStatus}>
+                {metricsQuery.isFetching
+                  ? t('updating-metrics')
+                  : metricsRecovered && t('metrics-updated')}
+              </span>
             </div>
           </div>
           {canManage && (
@@ -336,7 +348,6 @@ function WorkspaceHome({ navigation }: { navigation: ReturnType<typeof useNaviga
               <FolderCreateButton
                 onCreate={name => foldersQuery.createFolder.mutateAsync(name)}
                 isPending={foldersQuery.createFolder.isPending}
-                error={foldersQuery.createFolder.error}
               />
             </div>
           )}
@@ -484,11 +495,15 @@ function WorkspaceHome({ navigation }: { navigation: ReturnType<typeof useNaviga
             <Button
               variant="secondary"
               fill="text"
-              onClick={() => {
+              onClick={event => {
+                if (event.currentTarget === document.activeElement) {
+                  appsRegion.current?.focus({ preventScroll: true });
+                }
                 if (foldersQuery.isError) {
                   void foldersQuery.refetch();
                 }
                 if (metricsQuery.isError) {
+                  setRetryScope(metricsScope);
                   void metricsQuery.refetch();
                 }
                 if (countError) {
@@ -768,47 +783,64 @@ function WebsiteCard({
 function FolderCreateButton({
   onCreate,
   isPending,
-  error,
 }: {
   onCreate: (name: string) => Promise<unknown>;
   isPending: boolean;
-  error: Error | null;
 }) {
   const t = useTranslations('workspaceHome');
   const [name, setName] = useState('');
+  const [error, setError] = useState(false);
+  const draftRevision = useRef(0);
+  const invalidateSubmission = () => {
+    draftRevision.current++;
+    setError(false);
+  };
   const handleSubmit = async (event: FormEvent, close: () => void) => {
     event.preventDefault();
     const trimmed = name.trim();
 
-    if (!trimmed) {
+    if (isPending || !trimmed) {
       return;
     }
 
+    const submitted = draftRevision.current;
+    setError(false);
     try {
       await onCreate(trimmed);
-      setName('');
-      close();
     } catch {
-      // The mutation error is rendered in the dialog.
+      if (submitted === draftRevision.current) setError(true);
+      return;
     }
+    if (submitted !== draftRevision.current) return;
+    setName('');
+    close();
   };
 
   return (
-    <DialogButton label={t('new-folder')} icon={<FolderPlus />} width="400px">
+    <DialogButton
+      label={t('new-folder')}
+      icon={<FolderPlus />}
+      width="400px"
+      onOpenChange={invalidateSubmission}
+    >
       {({ close }) => (
         <form className={styles.folderForm} onSubmit={event => handleSubmit(event, close)}>
           <Field
             label={t('folder-name')}
             noMargin
-            invalid={!!error}
+            invalid={error}
             error={error ? t('folder-error') : undefined}
           >
             <Input
+              className={styles.folderInput}
               value={name}
               maxLength={100}
               autoFocus
               autoComplete="off"
-              onChange={event => setName(event.target.value)}
+              onChange={event => {
+                invalidateSubmission();
+                setName(event.target.value);
+              }}
             />
           </Field>
           <div className={styles.formActions}>

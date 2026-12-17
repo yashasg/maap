@@ -126,6 +126,7 @@
     "count-help": "So wird gezählt",
     "count-details": "Bei Apps zählt jede vom SDK gemeldete Nutzer-ID einmal. Sitzungen ohne eindeutige ID werden ausgeschlossen. Bei Websites zählt jede Sitzung einmal, außer sie enthält nur benutzerdefinierte Ereignisse oder Leistungsdaten. Jeder Fehler zählt, auch bei Wiederholung. Websitefehler umfassen Test- und Produktivdaten.",
     "updating-metrics": "Kennzahlen werden aktualisiert…",
+    "metrics-updated": "App-Kennzahlen aktualisiert.",
     "move-failure": "{count, plural, one {# Verschiebung fehlgeschlagen: {names}} other {# Verschiebungen fehlgeschlagen: {names}}}",
     "move-success": "{count, plural, one {# Eintrag nach „{destination}“ verschoben.} other {# Einträge nach „{destination}“ verschoben.}}",
     "move-success-mixed": "{count, plural, one {# Eintrag verschoben.} other {# Einträge in ihre Ordner verschoben.}}",

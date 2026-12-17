@@ -136,6 +136,7 @@
     "count-help": "How counts work",
     "count-details": "Apps count each user ID reported by the SDK once. Sessions without a single clear ID are excluded. Websites count each session once, excluding sessions with only custom or performance events. Every error counts, including repeats. Website errors include both test and release data.",
     "updating-metrics": "Updating metrics…",
+    "metrics-updated": "App metrics updated.",
     "report-controls": "Workspace report controls",
     "timezone": "Timezone",
     "test-mode": "Test Mode",
