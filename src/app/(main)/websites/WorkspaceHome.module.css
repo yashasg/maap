@@ -1,8 +1,19 @@
 .page {
+  --nav-height: 4rem;
+  --move-panel-limit: 48dvh;
   width: 100%;
   min-height: calc(100dvh - 4rem);
   background: var(--gf-background-canvas);
   color: var(--gf-text-primary);
+}
+
+.page :focus {
+  scroll-margin-block-start: calc(var(--nav-height) + var(--move-offset, 0px) + 0.5rem);
+}
+
+/* ponytail: reserve the panel's maximum height so wrapped notices never cover focus. */
+.movePanel:not(:empty) ~ * {
+  --move-offset: var(--move-panel-limit);
 }
 
 .testBanner {
@@ -113,9 +124,9 @@
 
 .movePanel:not(:empty) {
   position: sticky;
-  top: 4rem;
+  top: var(--nav-height);
   z-index: 2;
-  max-height: 48dvh;
+  max-height: var(--move-panel-limit);
   overflow-y: auto;
   margin-top: 1rem;
   padding-bottom: 0.5rem;
@@ -457,8 +468,8 @@
 }
 
 @media (max-width: 760px) {
-  .movePanel:not(:empty) {
-    top: 7.25rem;
+  .page {
+    --nav-height: 7.25rem;
   }
 }
 

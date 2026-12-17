@@ -57,9 +57,32 @@ test.describe('Website tests', () => {
     await search.pressSequentially('Docs');
     await expect(page).toHaveURL(/search=Docs/);
     await expect(search).toHaveValue('Docs');
+    await expect(page.getByText('8 of 8 apps and websites')).toBeVisible();
+
+    async function checkReverseTab(bulk: boolean) {
+      const last = bulk
+        ? page.getByRole('checkbox', { name: 'Select Docs 7' })
+        : page.getByRole('combobox', { name: 'Move Docs 7 to folder' });
+      await last.scrollIntoViewIfNeeded();
+      await last.focus();
+      const stickyBottom = bulk
+        ? await page
+            .getByRole('group', { name: 'Move selected apps' })
+            .evaluate(el => el.parentElement.getBoundingClientRect().bottom)
+        : await page.getByRole('banner').evaluate(el => el.getBoundingClientRect().bottom);
+      for (let i = 0; i < 14; i++) {
+        await page.keyboard.press('Shift+Tab');
+        const top = await page
+          .locator('article :focus')
+          .evaluate(el => el.getBoundingClientRect().top);
+        expect(top).toBeGreaterThanOrEqual(stickyBottom);
+      }
+    }
+
+    await checkReverseTab(false);
     await page.getByRole('button', { name: 'Select apps', exact: true }).click();
     await page.getByRole('button', { name: 'Select all visible' }).click();
-    await page.getByRole('checkbox', { name: 'Select Docs 7' }).scrollIntoViewIfNeeded();
+    await checkReverseTab(true);
     const move = page.getByRole('button', { name: 'Move', exact: true });
     await expect(move).toBeInViewport({ ratio: 1 });
     await page.getByRole('combobox', { name: 'Folder', exact: true }).selectOption('beta');

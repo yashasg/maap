@@ -37,6 +37,7 @@ async function loadMessages(locale: string) {
     },
     errorTracking: { ...enUS.errorTracking, ...data.errorTracking },
     appReportsNav: { ...enUS.appReportsNav, ...data.appReportsNav },
+    workspaceHome: { ...enUS.workspaceHome, ...data.workspaceHome },
     googleAds: { ...enUS.googleAds, ...data.googleAds },
   };
 }
