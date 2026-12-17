@@ -1,6 +1,8 @@
 import { Button, Stack } from '@grafana/ui';
+import { useFormatter, useLocale } from 'next-intl';
 import { useMessages } from '@/components/hooks';
 import { ChevronLeft, ChevronRight } from '@/components/icons';
+import { getTextDirection } from '@/lib/lang';
 
 export interface PagerProps {
   page: string | number;
@@ -13,6 +15,10 @@ export interface PagerProps {
 
 export function Pager({ page, pageSize, count, isCapped, onPageChange }: PagerProps) {
   const { t, labels } = useMessages();
+  const format = useFormatter();
+  const rtl = getTextDirection(useLocale()) === 'rtl';
+  const Previous = rtl ? ChevronRight : ChevronLeft;
+  const Next = rtl ? ChevronLeft : ChevronRight;
   const maxPage = pageSize && count ? Math.ceil(+count / +pageSize) : 0;
   const lastPage = +page === maxPage;
   const firstPage = +page === 1;
@@ -30,7 +36,7 @@ export function Pager({ page, pageSize, count, isCapped, onPageChange }: PagerPr
     }
   };
 
-  const displayCount = isCapped ? `10,000+` : (+count).toLocaleString();
+  const displayCount = isCapped ? `${format.number(10000)}+` : format.number(+count);
 
   return (
     <Stack alignItems="center" justifyContent="space-between" gap={1.5} grow={1} wrap>
@@ -39,10 +45,10 @@ export function Pager({ page, pageSize, count, isCapped, onPageChange }: PagerPr
       </span>
       {showNavigation && (
         <Stack alignItems="center" gap={1.5}>
-          <span style={{ color: 'var(--gf-text-secondary)', whiteSpace: 'nowrap' }}>
+          <span role="status" style={{ color: 'var(--gf-text-secondary)', whiteSpace: 'nowrap' }}>
             {t(labels.pageOf, {
-              current: page.toLocaleString(),
-              total: maxPage.toLocaleString(),
+              current: format.number(+page),
+              total: format.number(maxPage),
             })}
           </span>
           <Stack gap={0.5}>
@@ -52,7 +58,7 @@ export function Pager({ page, pageSize, count, isCapped, onPageChange }: PagerPr
               onClick={() => handlePageChange(-1)}
               disabled={firstPage}
             >
-              <ChevronLeft size={16} />
+              <Previous size={16} />
             </Button>
             <Button
               variant="secondary"
@@ -60,7 +66,7 @@ export function Pager({ page, pageSize, count, isCapped, onPageChange }: PagerPr
               onClick={() => handlePageChange(1)}
               disabled={lastPage}
             >
-              <ChevronRight size={16} />
+              <Next size={16} />
             </Button>
           </Stack>
         </Stack>

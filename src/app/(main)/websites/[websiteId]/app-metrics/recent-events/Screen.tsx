@@ -80,17 +80,17 @@ export default function RecentEventsScreen({ websiteId }: { websiteId: string })
         >
           <AlertTriangle size={24} aria-hidden />
           <Text element="h2" variant="h5">
-            Events could not be loaded
+            {t('appReportsNav.events-error')}
           </Text>
           <span style={{ maxWidth: '65ch' }}>
             <Text color="secondary" textAlignment="center">
               {status === 401 || status === 403
                 ? t('appReportsNav.events-denied')
-                : 'Check your connection and try loading this range again.'}
+                : t('appReportsNav.events-recovery')}
             </Text>
           </span>
           <Button disabled={query.isFetching} onClick={() => query.refetch()}>
-            {query.isFetching ? t('appReportsNav.refreshing') : 'Try again'}
+            {query.isFetching ? t('appReportsNav.refreshing') : t('workspaceHome.try-again')}
           </Button>
         </Box>
       ) : (
@@ -115,13 +115,11 @@ export default function RecentEventsScreen({ websiteId }: { websiteId: string })
                 disabled={query.isFetching}
                 onClick={() => query.refetch()}
               >
-                {query.isFetching ? 'Refreshing' : t(labels.refresh)}
+                {query.isFetching ? t('appReportsNav.refreshing') : t(labels.refresh)}
               </Button>
             </Stack>
           )}
-          renderEmpty={() => (
-            <Empty message="No events match this range and filter. Try a wider range or clear the search." />
-          )}
+          renderEmpty={() => <Empty message={t('appReportsNav.events-empty')} />}
         >
           {({ data }) => <RecentEventsTable data={data} />}
         </DataGrid>
@@ -133,7 +131,7 @@ export default function RecentEventsScreen({ websiteId }: { websiteId: string })
 function RecentEventsTable(props: Omit<RecordsTableProps<WebsiteEvent>, 'columns'>) {
   const { t, labels } = useMessages();
   const { formatValue } = useFormat();
-  const { isPhone } = useMobile();
+  const { isMobile } = useMobile();
 
   return (
     <RecordsTable
@@ -176,7 +174,7 @@ function RecentEventsTable(props: Omit<RecordsTableProps<WebsiteEvent>, 'columns
         },
         {
           id: 'environment',
-          label: 'Environment',
+          label: t(labels.environment),
           width: 'minmax(180px, 1fr)',
           render: (row: WebsiteEvent) => (
             <Stack direction="column" gap={0.5} minWidth="0">
@@ -205,18 +203,18 @@ function RecentEventsTable(props: Omit<RecordsTableProps<WebsiteEvent>, 'columns
           ariaLabel: t(labels.viewDetails),
           align: 'end',
           width: '110px',
-          render: (row: WebsiteEvent) => <InspectEventButton event={row} isPhone={isPhone} />,
+          render: (row: WebsiteEvent) => <InspectEventButton event={row} isMobile={isMobile} />,
         },
       ]}
     />
   );
 }
 
-function InspectEventButton({ event, isPhone }: { event: WebsiteEvent; isPhone: boolean }) {
+function InspectEventButton({ event, isMobile }: { event: WebsiteEvent; isMobile: boolean }) {
   const [open, setOpen] = useState(false);
   const { t, labels } = useMessages();
-  const name = event.eventName || event.urlPath || 'event';
-  const label = `Event details: ${name}`;
+  const name = event.eventName || event.urlPath || t(labels.unknown);
+  const label = t('appReportsNav.event-details', { name });
   const details = <EventDetails event={event} title={name} />;
   const button = (
     <Button
@@ -224,13 +222,13 @@ function InspectEventButton({ event, isPhone }: { event: WebsiteEvent; isPhone: 
       fill="text"
       icon="file-alt"
       aria-haspopup="dialog"
-      onClick={isPhone ? () => setOpen(true) : undefined}
+      onClick={isMobile ? () => setOpen(true) : undefined}
     >
-      Inspect
+      {t('appReportsNav.inspect-event')}
     </Button>
   );
 
-  if (isPhone) {
+  if (isMobile) {
     return (
       <>
         {button}
@@ -265,6 +263,7 @@ function InspectEventButton({ event, isPhone }: { event: WebsiteEvent; isPhone: 
 
 function EventDetails({ event, title }: { event: WebsiteEvent; title: string }) {
   const { formatValue } = useFormat();
+  const { t, labels } = useMessages();
 
   const path = event.hostname
     ? `${event.hostname}${event.urlPath || ''}${event.urlQuery ? `?${event.urlQuery}` : ''}`
@@ -278,7 +277,7 @@ function EventDetails({ event, title }: { event: WebsiteEvent; title: string }) 
         </h2>
         <Stack gap={1} alignItems="center" wrap="wrap">
           <Text color="secondary" variant="bodySmall">
-            {event.eventName ? 'App event' : 'Page view'}
+            {t(event.eventName ? 'appReportsNav.app-event' : 'appReportsNav.page-view')}
           </Text>
           <DateDistance date={new Date(event.createdAt)} />
         </Stack>
@@ -286,20 +285,20 @@ function EventDetails({ event, title }: { event: WebsiteEvent; title: string }) 
 
       <Grid columns={{ xs: 1, sm: 2 }} gap={2}>
         <Detail
-          label="Location"
+          label={t(labels.location)}
           value={[event.city, formatValue(event.country, 'country')].filter(Boolean).join(', ')}
         />
-        <Detail label="Operating system" value={formatValue(event.os, 'os')} />
-        <Detail label="Device" value={formatValue(event.device, 'device')} />
-        <Detail label="Browser" value={formatValue(event.browser, 'browser')} />
-        {path && <Detail label="Path" value={path} />}
-        {event.referrerDomain && <Detail label="Referrer" value={event.referrerDomain} />}
+        <Detail label={t('errorTracking.os')} value={formatValue(event.os, 'os')} />
+        <Detail label={t(labels.device)} value={formatValue(event.device, 'device')} />
+        <Detail label={t(labels.browser)} value={formatValue(event.browser, 'browser')} />
+        {event.referrerDomain && <Detail label={t(labels.referrer)} value={event.referrerDomain} />}
       </Grid>
+      {path && <Detail label={t(labels.path)} value={path} />}
 
       {!!event.hasData && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 16 }}>
           <Text element="h2" variant="h5">
-            Properties
+            {t(labels.properties)}
           </Text>
           <EventData websiteId={event.websiteId} eventId={event.id} />
         </div>
@@ -308,13 +307,13 @@ function EventDetails({ event, title }: { event: WebsiteEvent; title: string }) 
   );
 }
 
-function Detail({ label, value }: { label: string; value?: string }) {
+function Detail({ label, value }: { label: string; value: string }) {
   return (
     <Stack direction="column" gap={0.5} minWidth="0">
       <Text weight="medium">{label}</Text>
       <span style={{ overflowWrap: 'anywhere' }}>
         <Text>
-          <bdi>{value || 'Unknown'}</bdi>
+          <bdi>{value}</bdi>
         </Text>
       </span>
     </Stack>

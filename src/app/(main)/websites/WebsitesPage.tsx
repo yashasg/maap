@@ -1,7 +1,7 @@
 'use client';
 import { Button, Checkbox, Combobox, Field, getInputStyles, Input, useTheme2 } from '@grafana/ui';
 import { useFormatter, useTranslations } from 'next-intl';
-import { type FormEvent, type ReactNode, useMemo, useState } from 'react';
+import { type FormEvent, type ReactNode, useMemo, useRef, useState } from 'react';
 import Link from '@/components/common/Link';
 import { LinkButton } from '@/components/common/LinkButton';
 import { Pager } from '@/components/common/Pager';
@@ -109,6 +109,7 @@ function WorkspaceHome({ navigation }: { navigation: ReturnType<typeof useNaviga
             TEAM_ROLE_RANK[member.role] >= TEAM_ROLE_RANK[ROLES.teamMember],
         )));
   const debouncedSearch = useDebounce(search, 300);
+  const appsRegion = useRef<HTMLElement>(null);
   const searchReady = !search || search === debouncedSearch;
   const page = Number(query.page);
   const websitesQuery = useUserWebsitesQuery(
@@ -500,7 +501,7 @@ function WorkspaceHome({ navigation }: { navigation: ReturnType<typeof useNaviga
           </div>
         )}
 
-        <section className={styles.apps} aria-label={t('apps')}>
+        <section ref={appsRegion} className={styles.apps} aria-label={t('apps')} tabIndex={-1}>
           {websitesQuery.isError || missingPage ? (
             <div className={styles.empty} role="alert">
               <p>{t('apps-error')}</p>
@@ -544,7 +545,11 @@ function WorkspaceHome({ navigation }: { navigation: ReturnType<typeof useNaviga
                     page={response.page}
                     pageSize={response.pageSize}
                     count={response.count}
-                    onPageChange={page => router.push(updateParams({ page }))}
+                    onPageChange={page => {
+                      // The pager unmounts while the next page loads.
+                      appsRegion.current?.focus({ preventScroll: true });
+                      router.push(updateParams({ page }));
+                    }}
                   />
                 </div>
               )}

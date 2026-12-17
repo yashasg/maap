@@ -117,7 +117,7 @@ test('static-shell tabs and table refreshes never reload or discard loaded conte
     try {
       await page.getByRole('button', { name: 'Refresh', exact: true }).click();
       await expect.poll(() => eventRequests).toBeGreaterThan(requestsBefore);
-      await expect(page.getByRole('button', { name: 'Refreshing', exact: true })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Refreshing…', exact: true })).toBeVisible();
       await expect(page.getByText('Checkout opened', { exact: true })).toBeVisible();
       expect(await cell?.evaluate(node => node.isConnected)).toBe(true);
     } finally {
@@ -206,9 +206,10 @@ test.describe('touch report navigation', () => {
       await Promise.all([page.waitForResponse('**/api/auth/verify'), page.goto('/websites')]);
       await page.evaluate(url => history.pushState(null, '', url), `${reports}/recent-events`);
       await expect(page.locator('html')).toHaveAttribute('dir', locale === 'ar-SA' ? 'rtl' : 'ltr');
-      const inspect = page.getByRole('button', { name: 'Inspect' });
+      const inspect = page.getByRole('button', { name: locale === 'ar-SA' ? 'فحص' : 'Inspect' });
       await inspect.tap();
-      const dialog = page.getByRole('dialog', { name: `Event details: ${urlPath}` });
+      const title = locale === 'ar-SA' ? 'تفاصيل الحدث' : 'Event details';
+      const dialog = page.getByRole('dialog', { name: `${title}: ${urlPath}` });
       const close = dialog.getByRole('button', { name: 'Close', exact: true });
       await expect(dialog).toBeInViewport({ ratio: 1 });
       await expect(close).toBeInViewport({ ratio: 1 });
@@ -223,9 +224,13 @@ test.describe('touch report navigation', () => {
       await expect(inspect).toBeFocused();
       await inspect.press('Enter');
       await expect(dialog).toBeVisible();
+      await page.setViewportSize({ width: 844, height: 390 });
+      await expect(close).toBeInViewport({ ratio: 1 });
       await page.keyboard.press('Escape');
       await expect(dialog).toBeHidden();
       await expect(inspect).toBeFocused();
+      await page.setViewportSize({ width, height: 568 });
+      await expect(dialog).toBeHidden();
     });
   }
 

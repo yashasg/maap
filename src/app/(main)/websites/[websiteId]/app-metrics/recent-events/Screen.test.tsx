@@ -104,6 +104,22 @@ describe('RecentEventsScreen', () => {
     await waitFor(() => expect(inspect).toHaveFocus());
   });
 
+  test('retries failed properties without losing event details and explains an empty result', async () => {
+    const refetch = vi.fn();
+    getEventData.mockReturnValue({ error: new Error('Unavailable'), refetch });
+    const { user, rerender } = render(<RecentEventsScreen websiteId="website-1" />);
+    await user.click(screen.getByRole('button', { name: 'Inspect' }));
+    const dialog = within(await screen.findByRole('dialog', { name: /Event details/ }));
+    expect(dialog.getByRole('alert')).toHaveTextContent('Event properties couldn’t load');
+    expect(dialog.getByText('app.example.com/checkout')).toBeVisible();
+    await user.click(dialog.getByRole('button', { name: 'Retry' }));
+    expect(refetch).toHaveBeenCalledOnce();
+    getEventData.mockReturnValue({ data: [] });
+    rerender(<RecentEventsScreen websiteId="website-1" />);
+    expect(dialog.getByText('No event data is available.')).toBeVisible();
+    expect(dialog.getByRole('group', { name: 'Properties' })).toHaveFocus();
+  });
+
   test('filters the paged feed without changing website scope', async () => {
     const { user } = render(<RecentEventsScreen websiteId="website-1" />, {
       route:

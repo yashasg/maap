@@ -210,8 +210,13 @@ test('uses server pages, not partial folder totals or selections from another pa
   await user.selectOptions(screen.getByRole('combobox', { name: 'Folder' }), 'folder-2');
   await user.click(screen.getByRole('button', { name: 'Next' }));
   expect(getTestRouter().push).toHaveBeenCalledWith(`${path}&page=2`);
+  listApps.mockReturnValueOnce({ isPlaceholderData: true });
   setTestUrl(`${path}&page=2`);
   rerender(<WebsitesPage />);
+  expect(screen.getByText('Loading apps…')).toBeVisible();
+  expect(screen.getByRole('region', { name: 'Apps' })).toHaveFocus();
+  rerender(<WebsitesPage />);
+  expect(screen.getByRole('region', { name: 'Apps' })).toHaveFocus();
   expect(screen.getByText('0 selected')).toBeVisible();
   expect(screen.getByRole('button', { name: 'Move' })).toBeDisabled();
   expect(screen.getByRole('heading', { name: 'Production' })).toBeVisible();
