@@ -130,7 +130,7 @@ export function TopNav({
         className={`${workspaceStyles.selectors} ${propertyReports ? styles.pickers : workspaceHome ? workspaceStyles.pickers : ''}`}
       >
         <div className={workspaceHome ? workspaceStyles.teamPicker : workspaceStyles.team}>
-          <TeamsButton compact={standalone} />
+          <TeamsButton compact={standalone} collapseOnPhone={propertyReports} />
         </div>
         {(workspaceHome || websiteId || linkId || pixelId || boardId) && (
           <>

@@ -581,15 +581,21 @@ async fn telemetry_script() -> impl axum::response::IntoResponse {
         && ["DISABLE_TELEMETRY", "PRIVATE_MODE"]
             .iter()
             .all(|key| std::env::var(key).unwrap_or_default().is_empty());
-    let js = if enabled {
+    (
+        [(axum::http::header::CONTENT_TYPE, "text/javascript")],
+        telemetry_source(enabled),
+    )
+}
+
+fn telemetry_source(enabled: bool) -> String {
+    if enabled {
         let package: Value =
             serde_json::from_str(include_str!("../../package.json")).expect("package.json");
         let version = package["version"].as_str().expect("package version");
-        format!("(()=>{{const i=document.createElement('img');i.src='https://i.umami.is/a.png?v={version}';i.style='width:0;height:0;position:absolute;pointer-events:none;';document.body.appendChild(i)}})();")
+        format!("(()=>{{const i=document.createElement('img');i.alt='';i.src='https://i.umami.is/a.png?v={version}';i.style='width:0;height:0;position:absolute;pointer-events:none;';document.body.appendChild(i)}})();")
     } else {
         "/* telemetry disabled */".to_string()
-    };
-    ([(axum::http::header::CONTENT_TYPE, "text/javascript")], js)
+    }
 }
 
 async fn handle_api_keys(State(state): State<AppState>, headers: HeaderMap) -> Response {
@@ -2487,6 +2493,14 @@ async fn handle_delete_user(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn telemetry_pixel_is_decorative_only_when_enabled() {
+        let script = telemetry_source(true);
+        assert!(script.contains("i.alt=''"));
+        assert!(script.contains("https://i.umami.is/a.png?v="));
+        assert_eq!(telemetry_source(false), "/* telemetry disabled */");
+    }
 
     #[test]
     fn lifecycle_queries_cover_node_dependents() {

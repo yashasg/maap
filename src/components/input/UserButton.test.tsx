@@ -4,6 +4,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { useApp } from '@/store/app';
 import { render, screen, userEvent } from '@/test/render';
 import configure from '../../../next.config';
+import { TeamsButton } from './TeamsButton';
 import { UserButton } from './UserButton';
 
 vi.mock('next/navigation', () => ({
@@ -22,12 +23,17 @@ vi.mock('@/components/hooks', () => ({
       documentation: 'Documentation',
       language: 'Language',
       logout: 'Logout',
+      myAccount: 'My account',
+      profile: 'Profile',
       settings: 'Settings',
       support: 'Support',
+      teams: 'Teams',
+      teamSettings: 'Team settings',
       theme: 'Theme',
     },
   }),
-  useMobile: () => ({ isMobile: false }),
+  useMobile: () => ({ isMobile: false, breakpoint: 'base' }),
+  useNavigation: () => ({ router: { push: vi.fn() } }),
 }));
 
 test('opens the full-width account menu and language submenu without fetching icons', async () => {
@@ -41,7 +47,7 @@ test('opens the full-width account menu and language submenu without fetching ic
       <UserButton />
     </GrafanaTheme>,
   );
-  const button = screen.getByRole('button', { name: 'admin' });
+  const button = screen.getByRole('button', { name: 'Profile: admin' });
 
   expect(button).toHaveStyle({ width: '100%' });
 
@@ -59,9 +65,19 @@ test('opens the full-width account menu and language submenu without fetching ic
   expect(fetch).not.toHaveBeenCalled();
 });
 
-test('keeps the collapsed sidebar control accessible and interactive', async () => {
-  const { user } = render(<UserButton showText={false} />);
-  const button = screen.getByRole('button', { name: 'admin' });
+test('distinguishes the collapsed workspace and profile menus for the same user', async () => {
+  const { user } = render(
+    <>
+      <TeamsButton compact collapseOnPhone />
+      <UserButton showText={false} />
+    </>,
+  );
+  const teams = screen.getByRole('button', { name: 'Teams: admin' });
+  expect(teams).not.toHaveTextContent('admin');
+  await user.click(teams);
+  expect(screen.getByRole('menuitemradio', { name: 'admin' })).toBeInTheDocument();
+  await user.keyboard('{Escape}');
+  const button = screen.getByRole('button', { name: 'Profile: admin' });
 
   button.focus();
   await user.keyboard('{Enter}');
@@ -71,7 +87,7 @@ test('keeps the collapsed sidebar control accessible and interactive', async () 
 
 test('closes the menu after selecting settings', async () => {
   const { user } = render(<UserButton />);
-  const button = screen.getByRole('button', { name: 'admin' });
+  const button = screen.getByRole('button', { name: 'Profile: admin' });
 
   button.focus();
   await user.keyboard('{Enter}');
@@ -92,7 +108,7 @@ afterEach(() => {
 test('keeps admin actions hidden and applies a keyboard-selected theme before closing', async () => {
   const onClose = vi.fn();
   const { user } = render(<UserButton onClose={onClose} />);
-  await user.click(screen.getByRole('button', { name: 'admin' }));
+  await user.click(screen.getByRole('button', { name: 'Profile: admin' }));
   expect(screen.queryByRole('menuitem', { name: 'Admin' })).toBeNull();
   await user.keyboard('{ArrowDown}{ArrowDown}{ArrowRight}');
   expect(screen.getByRole('menuitemradio', { name: 'Light' })).toHaveFocus();
@@ -104,7 +120,7 @@ test('keeps admin actions hidden and applies a keyboard-selected theme before cl
 
 test('pressing the parent menu entry keeps choices open until a theme is selected', async () => {
   const { user } = render(<UserButton />);
-  await user.click(screen.getByRole('button', { name: 'admin' }));
+  await user.click(screen.getByRole('button', { name: 'Profile: admin' }));
   await user.click(screen.getByRole('menuitem', { name: 'Theme' }));
   await user.click(screen.getByRole('menuitemradio', { name: 'Dark' }));
   expect(localStorage.getItem('theme')).toBe('dark');

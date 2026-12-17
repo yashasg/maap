@@ -4,13 +4,21 @@ import { ChevronRight, User, Users } from '@/components/icons';
 import { LAST_TEAM_CONFIG } from '@/lib/constants';
 import { removeItem } from '@/lib/storage';
 
-export function TeamsButton({ compact = false }: { compact?: boolean }) {
+export function TeamsButton({
+  compact = false,
+  collapseOnPhone = false,
+}: {
+  compact?: boolean;
+  collapseOnPhone?: boolean;
+}) {
   const { user } = useLoginQuery();
   const { t, labels } = useMessages();
   const { teamId, router } = useNavigation();
-  const { isPhone } = useMobile();
+  const { isPhone, breakpoint } = useMobile();
+  const iconOnly = collapseOnPhone && breakpoint === 'base';
   const team = user?.teams?.find(({ id }) => id === teamId);
   const label = teamId ? team?.name : user.username;
+  const name = label ? `${t(labels.teams)}: ${label}` : t(labels.teams);
   const cloudMode = !!process.env.cloudMode;
 
   const getUrl = (url: string) => {
@@ -72,28 +80,44 @@ export function TeamsButton({ compact = false }: { compact?: boolean }) {
 
   return (
     <Dropdown overlay={menu} placement="bottom-start">
-      <Button fill="text" variant="secondary">
-        <span
-          style={{
-            alignItems: 'center',
-            display: 'flex',
-            gap: 8,
-            maxWidth: compact ? 160 : 200,
-            minWidth: isPhone ? 100 : compact ? 140 : 200,
-          }}
-        >
-          <span aria-hidden="true" style={{ display: 'inline-flex' }}>
-            {teamId ? <Users size={16} /> : <User size={16} />}
-          </span>
+      <Button
+        fill="text"
+        variant="secondary"
+        aria-label={name}
+        aria-haspopup="menu"
+        title={iconOnly ? name : undefined}
+        style={iconOnly ? { minWidth: 44, minHeight: 44, justifyContent: 'center' } : undefined}
+      >
+        {iconOnly ? (
+          <Users size={16} aria-hidden />
+        ) : (
           <span
-            style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+            style={{
+              alignItems: 'center',
+              display: 'flex',
+              gap: 8,
+              maxWidth: compact ? 160 : 200,
+              minWidth: isPhone ? 100 : compact ? 140 : 200,
+            }}
           >
-            {label}
+            <span aria-hidden="true" style={{ display: 'inline-flex' }}>
+              {teamId ? <Users size={16} /> : <User size={16} />}
+            </span>
+            <span
+              style={{
+                flex: 1,
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {label}
+            </span>
+            <span aria-hidden="true" style={{ display: 'inline-flex', transform: 'rotate(90deg)' }}>
+              <ChevronRight size={16} />
+            </span>
           </span>
-          <span aria-hidden="true" style={{ display: 'inline-flex', transform: 'rotate(90deg)' }}>
-            <ChevronRight size={16} />
-          </span>
-        </span>
+        )}
       </Button>
     </Dropdown>
   );
