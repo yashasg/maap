@@ -10,7 +10,7 @@ import { PageHeader } from '@/components/common/PageHeader';
 import { RecordsTable, type RecordsTableProps } from '@/components/common/RecordsTable';
 import { TypeIcon } from '@/components/common/TypeIcon';
 import { useFormat, useMessages, useNavigation, useWebsiteEventsQuery } from '@/components/hooks';
-import { AlertTriangle, Eye, RefreshCw } from '@/components/icons';
+import { AlertTriangle, Eye } from '@/components/icons';
 import { FilterButtons } from '@/components/input/FilterButtons';
 import { EventData } from '@/components/metrics/EventData';
 import { Lightning } from '@/components/svg';
@@ -24,6 +24,9 @@ export default function RecentEventsScreen({ websiteId }: { websiteId: string })
   const { router, updateParams } = useNavigation();
   const [view, setView] = useState<EventView>('all');
   const query = useWebsiteEventsQuery(websiteId, { view });
+  const status = query.error && 'status' in query.error ? query.error.status : undefined;
+  const canKeepResults =
+    query.data && !query.isPlaceholderData && (!status || Number(status) >= 500);
 
   const filters = [
     { id: 'all', label: t(labels.all) },
@@ -37,15 +40,16 @@ export default function RecentEventsScreen({ websiteId }: { websiteId: string })
   };
 
   return (
-    <Stack direction="column" gap={2} minWidth="0">
+    <div className={styles.recentEvents}>
       <PageHeader
-        title="Recent Events"
+        title={t('appReportsNav.recent-events')}
         description="The latest events sent by your app in the selected range."
         showBorder={false}
       />
 
-      {query.error ? (
+      {query.error && !canKeepResults ? (
         <Box
+          role="alert"
           display="flex"
           direction="column"
           gap={2}
@@ -63,14 +67,19 @@ export default function RecentEventsScreen({ websiteId }: { websiteId: string })
           </Text>
           <span style={{ maxWidth: '65ch' }}>
             <Text color="secondary" textAlignment="center">
-              Check your connection and try loading this range again.
+              {status === 401 || status === 403
+                ? t('appReportsNav.events-denied')
+                : 'Check your connection and try loading this range again.'}
             </Text>
           </span>
-          <Button onClick={() => query.refetch()}>Try again</Button>
+          <Button disabled={query.isFetching} onClick={() => query.refetch()}>
+            {query.isFetching ? t('appReportsNav.refreshing') : 'Try again'}
+          </Button>
         </Box>
       ) : (
         <DataGrid
           query={query}
+          staleMessage={t('appReportsNav.events-stale')}
           allowSearch
           autoFocus={false}
           allowPaging
@@ -83,13 +92,13 @@ export default function RecentEventsScreen({ websiteId }: { websiteId: string })
                 onChange={handleViewChange}
               />
               <Button
+                icon="sync"
                 variant="secondary"
                 fill="text"
                 disabled={query.isFetching}
                 onClick={() => query.refetch()}
               >
-                <RefreshCw size={16} aria-hidden />
-                <Text>{query.isFetching ? 'Refreshing' : 'Refresh'}</Text>
+                {query.isFetching ? 'Refreshing' : t(labels.refresh)}
               </Button>
             </Stack>
           )}
@@ -100,7 +109,7 @@ export default function RecentEventsScreen({ websiteId }: { websiteId: string })
           {({ data }) => <RecentEventsTable data={data} />}
         </DataGrid>
       )}
-    </Stack>
+    </div>
   );
 }
 

@@ -120,6 +120,29 @@ describe('RecentEventsScreen', () => {
     });
   });
 
+  test('keeps the search and results on a failed refresh but hides them after access loss', async () => {
+    const refetch = vi.fn();
+    const { user, rerender } = render(<RecentEventsScreen websiteId="website-1" />);
+    const search = screen.getByRole('searchbox');
+    await user.type(search, 'checkout');
+    const fail = (status: number) => {
+      const error = Object.assign(new Error('Request failed'), { status });
+      useWebsiteEventsQuery.mockReturnValue(mockQuery({ error, refetch }));
+      rerender(<RecentEventsScreen websiteId="website-1" />);
+    };
+    fail(503);
+    expect(screen.getByRole('alert')).toHaveTextContent('Showing the last available results');
+    expect(search).toHaveFocus();
+    expect(search).toHaveValue('checkout');
+    expect(screen.getByText(event.eventName)).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Refresh' }));
+    expect(refetch).toHaveBeenCalledOnce();
+
+    fail(403);
+    expect(screen.queryByText(event.eventName)).not.toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('You don’t have access to these events');
+  });
+
   test('offers recovery when the feed request fails', async () => {
     const refetch = vi.fn();
     useWebsiteEventsQuery.mockReturnValue(

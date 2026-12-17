@@ -69,6 +69,7 @@ export function LoginForm() {
         </Field>
         <Button
           type="submit"
+          className={styles.submit}
           fullWidth
           data-test="button-submit"
           disabled={isPending}

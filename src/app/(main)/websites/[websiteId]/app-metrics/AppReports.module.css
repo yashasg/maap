@@ -201,6 +201,18 @@
   padding: 12px var(--report-gutter) 0;
 }
 
+.recentEvents {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 16px;
+}
+
+.recentEvents > header {
+  padding-block: 0;
+  margin-bottom: 0;
+}
+
 @media (max-width: 800px) {
   .shell {
     --report-gutter: 12px;
@@ -217,6 +229,7 @@
     position: static;
     flex-direction: row;
     overflow-x: auto;
+    padding-inline-end: 4px;
     scrollbar-width: none;
   }
   .side a {
@@ -225,7 +238,10 @@
 }
 
 @media (pointer: coarse) {
-  .eventFilters > div {
+  .eventFilters > div,
+  .recentEvents div:has(> div > input[type="search"]),
+  .recentEvents button,
+  .controls :is(button, select) {
     min-width: 44px;
     min-height: 44px;
   }
@@ -238,8 +254,7 @@
   .manageTrigger,
   .side a,
   .testBanner button,
-  .summaryError button,
-  .controls button {
+  .summaryError button {
     min-height: 44px;
   }
 }

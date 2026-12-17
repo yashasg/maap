@@ -198,6 +198,8 @@ test.describe('touch report navigation', () => {
       await expect(explore).toBeInViewport({ ratio: 1 });
       await expect(manage).toBeFocused();
       expect(await pageTop()).toBe(top);
+      const search = await page.getByRole('searchbox').boundingBox();
+      expect(search?.height).toBeGreaterThanOrEqual(44);
       for (const name of ['Views', 'Events', 'All']) {
         const radio = page.getByRole('radio', { name, exact: true });
         const box = await radio.boundingBox();
@@ -217,6 +219,14 @@ test.describe('touch report navigation', () => {
       const appName = banner.getByText('Navigation fixture', { exact: true });
       expect(await appName.evaluate(el => el.clientWidth)).toBeGreaterThanOrEqual(64);
       await scaled.evaluate(el => el.remove());
+
+      await page.setViewportSize({ width: 1280, height: 900 });
+      await page.evaluate(url => history.pushState(null, '', url), `${reports}/playground`);
+      const playground = page.getByRole('link', { name: 'Playground', exact: true });
+      await expect(playground).toHaveAttribute('aria-current', 'page');
+      await page.setViewportSize({ width: 320, height: 900 });
+      await expect(explore).toBeInViewport({ ratio: 1 });
+      await expect(playground).toBeInViewport({ ratio: 1 });
     }
   });
 });

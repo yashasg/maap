@@ -155,15 +155,25 @@ function ReportNav({
   const siblings = activeGroup?.items ?? [];
   const hasSidebar = siblings.length > 1;
   const tabs = useRef<HTMLDivElement>(null);
+  const side = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
-    const track = tabs.current;
-    if (!selectedKey || !track || track.scrollWidth <= track.clientWidth) return;
-    const active = track.querySelector('[aria-current]')?.getBoundingClientRect();
-    if (!active) return;
-    const bounds = track.getBoundingClientRect();
-    if (active.left < bounds.left) track.scrollLeft += Math.floor(active.left - bounds.left);
-    else if (active.right > bounds.right)
-      track.scrollLeft += Math.ceil(active.right - bounds.right);
+    if (!selectedKey) return;
+    const tracks = [tabs.current, side.current];
+    const reveal = () => {
+      for (const track of tracks) {
+        if (!track || track.scrollWidth <= track.clientWidth) continue;
+        const active = track.querySelector('[aria-current]')?.getBoundingClientRect();
+        if (!active) continue;
+        const bounds = track.getBoundingClientRect();
+        if (active.left < bounds.left) track.scrollLeft += Math.floor(active.left - bounds.left);
+        else if (active.right > bounds.right)
+          track.scrollLeft += Math.ceil(active.right - bounds.right);
+      }
+    };
+    reveal();
+    const observer = new ResizeObserver(reveal);
+    for (const track of tracks) if (track) observer.observe(track);
+    return () => observer.disconnect();
   }, [selectedKey]);
 
   return (
@@ -220,6 +230,7 @@ function ReportNav({
       <div className={`${styles.reportBody} ${hasSidebar ? styles.columns : ''}`}>
         {hasSidebar && (
           <nav
+            ref={side}
             aria-label={t('section-navigation', { group: activeGroup.label })}
             className={styles.side}
           >

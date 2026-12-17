@@ -130,6 +130,17 @@ test('renders grouped app cards with live metrics and preserved report controls'
   expect(screen.getByRole('article', { name: 'Beta website' })).toBeVisible();
 });
 
+test('formats card metrics in the workspace locale and distinguishes zero from missing data', () => {
+  metricsQuery.mockReturnValue({
+    data: { data: [{ websiteId: websites[0].id, users: 1234567, errors: 0 }] },
+  });
+  render(<WebsitesPage />, { locale: 'de-DE' });
+  const card = within(getWebsiteCard('Alpha'));
+  expect(card.getByText('1.234.567')).toBeVisible();
+  expect(card.getByText('0')).toBeVisible();
+  expect(within(getWebsiteCard('Beta')).getAllByText('—')).toHaveLength(2);
+});
+
 test.each([
   'APP.MACOS',
   'https://play.google.com/store/apps/details?id=test',

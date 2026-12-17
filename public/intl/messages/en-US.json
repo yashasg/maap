@@ -24,6 +24,8 @@
     "no-daily-activity": "No app identity activity in this period",
     "zoom-help": "Drag across days to zoom, or hold Shift with the arrow keys and press Enter.",
     "overview-stale": "Overview couldn’t refresh. Showing the last available data.",
+    "events-stale": "Events couldn’t refresh. Showing the last available results.",
+    "events-denied": "You don’t have access to these events. Check your account or ask the workspace owner for access.",
     "settings-stale": "Display settings couldn’t refresh. Using the last saved settings.",
     "settings-unavailable": "Using default display; settings unavailable.",
     "markers-unavailable": "Timeline markers couldn’t load. The chart is still available.",

@@ -43,6 +43,8 @@ test.describe('Login tests', () => {
         expect(button.height).toBeGreaterThanOrEqual(44);
         expect(button.y).toBeGreaterThanOrEqual(field.y);
         expect(button.y + button.height).toBeLessThanOrEqual(field.y + field.height);
+        const submit = await page.getByTestId('button-submit').boundingBox();
+        expect(submit?.height).toBeGreaterThanOrEqual(44);
         await toggle.tap();
         await expect(password).toHaveAttribute('type', 'text');
       });

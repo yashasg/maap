@@ -1,6 +1,6 @@
 'use client';
 import { Button, Checkbox, Combobox, Field, getInputStyles, Input, useTheme2 } from '@grafana/ui';
-import { useTranslations } from 'next-intl';
+import { useFormatter, useTranslations } from 'next-intl';
 import { type FormEvent, type ReactNode, useMemo, useState } from 'react';
 import Link from '@/components/common/Link';
 import { LinkButton } from '@/components/common/LinkButton';
@@ -335,7 +335,7 @@ function WorkspaceHome({ navigation }: { navigation: ReturnType<typeof useNaviga
           )}
         </header>
 
-        <div className={styles.controls} aria-label={t('report-controls')}>
+        <div className={styles.controls} role="group" aria-label={t('report-controls')}>
           <WebsiteDateFilter showButtons={false} showAllTime={false} />
           <div className={styles.timezone}>
             <Combobox
@@ -573,6 +573,8 @@ function FolderSection({
   renderCard: (website: Website) => ReactNode;
   collapsible?: boolean;
 }) {
+  const format = useFormatter();
+  const count = format.number(websites.length);
   const content =
     websites.length > 0 ? (
       <div className={styles.cardGrid}>{websites.map(renderCard)}</div>
@@ -583,7 +585,10 @@ function FolderSection({
   if (!collapsible) {
     return (
       <section className={styles.folder}>
-        <FolderHeading label={label} count={websites.length} />
+        <div className={styles.folderHeading}>
+          <h2>{label}</h2>
+          <span className={styles.folderCount}>{count}</span>
+        </div>
         {content}
       </section>
     );
@@ -594,19 +599,10 @@ function FolderSection({
       <summary>
         <ChevronDown size={16} aria-hidden />
         {label}
-        <span className={styles.folderCount}>{websites.length}</span>
+        <span className={styles.folderCount}>{count}</span>
       </summary>
       {content}
     </details>
-  );
-}
-
-function FolderHeading({ label, count }: { label: string; count: number }) {
-  return (
-    <div className={styles.folderHeading}>
-      <h2>{label}</h2>
-      <span className={styles.folderCount}>{count}</span>
-    </div>
   );
 }
 
@@ -671,8 +667,9 @@ function WebsiteCard({
 }) {
   const t = useTranslations('workspaceHome');
   const platform = getPlatform(website);
+  const format = useFormatter();
   const formatNumber = (value: number | null | undefined) =>
-    value == null ? '—' : new Intl.NumberFormat().format(value);
+    value == null ? '—' : format.number(value);
   const appUrl = renderUrl(`/websites/${website.id}`, {
     search: undefined,
     page: undefined,

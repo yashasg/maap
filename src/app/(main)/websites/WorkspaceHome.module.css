@@ -240,12 +240,18 @@
   display: none;
 }
 
-.folder summary svg {
-  transition: transform 160ms ease-out;
+@media (prefers-reduced-motion: no-preference) {
+  .folder summary svg {
+    transition: transform 160ms ease-out;
+  }
 }
 
 .folder:not([open]) summary svg {
   transform: rotate(-90deg);
+}
+
+.folder:not([open]):dir(rtl) summary svg {
+  transform: rotate(90deg);
 }
 
 .folderCount {
@@ -373,6 +379,9 @@
   display: flex;
   margin-inline-start: auto;
   align-items: center;
+}
+
+.cardLinks a {
   gap: 0.25rem;
 }
 
