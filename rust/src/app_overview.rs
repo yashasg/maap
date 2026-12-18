@@ -132,9 +132,10 @@ const SUMMARY_AND_DAILY_SQL: &str = r#"
           FROM bounds
         ),
         counts AS (
-          SELECT day, count(DISTINCT distinct_id)::bigint AS users
+          SELECT day, count(*) AS events, count(DISTINCT distinct_id) AS users,
+                 count(*) FILTER (WHERE event_name = 'TelemetryDeck.Error.occurred') AS errors
           FROM scoped
-          GROUP BY day
+          GROUP BY ROLLUP(day)
         ),
         last_hour AS (
           SELECT count(DISTINCT NULLIF(s.distinct_id, ''))::bigint AS users
@@ -147,9 +148,7 @@ const SUMMARY_AND_DAILY_SQL: &str = r#"
             AND (($7 AND e.tag = 'test') OR (NOT $7 AND COALESCE(e.tag, '') != 'test'))
         )
         SELECT
-          (SELECT count(*)::bigint FROM scoped) AS events,
-          (SELECT count(DISTINCT distinct_id)::bigint FROM scoped) AS total_users,
-          (SELECT count(*) FILTER (WHERE event_name = 'TelemetryDeck.Error.occurred')::bigint FROM scoped) AS errors,
+          events, users AS total_users, errors,
           (SELECT users FROM last_hour)::bigint AS users_last_hour,
           COALESCE(
             (
@@ -162,6 +161,7 @@ const SUMMARY_AND_DAILY_SQL: &str = r#"
             ),
             '[]'::json
           )::text AS daily_users
+        FROM counts WHERE day IS NULL
         "#;
 
 async fn summary(
@@ -1027,6 +1027,75 @@ mod tests {
         for key in ["sdkVersion", "appVersion", "buildNumber", "systemVersion"] {
             assert_eq!(dims.get(key), Some(&json!([])));
         }
+    }
+
+    #[tokio::test]
+    async fn summary_and_daily_count_distinct_users_across_local_days() {
+        let Ok(url) = std::env::var("MAAP_PROPERTIES_TEST_DATABASE_URL") else {
+            return;
+        };
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .max_connections(1)
+            .connect(&url)
+            .await
+            .unwrap();
+        sqlx::raw_sql(
+            r#"
+            CREATE TEMP TABLE session AS
+              SELECT '00000000-0000-0000-0000-000000000000'::uuid AS website_id, *
+              FROM (VALUES (1, 'a'), (2, 'a'), (3, 'b'), (4, ''), (5, NULL)) s(session_id, distinct_id);
+            CREATE TEMP TABLE website_event AS
+              SELECT website_id, session_id, ts::timestamptz AS created_at, tag, event_name
+              FROM session JOIN (VALUES
+                (1, '2026-03-08 04:59Z', NULL, 'Opened'),
+                (2, '2026-03-08 05:00Z', NULL, 'TelemetryDeck.Error.occurred'),
+                (3, '2026-03-09 03:59Z', NULL, 'Opened'),
+                (4, '2026-03-09 04:00Z', NULL, 'TelemetryDeck.Error.occurred'),
+                (5, '2026-03-09 04:00Z', NULL, NULL),
+                (1, '2026-03-09 04:00Z', 'test', 'Opened'),
+                (1, '2026-03-10 11:29Z', NULL, 'Opened'),
+                (3, '2026-03-10 11:30Z', NULL, 'Opened')
+              ) e(session_id, ts, tag, event_name) USING (session_id);
+            "#,
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        let now: DateTime<Utc> = "2026-03-10T12:00:00Z".parse().unwrap();
+        let properties = PropertyPredicates::default();
+        let read = |start, end, minimum| {
+            summary_and_daily(
+                &pool,
+                Uuid::nil(),
+                start,
+                end,
+                now,
+                minimum,
+                "America/New_York",
+                false,
+                &properties,
+            )
+        };
+        let start = "2026-03-08T04:59:00Z".parse().unwrap();
+        let end = "2026-03-09T04:00:00Z".parse().unwrap();
+        let (summary, daily) = read(start, end, None).await.unwrap();
+        assert_eq!(
+            summary,
+            json!({"users":2,"events":5,"errors":2,"usersLastHour":2})
+        );
+        assert_eq!(
+            daily,
+            json!([
+                {"x":"2026-03-07","y":1}, {"x":"2026-03-08","y":2}, {"x":"2026-03-09","y":0}
+            ])
+        );
+        let reset = now - Duration::minutes(30);
+        let (empty, daily) = read(reset, end, Some(reset)).await.unwrap();
+        assert_eq!(
+            empty,
+            json!({"users":0,"events":0,"errors":0,"usersLastHour":1})
+        );
+        assert_eq!(daily, json!([]));
     }
 
     #[tokio::test]

@@ -48,6 +48,18 @@ Run `python3 tests/maap/index-benchmark.py` as a non-root user with PostgreSQL 1
 
 Run `python3 tests/maap/benchmark.py` with Cargo and PostgreSQL (including `pg_stat_statements`) on PATH for a disposable mixed-load run. Add `--contention` to overlap the original six requests with an identical Overview, adjacent current/previous periods and Versions. Use `--pool 1 --smoke` for a small-pool correctness check. Compare like-for-like runs: SQL counters cover the trial database through the last wave, Rust CPU and peak RSS are sampled with `ps`, and pool acquisition is cumulative per ingestion batch logged at 1 ms or slower. HTTP or data mismatches abort the run.
 
+For dashboard contention, put PostgreSQL 16 server and client tools on PATH. Run as a non-root user. `--binary` skips Cargo and runs a trusted prebuilt server. To isolate analytics slots, build otherwise identical release binaries with only the permit count in `analytics_slots` changed in temporary sources, then run serially on an idle host:
+
+```sh
+for slots in 7 2 3 4; do
+  python3 tests/maap/benchmark.py --dashboard --binary "$builds/maap-server-$slots" --samples 20 || break
+done
+```
+
+`--dashboard` fixes SQLx at 10 connections and PostgreSQL at 64 MiB shared buffers. It seeds 50,000 events and 1,850,000 properties over 180 UTC days, then starts a fresh database clone and server for each 7/30/90-day window. Each wave sends ten concurrent reads (single- and multi-filter Overview, `summaryOnly`, previous Overview, unfiltered/batched/named property values, two event stats and daily series) plus 1/50/100-signal batches. Responses, including previous-period counts, are checked against the seed; stored events, properties and unique markers are counted separately. Add `--smoke` for 2,470 events and one warm wave.
+
+Cold is the first wave, not an OS cache flush. Warm percentiles use nearest rank (p99 is the maximum for 20 samples). SQL time and block counters span cold and warm waves after login; shared reads can hit the OS cache. Pool wait is for ingestion, not the analytics semaphore. Local runs do not emulate production storage or a memory cap.
+
 Migration 36 projects five Overview dimensions and string `platform` values from each `event_data` insert, including Node, Rust and synthetic batches. Existing events retain raw reads until Rust fills their columns in transactions of up to 500 events, pausing 100 ms between batches. The worker resumes unfinished rows on restart. Check progress with `SELECT count(*) FROM website_event WHERE NOT dimensions_ready;`. No properties are synthesized or removed.
 
 Migration 37 tracks custom event counts by website and UTC day. Rust `metrics?type=event` combines complete days with raw gaps after resolving the requested period and reset floor. Test and release totals are separate. Searches, other filters and distinct-user metrics keep their raw queries. Both collectors invalidate changed days in the event transaction; missing or NULL counts are never treated as zero.

@@ -163,8 +163,36 @@ fn filtered_events(
     filters: &AnalyticsFilterSet,
     audience: &Audience,
 ) -> QueryBuilder<'static, Postgres> {
-    let mut query = QueryBuilder::new("WITH filtered_events AS (SELECT e.* FROM website_event e");
-    filters.push_session_join(&mut query);
+    filtered_events_by_name(website_id, start, end, filters, audience, None)
+}
+
+fn filtered_events_by_name(
+    website_id: Uuid,
+    start: DateTime<Utc>,
+    end: DateTime<Utc>,
+    filters: &AnalyticsFilterSet,
+    audience: &Audience,
+    event_name: Option<String>,
+) -> QueryBuilder<'static, Postgres> {
+    let mut query = QueryBuilder::new("WITH filtered_events AS (SELECT e.*");
+    push_event_window(&mut query, website_id, start, end, filters);
+    if let Some(name) = event_name {
+        query.push(" AND e.event_name = ").push_bind(name);
+    }
+    audience.push(&mut query, "e", start, end);
+    query.push(") ");
+    query
+}
+
+fn push_event_window(
+    query: &mut QueryBuilder<'_, Postgres>,
+    website_id: Uuid,
+    start: DateTime<Utc>,
+    end: DateTime<Utc>,
+    filters: &AnalyticsFilterSet,
+) {
+    query.push(" FROM website_event e");
+    filters.push_session_join(query);
     query
         .push(" WHERE e.website_id = ")
         .push_bind(website_id)
@@ -172,10 +200,20 @@ fn filtered_events(
         .push_bind(start)
         .push(" AND ")
         .push_bind(end);
-    filters.push(&mut query);
-    audience.push(&mut query, "e", start, end);
-    query.push(") ");
-    query
+    filters.push(query);
+}
+
+fn push_custom_events(
+    query: &mut QueryBuilder<'_, Postgres>,
+    website_id: Uuid,
+    start: DateTime<Utc>,
+    end: DateTime<Utc>,
+    filters: &AnalyticsFilterSet,
+    audience: &Audience,
+) {
+    push_event_window(query, website_id, start, end, filters);
+    query.push(" AND e.event_type = 2");
+    audience.push(query, "e", start, end);
 }
 
 async fn resolve_scope(
@@ -931,7 +969,12 @@ fn event_series_query(
     limit: i64,
     group_by_property: Option<&str>,
 ) -> Result<QueryBuilder<'static, Postgres>, Response> {
-    let mut query = filtered_events(website_id, start, end, filters, audience);
+    let mut query = QueryBuilder::new("WITH filtered_events AS (SELECT e.created_at, e.event_name");
+    if group_by_property.is_some() {
+        query.push(", e.website_id, e.event_id");
+    }
+    push_custom_events(&mut query, website_id, start, end, filters, audience);
+    query.push(") ");
     if let Some(property) = group_by_property {
         query
             .push(
@@ -956,7 +999,6 @@ fn event_series_query(
             .push_bind(property.to_string())
             .push(
                 r#"
-          WHERE e.event_type = 2
         ), top_values AS (
           SELECT x
           FROM property_events
@@ -983,16 +1025,13 @@ fn event_series_query(
         return Ok(query);
     }
 
-    query.push(
-        ", series_events AS (SELECT event_name, created_at FROM filtered_events WHERE event_type = 2)
-        SELECT event_name AS x, ",
-    );
+    query.push("SELECT event_name AS x, ");
     push_time_bucket(&mut query, "e.created_at", bucket, timezone)?;
     query.push(
         r#" AS t, count(*)::bigint AS y
-        FROM series_events e
+        FROM filtered_events e
         WHERE event_name IN (
-            SELECT event_name FROM series_events
+            SELECT event_name FROM filtered_events
             GROUP BY event_name ORDER BY count(*) DESC LIMIT
         "#,
     );
@@ -1057,7 +1096,13 @@ async fn event_series(
         Ok(query) => query,
         Err(response) => return response,
     };
-    match query.build().fetch_all(&pool).await {
+    // Generic plans can miss the property-key index condition on filtered series.
+    match query
+        .build()
+        .persistent(!audience.properties.has_event_filters())
+        .fetch_all(&pool)
+        .await
+    {
         Ok(rows) => json_response(Value::Array(
             rows.into_iter()
                 .map(|row| {
@@ -1073,31 +1118,35 @@ async fn event_series(
     }
 }
 
-async fn event_stat_values(
-    pool: &PgPool,
+fn event_stat_query(
     website_id: Uuid,
-    start: DateTime<Utc>,
-    end: DateTime<Utc>,
+    current: (DateTime<Utc>, DateTime<Utc>),
+    comparison: (DateTime<Utc>, DateTime<Utc>),
     filters: &AnalyticsFilterSet,
     audience: &Audience,
-) -> Result<Value, sqlx::Error> {
-    let mut query = filtered_events(website_id, start, end, filters, audience);
-    query.push(
-        r#"
-        SELECT count(*) FILTER (WHERE event_type = 2)::bigint AS events,
-               count(DISTINCT session_id) FILTER (WHERE event_type = 2)::bigint AS visitors,
-               count(DISTINCT visit_id) FILTER (WHERE event_type = 2)::bigint AS visits,
-               count(DISTINCT event_name) FILTER (WHERE event_type = 2)::bigint AS unique_events
-        FROM filtered_events
-        "#,
-    );
-    let row = query.build().fetch_one(pool).await?;
-    Ok(json!({
+) -> QueryBuilder<'static, Postgres> {
+    // Bound property lookups separately, even when the windows overlap or are a year apart.
+    let mut query = QueryBuilder::new("");
+    for (select, (start, end)) in [("SELECT 0", current), (" UNION ALL SELECT 1", comparison)] {
+        query.push(select).push(
+            r#" AS period, count(*) AS events,
+               count(DISTINCT e.session_id) AS visitors,
+               count(DISTINCT e.visit_id) AS visits,
+               count(DISTINCT e.event_name) AS unique_events"#,
+        );
+        push_custom_events(&mut query, website_id, start, end, filters, audience);
+    }
+    query.push(" ORDER BY period");
+    query
+}
+
+fn event_stat_values(row: &sqlx::postgres::PgRow) -> Value {
+    json!({
         "events": row.get::<i64, _>("events"),
         "visitors": row.get::<i64, _>("visitors"),
         "visits": row.get::<i64, _>("visits"),
         "uniqueEvents": row.get::<i64, _>("unique_events")
-    }))
+    })
 }
 
 async fn event_stats(
@@ -1127,30 +1176,23 @@ async fn event_stats(
         Err(response) => return response,
     };
     let compare = params.get("compare").map(String::as_str).unwrap_or("prev");
-    let (compare_start, compare_end) =
-        match analytics_compare_range(start, end, compare, Utc::now()) {
-            Ok(range) => range,
-            Err(response) => return response,
-        };
-    match (
-        event_stat_values(&pool, website_id, start, end, &filters, &audience).await,
-        event_stat_values(
-            &pool,
-            website_id,
-            compare_start,
-            compare_end,
-            &filters,
-            &audience,
-        )
-        .await,
-    ) {
-        (Ok(mut data), Ok(comparison)) => {
-            data["comparison"] = comparison;
+    let comparison = match analytics_compare_range(start, end, compare, Utc::now()) {
+        Ok(range) => range,
+        Err(response) => return response,
+    };
+    let mut query = event_stat_query(website_id, (start, end), comparison, &filters, &audience);
+    match query
+        .build()
+        .persistent(!audience.properties.has_event_filters())
+        .fetch_all(&pool)
+        .await
+    {
+        Ok(rows) => {
+            let mut data = event_stat_values(&rows[0]);
+            data["comparison"] = event_stat_values(&rows[1]);
             json_response(json!({ "data": data }))
         }
-        (Err(error), _) | (_, Err(error)) => {
-            error_response(StatusCode::INTERNAL_SERVER_ERROR, error.to_string())
-        }
+        Err(error) => error_response(StatusCode::INTERNAL_SERVER_ERROR, error.to_string()),
     }
 }
 
@@ -1195,8 +1237,14 @@ async fn event_data(
         Err(response) => return response,
     };
     let (page, page_size, offset) = page_params(&params);
-    let event_name = params.get("event").cloned();
-    let mut rows_query = filtered_events(website_id, start, end, &filters, &audience);
+    let mut rows_query = filtered_events_by_name(
+        website_id,
+        start,
+        end,
+        &filters,
+        &audience,
+        params.remove("event"),
+    );
     rows_query.push(
         r#"
         , matching AS (
@@ -1212,12 +1260,8 @@ async fn event_data(
         .push_bind(start)
         .push(" AND ")
         .push_bind(end)
-        .push(" AND (")
-        .push_bind(event_name.clone())
-        .push("::text IS NULL OR e.event_name = ")
-        .push_bind(event_name)
         .push(
-            r#")
+            r#"
           GROUP BY d.website_event_id, e.event_name
         ), selected AS (
           SELECT website_event_id, event_name FROM matching ORDER BY created_at DESC
@@ -1366,8 +1410,14 @@ async fn event_data_events(
         Ok(bounds) => bounds,
         Err(response) => return response,
     };
-    let event = params.get("event").cloned();
-    let mut query = filtered_events(website_id, start, end, &filters, &audience);
+    let mut query = filtered_events_by_name(
+        website_id,
+        start,
+        end,
+        &filters,
+        &audience,
+        params.remove("event"),
+    );
     query.push(
         r#"
         SELECT e.event_name, d.data_key, d.data_type, d.string_value, count(*)::bigint AS total
@@ -1382,12 +1432,8 @@ async fn event_data_events(
         .push_bind(start)
         .push(" AND ")
         .push_bind(end)
-        .push(" AND (")
-        .push_bind(event.clone())
-        .push("::text IS NULL OR e.event_name = ")
-        .push_bind(event)
         .push(
-            ") GROUP BY e.event_name, d.data_key, d.data_type, d.string_value \
+            " GROUP BY e.event_name, d.data_key, d.data_type, d.string_value \
              ORDER BY 1, 2, 3, 5 DESC LIMIT 500",
         );
     match query.build().fetch_all(&pool).await {
@@ -1434,8 +1480,14 @@ async fn event_data_fields(
         Ok(bounds) => bounds,
         Err(response) => return response,
     };
-    let event_name = params.get("eventName").cloned();
-    let mut query = filtered_events(website_id, start, end, &filters, &audience);
+    let mut query = filtered_events_by_name(
+        website_id,
+        start,
+        end,
+        &filters,
+        &audience,
+        params.remove("eventName"),
+    );
     query.push(
         r#"
         SELECT d.data_key, d.data_type, count(*)::bigint AS total
@@ -1450,11 +1502,7 @@ async fn event_data_fields(
         .push_bind(start)
         .push(" AND ")
         .push_bind(end)
-        .push(" AND (")
-        .push_bind(event_name.clone())
-        .push("::text IS NULL OR e.event_name = ")
-        .push_bind(event_name)
-        .push(") GROUP BY d.data_key, d.data_type ORDER BY total DESC, d.data_key");
+        .push(" GROUP BY d.data_key, d.data_type ORDER BY total DESC, d.data_key");
     match query.build().fetch_all(&pool).await {
         Ok(rows) => json_response(Value::Array(
             rows.into_iter()
@@ -1582,11 +1630,17 @@ async fn event_data_values(
         Ok(bounds) => bounds,
         Err(response) => return response,
     };
-    let event_name = params.get("eventName").cloned();
     let data_type = params
         .get("dataType")
         .and_then(|value| value.parse::<i32>().ok());
-    let mut query = filtered_events(website_id, start, end, &filters, &audience);
+    let mut query = filtered_events_by_name(
+        website_id,
+        start,
+        end,
+        &filters,
+        &audience,
+        params.remove("eventName"),
+    );
     if batch {
         query.push(", counts AS (");
     }
@@ -1612,9 +1666,6 @@ async fn event_data_values(
         .push(" AND d.data_key = ANY(")
         .push_bind(names)
         .push(")");
-    if let Some(name) = event_name {
-        query.push(" AND e.event_name = ").push_bind(name);
-    }
     if let Some(kind) = data_type {
         query.push(" AND d.data_type = ").push_bind(kind);
     }
@@ -2401,6 +2452,85 @@ mod tests {
         )
     }
 
+    #[tokio::test]
+    async fn event_stats_keep_each_period_and_its_properties_in_scope() {
+        let Ok(url) = std::env::var("MAAP_PROPERTIES_TEST_DATABASE_URL") else {
+            return;
+        };
+        let pool = PgPool::connect(&url).await.unwrap();
+        let mut db = pool.begin().await.unwrap();
+        sqlx::raw_sql(
+            r#"CREATE TEMP TABLE website_event (
+                event_id int, created_at timestamptz, session_id int, visit_id int,
+                event_name text, event_type int, tag text, website_id uuid DEFAULT '00000000-0000-0000-0000-000000000000'
+            );
+            INSERT INTO website_event (event_id, created_at, session_id, visit_id, event_name, event_type, tag) VALUES
+                (1, '2026-01-01 00:00Z', 1, 1, 'Open', 2, NULL),
+                (2, '2026-01-01 01:00Z', 1, 1, 'Open', 2, NULL),
+                (3, '2026-01-01 02:00Z', 1, 2, 'Buy', 2, NULL),
+                (4, '2026-01-01 23:59:59.999Z', 2, 3, NULL, 2, NULL),
+                (5, '2026-01-01 03:00Z', 3, 4, 'Open', 1, NULL),
+                (6, '2026-01-01 04:00Z', 4, 5, 'Open', 2, 'test'),
+                (7, '2025-12-31 23:59:59.999Z', 1, 1, 'Buy', 2, NULL),
+                (8, '2025-01-01 12:00Z', 1, 1, 'Open', 2, NULL),
+                (9, '2025-06-01 12:00Z', 1, 1, 'Open', 2, NULL),
+                (10, '2026-01-01 05:00Z', 5, 6, 'Open', 2, NULL);
+            CREATE TEMP TABLE event_data AS
+                SELECT website_id, event_id AS website_event_id,
+                    CASE WHEN event_id IN (8,10) THEN '2025-12-31 12:00Z'::timestamptz ELSE created_at END AS created_at,
+                    'plan'::text AS data_key, 1 AS data_type, 'pro'::text AS string_value
+                FROM website_event;
+            CREATE TEMP VIEW event_filter_data AS SELECT * FROM event_data;"#,
+        )
+        .execute(&mut *db)
+        .await
+        .unwrap();
+        let start = "2026-01-01T00:00:00Z".parse::<DateTime<Utc>>().unwrap();
+        let end = start + Duration::days(1) - Duration::milliseconds(1);
+        let prev = analytics_compare_range(start, end, "prev", end).unwrap();
+        let yoy = analytics_compare_range(start, end, "yoy", end).unwrap();
+        let mut params = HashMap::from([("epf0".into(), "1.eq.plan.pro".into())]);
+        let (release, audience) = resolve_scope(&pool, Uuid::nil(), &mut params)
+            .await
+            .unwrap();
+        let ids = filtered_events_by_name(
+            Uuid::nil(),
+            start,
+            end,
+            &release,
+            &audience,
+            Some("Open".into()),
+        )
+        .push("SELECT event_id FROM filtered_events ORDER BY event_id")
+        .build_query_scalar::<i32>()
+        .fetch_all(&mut *db)
+        .await
+        .unwrap();
+        // Property discovery also includes named pageviews.
+        assert_eq!(ids, [1, 2, 5]);
+        for (test, comparison, current, prior) in [
+            (false, prev, [4, 2, 3, 2], [1, 1, 1, 1]),
+            (false, yoy, [4, 2, 3, 2], [0, 0, 0, 0]),
+            (false, (prev.0, start), [4, 2, 3, 2], [2, 1, 1, 2]),
+            (true, prev, [1, 1, 1, 1], [0, 0, 0, 0]),
+        ] {
+            params.insert("testMode".into(), test.to_string());
+            let filters = AnalyticsFilterSet::from_params(&params).unwrap();
+            let rows = event_stat_query(Uuid::nil(), (start, end), comparison, &filters, &audience)
+                .build()
+                .fetch_all(&mut *db)
+                .await
+                .unwrap();
+            let expected = [current, prior].map(|[events, visitors, visits, unique]| {
+                json!({"events": events, "visitors": visitors, "visits": visits, "uniqueEvents": unique})
+            });
+            assert_eq!(
+                rows.iter().map(event_stat_values).collect::<Vec<_>>(),
+                expected
+            );
+        }
+    }
+
     #[test]
     fn expanded_session_dimensions_include_custom_events_but_not_pageviews() {
         assert_eq!(
@@ -2435,7 +2565,7 @@ mod tests {
         .unwrap();
         assert!(grouped.sql().contains("JOIN event_data d"));
         assert!(grouped.sql().contains("d.data_key ="));
-        assert!(grouped.sql().contains("WHERE e.event_type = 2"));
+        assert!(grouped.sql().contains("AND e.event_type = 2"));
         assert!(grouped.sql().contains("ORDER BY count(*) DESC"));
         assert!(grouped.sql().contains("LIMIT"));
 
@@ -2452,7 +2582,7 @@ mod tests {
         )
         .unwrap();
         assert!(ungrouped.sql().contains("SELECT event_name AS x"));
-        assert_eq!(ungrouped.sql().matches("FROM filtered_events").count(), 1);
+        assert_eq!(ungrouped.sql().matches("FROM website_event").count(), 1);
         assert!(!ungrouped.sql().contains("JOIN event_data d"));
 
         let weekly = session_weekly_query(Uuid::nil(), start, end, &filters, &audience, "UTC");
