@@ -38,7 +38,7 @@ export function useApi() {
       async (url: string, params: object = {}, headers: object = {}, signal?: AbortSignal) => {
         return httpGet(getUrl(url), params, getHeaders(headers), signal).then(handleResponse);
       },
-      [httpGet],
+      [httpGet, shareId, shareToken],
     ),
 
     post: useCallback(

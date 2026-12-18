@@ -150,8 +150,13 @@ jobs:
           docker compose up --wait --wait-timeout 240 --pull never db umami
           docker compose run --rm --no-deps migrate
           docker compose exec -T db psql -XAt -v ON_ERROR_STOP=1 -U umami -d umami \
-            -c "SELECT count(*) FROM _prisma_migrations WHERE migration_name IN ('36_event_dimensions', '37_daily_event_counts') AND finished_at IS NOT NULL" |
-            grep -x 2
+            -c "SELECT count(*) FROM _prisma_migrations WHERE migration_name IN ('36_event_dimensions', '37_daily_event_counts', '38_drop_event_data_time_prefix') AND finished_at IS NOT NULL" |
+            grep -x 3
+          docker compose exec -T db psql -XAt -v ON_ERROR_STOP=1 -U umami -d umami \
+            -c "SELECT count(*), to_regclass('event_data_website_id_created_at_idx') IS NULL,
+                to_regclass('event_data_website_id_created_at_data_key_idx') IS NOT NULL,
+                to_regclass('event_data_website_id_website_event_id_data_key_idx') IS NOT NULL FROM event_data;" |
+            grep -x '385|t|t|t'
           docker compose exec -T db psql -XAt -v ON_ERROR_STOP=1 -U umami -d umami \
             -c 'SELECT count(*), (SELECT count(*) FROM daily_event_counts) FROM website_event;' |
             grep -x '10|1'

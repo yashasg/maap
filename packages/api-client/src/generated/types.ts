@@ -2066,7 +2066,7 @@ export interface paths {
     };
     /**
      * List event property values
-     * @description Returns values and their occurrence counts for a custom event property, optionally restricted by event name and data type.
+     * @description Returns up to 100 values per property, optionally filtered by event name and data type. With additionalPropertyNames, every row includes its propertyName. Properties with no values return no rows.
      */
     get: operations['getEventDataValues'];
     put?: never;
@@ -18543,6 +18543,8 @@ export interface operations {
   getEventDataValues: {
     parameters: {
       query: {
+        /** @description JSON array of 1 to 15 additional property names, each 1 to 500 characters. */
+        additionalPropertyNames?: string;
         /** @description Browser used by the visitor. */
         browser?: string;
         /** @description City of the visitor. */
@@ -18607,6 +18609,8 @@ export interface operations {
         startAt?: number;
         /** @description Tag attached to the tracked activity. */
         tag?: string;
+        /** @description IANA time zone used to interpret dates and group results, for example America/New_York. */
+        timezone?: string;
         /** @description Filter by page title. */
         title?: string;
         /** @description UTM campaign name. */
@@ -18636,6 +18640,8 @@ export interface operations {
         };
         content: {
           'application/json': {
+            /** @description Name of the custom event or session property. */
+            propertyName?: string;
             total: number;
             value: string;
           }[];

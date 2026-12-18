@@ -12,7 +12,7 @@ const operation1 = defineOperation({
     operationId: 'getEventDataValues',
     summary: 'List event property values',
     description:
-      'Returns values and their occurrence counts for a custom event property, optionally restricted by event name and data type.',
+      'Returns up to 100 values per property, optionally filtered by event name and data type. With additionalPropertyNames, every row includes its propertyName. Properties with no values return no rows.',
     tags: ['Websites'],
     parameters: [
       {
@@ -43,6 +43,16 @@ const operation1 = defineOperation({
         description: 'End of the date range as a Unix timestamp in milliseconds.',
       },
       {
+        name: 'timezone',
+        in: 'query',
+        required: false,
+        schema: {
+          type: 'string',
+        },
+        description:
+          'IANA time zone used to interpret dates and group results, for example America/New_York.',
+      },
+      {
         name: 'eventName',
         in: 'query',
         required: false,
@@ -59,6 +69,15 @@ const operation1 = defineOperation({
           type: 'string',
         },
         description: 'Name of the custom event or session property.',
+      },
+      {
+        name: 'additionalPropertyNames',
+        in: 'query',
+        required: false,
+        schema: {
+          type: 'string',
+        },
+        description: 'JSON array of 1 to 15 additional property names, each 1 to 500 characters.',
       },
       {
         name: 'dataType',
@@ -335,6 +354,10 @@ const operation1 = defineOperation({
               items: {
                 type: 'object',
                 properties: {
+                  propertyName: {
+                    type: 'string',
+                    description: 'Name of the custom event or session property.',
+                  },
                   value: {
                     type: 'string',
                   },

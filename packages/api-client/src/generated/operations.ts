@@ -1154,8 +1154,10 @@ export const operations = {
     queryParams: [
       'startAt',
       'endAt',
+      'timezone',
       'eventName',
       'propertyName',
+      'additionalPropertyNames',
       'dataType',
       'path',
       'referrer',
@@ -4424,7 +4426,7 @@ export abstract class GeneratedUmamiClient {
 
   /**
    * List event property values
-   * Returns values and their occurrence counts for a custom event property, optionally restricted by event name and data type.
+   * Returns up to 100 values per property, optionally filtered by event name and data type. With additionalPropertyNames, every row includes its propertyName. Properties with no values return no rows.
    * `GET /api/websites/{websiteId}/event-data/values`
    */
   getEventDataValues(

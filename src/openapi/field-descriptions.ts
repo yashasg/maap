@@ -116,6 +116,8 @@ const fieldDescriptions: Record<string, string> = {
   max: 'Maximum numeric property value.',
   currency: 'Currency code used for revenue values.',
   propertyName: 'Name of the custom event or session property.',
+  additionalPropertyNames:
+    'JSON array of 1 to 15 additional property names, each 1 to 500 characters.',
   propertyValue: 'Value of the custom property.',
   propertyKeys: 'Names of the custom properties.',
   propertyValues: 'Values of the custom properties.',

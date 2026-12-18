@@ -252,9 +252,13 @@ test.describe('Shares', () => {
     const denied = await client.get(`/api/websites/${seed.website.id}/events`, {
       params: dateRange(seed),
     });
+    const values = await client.get(`/api/websites/${seed.website.id}/event-data/values`, {
+      params: dateRange(seed, { propertyName: 'currency', additionalPropertyNames: '["revenue"]' }),
+    });
 
     expect(allowed.status).toBe(200);
     expect(denied.status).toBe(401);
+    expect(values.status).toBe(401);
   });
 
   test('DELETE /api/share/id/{shareId} deletes a share', async ({ admin, viewer, api }) => {

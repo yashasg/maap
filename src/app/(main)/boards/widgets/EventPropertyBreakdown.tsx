@@ -11,6 +11,7 @@ import { ListTable } from '@/components/metrics/ListTable';
 import { getSeriesColors } from '@/lib/colors';
 import { formatLongNumber } from '@/lib/format';
 import type { EventFilterSpec } from '@/lib/types';
+import { useApp } from '@/store/app';
 import styles from './BoardTelemetryWidgets.module.css';
 import {
   bucketBreakdownRows,
@@ -19,6 +20,7 @@ import {
   formatFilterSummary,
   toUniversalEventPropertyParams,
 } from './eventFilters';
+import { propertyValues } from './propertyValues';
 
 const DistributionBarChart = clientComponent(
   async () => (await import('@/components/charts/DistributionBarChart')).DistributionBarChart,
@@ -52,6 +54,8 @@ export function EventPropertyBreakdown({
   limit = 10,
 }: EventPropertyBreakdownProps) {
   const { get, useQuery } = useApi();
+  const userId = useApp(state => state.user?.id);
+  const shareId = useApp(state => state.share?.shareId);
   const { startAt, endAt, timezone } = useDateParameters();
   const boardFilters = useFilterParameters({ includePagination: false });
   const params = {
@@ -59,13 +63,22 @@ export function EventPropertyBreakdown({
     endAt,
     timezone,
     eventName,
-    propertyName,
     ...toUniversalEventPropertyParams(filters, boardFilters),
   };
   const query = useQuery<Array<{ value: string | null; total: number }>>({
-    queryKey: ['board:event-property-breakdown', { websiteId, ...params }],
-    queryFn: ({ signal }) =>
-      get(`/websites/${websiteId}/event-data/values`, params, undefined, signal),
+    queryKey: [
+      'board:event-property-breakdown',
+      { userId, shareId, websiteId, propertyName, ...params },
+    ],
+    queryFn: ({ client, signal }) =>
+      propertyValues(
+        client,
+        get,
+        `/websites/${websiteId}/event-data/values`,
+        params,
+        propertyName,
+        signal,
+      ),
     enabled: !!(websiteId && eventName && propertyName),
     staleTime: 30_000,
   });

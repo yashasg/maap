@@ -359,6 +359,52 @@ test.describe('Event data', () => {
     expect(missingProperty.status).toBe(400);
   });
 
+  test('batches filtered values without mixing keys or changing event access', async ({
+    admin,
+    share,
+    viewer,
+    seed,
+  }) => {
+    const url = `${base}/event-data/values`;
+    const scope = dateRange(seed, { eventName: 'purchase', epf2: '3.eq.premium.true' });
+    const names = ['currency', 'revenue', 'quantity', 'orderedAt', 'premium', 'items', 'absent'];
+    const params = {
+      ...scope,
+      propertyName: names[0],
+      additionalPropertyNames: JSON.stringify(names.slice(1)),
+    };
+    const batch = await admin.get(url, { params });
+    expect(batch.status, batch.text).toBe(200);
+    expect(batch.body).toContainEqual({ propertyName: 'currency', value: 'USD', total: 3 });
+    for (const propertyName of names) {
+      const single = await admin.get(url, { params: { ...scope, propertyName } });
+      expect(single.status).toBe(200);
+      expect(batch.body.filter(row => row.propertyName === propertyName)).toEqual(
+        single.body.map(row => ({ ...row, propertyName })),
+      );
+    }
+    expect((await (await share()).get(url, { params })).body).toEqual(batch.body);
+    expect((await viewer.get(url, { params })).status).toBe(401);
+    const arrays = await admin.get(url, { params: { ...params, dataType: 5 } });
+    const items = await admin.get(url, {
+      params: { ...scope, propertyName: 'items', dataType: 5 },
+    });
+    expect(items.status, items.text).toBe(200);
+    expect(items.body.length).toBeGreaterThan(0);
+    expect(arrays.body).toEqual(items.body.map(row => ({ ...row, propertyName: 'items' })));
+    for (const additionalPropertyNames of [
+      '[',
+      '[]',
+      '[""]',
+      '[1]',
+      JSON.stringify(Array(16).fill('x')),
+    ]) {
+      expect(
+        (await admin.get(url, { params: { ...params, additionalPropertyNames } })).status,
+      ).toBe(400);
+    }
+  });
+
   test('GET /api/websites/{websiteId}/event-data-pivot pivots event properties into columns', async ({
     admin,
     share,

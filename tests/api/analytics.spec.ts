@@ -452,6 +452,20 @@ test.describe('Analytics', () => {
       expect(await read('event-data/values', { ...platform, tag: 'test' })).toEqual([
         { value: 'web', total: 1 },
       ]);
+      const batch = {
+        propertyName: 'outcome',
+        additionalPropertyNames: '["platform"]',
+        dataType: 1,
+      };
+      expect(await read('event-data/values', batch)).toEqual([
+        { propertyName: 'outcome', value: 'ready', total: 2 },
+        { propertyName: 'outcome', value: 'failed', total: 1 },
+        { propertyName: 'platform', value: 'web', total: 3 },
+        { propertyName: 'platform', value: 'iOS', total: 1 },
+      ]);
+      expect(await read('event-data/values', { ...batch, testMode: 'true' })).toEqual([
+        { propertyName: 'platform', value: 'web', total: 1 },
+      ]);
       const web = await read('events', {
         eventType: EVENT_TYPE.pageView,
         epf0: '1.eq.platform.web',

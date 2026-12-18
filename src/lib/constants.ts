@@ -142,6 +142,8 @@ export const ENTITY_TYPE = {
   board: 4,
 } as const;
 
+export const MAX_EVENT_VALUE_PROPERTIES = 16;
+
 export const DATA_TYPE = {
   string: 1,
   number: 2,

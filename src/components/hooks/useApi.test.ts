@@ -1,11 +1,13 @@
 import { renderHook } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { getClientAuthToken } from '@/lib/client';
+import { SHARE_CONTEXT_HEADER, SHARE_TOKEN_HEADER } from '@/lib/constants';
 import { httpGet } from '@/lib/fetch';
 import { useApi } from './useApi';
 
+const state = vi.hoisted(() => ({ share: null, shareToken: null }));
 vi.mock('@/store/app', () => ({
-  useApp: (selector: (state: object) => unknown) => selector({}),
+  useApp: (selector: (state: object) => unknown) => selector(state),
 }));
 vi.mock('@/lib/client', () => ({ getClientAuthToken: vi.fn() }));
 vi.mock('@/lib/fetch', () => ({
@@ -18,6 +20,19 @@ vi.mock('@/lib/fetch', () => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
+  state.share = state.shareToken = null;
+});
+
+test('updates GET headers when entering a share without remounting', async () => {
+  const { result, rerender } = renderHook(() => useApi());
+  state.share = { shareId: 'share' };
+  state.shareToken = { token: 'share-token' };
+  rerender();
+  await result.current.get('/values');
+  expect(vi.mocked(httpGet).mock.calls[0][2]).toMatchObject({
+    [SHARE_TOKEN_HEADER]: 'share-token',
+    [SHARE_CONTEXT_HEADER]: '1',
+  });
 });
 
 test('sends the current auth token from callbacks created before it changed', async () => {

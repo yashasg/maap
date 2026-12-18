@@ -1561,6 +1561,23 @@ async fn event_data_values(
     let Some(property_name) = params.get("propertyName").cloned() else {
         return error_response(StatusCode::BAD_REQUEST, "propertyName is required");
     };
+    let additional = match params.get("additionalPropertyNames") {
+        Some(raw) => match serde_json::from_str::<Vec<String>>(raw) {
+            Ok(names) if (1..=15).contains(&names.len()) => names,
+            _ => return error_response(StatusCode::BAD_REQUEST, "Invalid additionalPropertyNames"),
+        },
+        None => Vec::new(),
+    };
+    let batch = !additional.is_empty();
+    let mut names = vec![property_name];
+    names.extend(additional);
+    if batch
+        && names
+            .iter()
+            .any(|name| name.is_empty() || name.contains('\0') || name.chars().count() > 500)
+    {
+        return error_response(StatusCode::BAD_REQUEST, "Invalid property name");
+    }
     let (start, end) = match required_date_bounds(&params) {
         Ok(bounds) => bounds,
         Err(response) => return response,
@@ -1570,9 +1587,12 @@ async fn event_data_values(
         .get("dataType")
         .and_then(|value| value.parse::<i32>().ok());
     let mut query = filtered_events(website_id, start, end, &filters, &audience);
+    if batch {
+        query.push(", counts AS (");
+    }
     query.push(
         r#"
-        SELECT CASE
+        SELECT d.data_key, CASE
                  WHEN d.data_type = 2 THEN replace(d.number_value::text, '.0000', '')
                  WHEN d.data_type = 4 THEN to_char(date_trunc('hour', d.date_value), 'YYYY-MM-DD HH24:MI:SS')
                  ELSE d.string_value
@@ -1589,31 +1609,40 @@ async fn event_data_values(
         .push_bind(start)
         .push(" AND ")
         .push_bind(end)
-        .push(" AND d.data_key = ")
-        .push_bind(property_name)
-        .push(" AND (")
-        .push_bind(event_name.clone())
-        .push("::text IS NULL OR e.event_name = ")
-        .push_bind(event_name)
-        .push(") AND (")
-        .push_bind(data_type)
-        .push("::int IS NULL OR d.data_type = ")
-        .push_bind(data_type)
-        .push(
-            r#")
-        GROUP BY value
-        ORDER BY total DESC
-        LIMIT 100
-        "#,
+        .push(" AND d.data_key = ANY(")
+        .push_bind(names)
+        .push(")");
+    if let Some(name) = event_name {
+        query.push(" AND e.event_name = ").push_bind(name);
+    }
+    if let Some(kind) = data_type {
+        query.push(" AND d.data_type = ").push_bind(kind);
+    }
+    query.push(" GROUP BY d.data_key, value ");
+    if batch {
+        query.push(
+            r#"), ranked AS (
+                SELECT *, row_number() OVER (PARTITION BY data_key ORDER BY total DESC, value) AS rank
+                FROM counts
+            )
+            SELECT data_key, value, total FROM ranked WHERE rank <= 100 ORDER BY data_key, rank"#,
         );
-    match query.build().fetch_all(&pool).await {
+    } else {
+        query.push("ORDER BY total DESC, value LIMIT 100");
+    }
+    // Generic plans can rescan the full date index for each event when key selectivity varies.
+    match query.build().persistent(false).fetch_all(&pool).await {
         Ok(rows) => json_response(Value::Array(
             rows.into_iter()
                 .map(|row| {
-                    json!({
+                    let mut item = json!({
                         "value": row.get::<Option<String>, _>("value"),
                         "total": row.get::<i64, _>("total")
-                    })
+                    });
+                    if batch {
+                        item["propertyName"] = json!(row.get::<String, _>("data_key"));
+                    }
+                    item
                 })
                 .collect(),
         )),
