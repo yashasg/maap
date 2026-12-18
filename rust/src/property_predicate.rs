@@ -114,12 +114,18 @@ impl PropertyPredicates {
         window: Option<(DateTime<Utc>, DateTime<Utc>)>,
     ) {
         let mut raw = Vec::with_capacity(self.event.len());
+        let mut gate_raw = false;
         for predicate in &self.event {
             if predicate.operator != Operator::Equals || predicate.data_type != DataType::String {
                 raw.push(predicate);
                 continue;
             }
             if predicate.property_name == "platform" {
+                // Otherwise PostgreSQL can run the raw probe before checking the platform.
+                if window.is_none() && self.event.len() > 1 && !gate_raw {
+                    query.push(" AND CASE WHEN TRUE");
+                    gate_raw = true;
+                }
                 let values = predicate.values();
                 query.push(" AND CASE WHEN ");
                 push_event_column(query, alias, "dimensions_ready");
@@ -152,9 +158,15 @@ impl PropertyPredicates {
             }
             raw.push(predicate);
         }
+        if gate_raw {
+            query.push(" THEN TRUE");
+        }
         if !raw.is_empty() {
             query.push(" AND ");
             self.push_event_exists(query, alias, window, &raw);
+        }
+        if gate_raw {
+            query.push(" ELSE FALSE END");
         }
     }
 
@@ -691,7 +703,7 @@ mod tests {
             CREATE TABLE session_data (website_id int, session_id int, data_key varchar, data_type int, string_value varchar);
             INSERT INTO session_data VALUES (1,2,'tier',1,'pro'),(2,3,'tier',1,'pro');
             INSERT INTO website_event (event_id) VALUES (1);
-            INSERT INTO event_data VALUES (1,'platform','iOS'), (1,'TelemetryDeck.SDK.name','Swift');
+            INSERT INTO event_data VALUES (1,'platform','iOS'), (1,'TelemetryDeck.SDK.name','Swift'), (1,'tier','basic');
             "#,
             include_str!("../../prisma/migrations/35_event_filter_data/migration.sql"),
             include_str!("../../prisma/migrations/36_event_dimensions/migration.sql"),
@@ -727,6 +739,8 @@ mod tests {
             ),
             ("1.eq.platform.Android 1.eq.platform.iOS", vec![2], vec![2]),
             ("1.eq.platform.iOS 1.eq.tier.pro", vec![2], vec![2]),
+            ("1.eq.tier.basic 1.eq.platform.iOS", vec![1], vec![1]),
+            ("1.eq.platform.web 1.eq.platform.iOS", vec![3], vec![3]),
             ("1.eq.tier.pro 1.eq.tier.free", vec![2], vec![2]),
             ("1.neq.platform.iOS", vec![2, 3], vec![2, 3]),
             ("3.eq.platform.web", vec![4], vec![4]),
