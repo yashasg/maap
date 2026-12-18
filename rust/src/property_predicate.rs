@@ -21,6 +21,37 @@ struct PropertyPredicate {
     value: String,
 }
 
+impl PropertyPredicate {
+    fn dimension_column(&self) -> Option<&'static str> {
+        Some(match self.property_name.as_str() {
+            "TelemetryDeck.SDK.name" => "sdk_name",
+            "TelemetryDeck.SDK.version" => "sdk_version",
+            "TelemetryDeck.AppInfo.version" => "app_version",
+            "TelemetryDeck.AppInfo.buildNumber" => "build_number",
+            "TelemetryDeck.Device.systemVersion" => "system_version",
+            _ => return None,
+        })
+    }
+
+    fn values(&self) -> Vec<String> {
+        self.value
+            .split(',')
+            .filter(|item| !item.is_empty())
+            .map(str::to_owned)
+            .collect()
+    }
+
+    fn push_match(&self, query: &mut QueryBuilder<'_, Postgres>, timezone: Option<&str>) {
+        query
+            .push("property_data.data_key = ")
+            .push_bind(self.property_name.clone())
+            .push(" AND property_data.data_type = ")
+            .push_bind(self.data_type as i32)
+            .push(" AND ");
+        push_value_condition(query, self, timezone);
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum DataType {
     String = 1,
@@ -82,12 +113,60 @@ impl PropertyPredicates {
         alias: &'static str,
         window: Option<(DateTime<Utc>, DateTime<Utc>)>,
     ) {
-        if self.event.is_empty() {
-            return;
+        let mut raw = Vec::with_capacity(self.event.len());
+        for predicate in &self.event {
+            if predicate.operator != Operator::Equals || predicate.data_type != DataType::String {
+                raw.push(predicate);
+                continue;
+            }
+            if predicate.property_name == "platform" {
+                let values = predicate.values();
+                query.push(" AND CASE WHEN ");
+                push_event_column(query, alias, "dimensions_ready");
+                // Verified pageviews may also have a synthetic platform=web.
+                if values.iter().any(|value| value == "web") {
+                    query.push(" AND ");
+                    push_event_column(query, alias, "event_type");
+                    query.push(" <> 1");
+                }
+                query.push(" THEN ");
+                push_event_column(query, alias, "platforms");
+                query
+                    .push(" && ")
+                    .push_bind(values)
+                    .push("::varchar[] ELSE ");
+                if window.is_none() {
+                    self.push_event_exists(query, alias, None, &[predicate]);
+                    query.push(" END");
+                    continue;
+                }
+                // Projection membership doesn't establish the property timestamp.
+                query.push("TRUE END");
+            } else if let Some(column) = predicate.dimension_column() {
+                // Scalar projections lose duplicate keys and types; only absence is conclusive.
+                query.push(" AND (NOT ");
+                push_event_column(query, alias, "dimensions_ready");
+                query.push(" OR ");
+                push_event_column(query, alias, column);
+                query.push(" IS NOT NULL)");
+            }
+            raw.push(predicate);
         }
-        // Match one indexed event before aggregating, not every event in the site's window.
+        if !raw.is_empty() {
+            query.push(" AND ");
+            self.push_event_exists(query, alias, window, &raw);
+        }
+    }
+
+    fn push_event_exists(
+        &self,
+        query: &mut QueryBuilder<'_, Postgres>,
+        alias: &'static str,
+        window: Option<(DateTime<Utc>, DateTime<Utc>)>,
+        predicates: &[&PropertyPredicate],
+    ) {
         query.push(
-            " AND EXISTS (SELECT 1 FROM event_filter_data property_data WHERE property_data.website_id = ",
+            "EXISTS (SELECT 1 FROM event_filter_data property_data WHERE property_data.website_id = ",
         );
         push_event_column(query, alias, "website_id");
         query.push(" AND property_data.website_event_id = ");
@@ -99,16 +178,7 @@ impl PropertyPredicates {
                 .push(" AND ")
                 .push_bind(end);
         }
-        query
-            .push(" AND property_data.data_key = ANY(")
-            .push_bind(
-                self.event
-                    .iter()
-                    .map(|predicate| predicate.property_name.clone())
-                    .collect::<Vec<_>>(),
-            )
-            .push(") HAVING ");
-        push_having(query, &self.event, self.timezone.as_deref());
+        push_conditions(query, predicates, self.timezone.as_deref(), "");
         query.push(")");
     }
 
@@ -130,35 +200,7 @@ impl PropertyPredicates {
             "WITH website_event AS NOT MATERIALIZED (SELECT * FROM website_event e WHERE TRUE",
             args,
         );
-        // Only unwindowed reports can use the projection. Pageviews may also
-        // match a synthetic "web" row, and legacy events still need raw data.
-        let platform = self.event.iter().find(|p| {
-            p.property_name == "platform"
-                && p.data_type == DataType::String
-                && p.operator == Operator::Equals
-        });
-        if let Some(platform) = platform {
-            query
-                .push(
-                    " AND (CASE WHEN e.dimensions_ready AND e.event_type <> 1 THEN e.platforms && ",
-                )
-                .push_bind(
-                    platform
-                        .value
-                        .split(',')
-                        .filter(|v| !v.is_empty())
-                        .map(str::to_owned)
-                        .collect::<Vec<_>>(),
-                )
-                .push("::varchar[] ELSE TRUE");
-            if self.event.len() == 1 {
-                self.push_for_event(&mut query, "e");
-            }
-            query.push(" END)");
-        }
-        if self.event.len() != 1 || platform.is_none() {
-            self.push_for_event(&mut query, "e");
-        }
+        self.push_for_event(&mut query, "e");
         query
             .push(") SELECT * FROM (")
             .push(report.sql())
@@ -296,16 +338,12 @@ fn push_session_predicates(
     push_event_column(query, event_alias, "website_id");
     query.push(" AND property_data.session_id = ");
     push_event_column(query, event_alias, "session_id");
-    query
-        .push(" AND property_data.data_key = ANY(")
-        .push_bind(
-            predicates
-                .iter()
-                .map(|predicate| predicate.property_name.clone())
-                .collect::<Vec<_>>(),
-        )
-        .push(") GROUP BY property_data.website_id, property_data.session_id HAVING ");
-    push_having(query, predicates, timezone);
+    push_conditions(
+        query,
+        &predicates.iter().collect::<Vec<_>>(),
+        timezone,
+        " GROUP BY property_data.website_id, property_data.session_id",
+    );
     query.push(")");
 }
 
@@ -324,22 +362,38 @@ fn push_event_column(
     query.push(event_alias).push(".").push(column);
 }
 
-fn push_having(
+fn push_conditions(
     query: &mut QueryBuilder<'_, Postgres>,
-    predicates: &[PropertyPredicate],
+    predicates: &[&PropertyPredicate],
     timezone: Option<&str>,
+    group_by: &'static str,
 ) {
+    if let [predicate] = predicates {
+        if predicate.operator == Operator::Equals && predicate.data_type != DataType::Array {
+            query.push(" AND ");
+            predicate.push_match(query, timezone);
+            // Keep the indexed per-event probe: a flattened semi-join can scan all properties.
+            query.push(" OFFSET 0");
+            return;
+        }
+    }
+    query
+        .push(" AND property_data.data_key = ANY(")
+        .push_bind(
+            predicates
+                .iter()
+                .map(|predicate| predicate.property_name.clone())
+                .collect::<Vec<_>>(),
+        )
+        .push(")")
+        .push(group_by)
+        .push(" HAVING ");
     for (index, predicate) in predicates.iter().enumerate() {
         if index > 0 {
             query.push(" AND ");
         }
-        query
-            .push("bool_or(property_data.data_key = ")
-            .push_bind(predicate.property_name.clone())
-            .push(" AND property_data.data_type = ")
-            .push_bind(predicate.data_type as i32)
-            .push(" AND ");
-        push_value_condition(query, predicate, timezone);
+        query.push("bool_or(");
+        predicate.push_match(query, timezone);
         query.push(")");
     }
 }
@@ -399,14 +453,7 @@ fn push_value_condition(
                     } else {
                         "!= ALL("
                     })
-                    .push_bind(
-                        predicate
-                            .value
-                            .split(',')
-                            .filter(|item| !item.is_empty())
-                            .map(str::to_string)
-                            .collect::<Vec<_>>(),
-                    )
+                    .push_bind(predicate.values())
                     .push(")");
             }
             Operator::Regex | Operator::NotRegex => {
@@ -502,7 +549,7 @@ fn js_parse_float(value: &str) -> String {
 mod tests {
     use super::*;
     use chrono::TimeZone;
-    use sqlx::Execute;
+    use sqlx::{Execute, Row};
 
     fn params(values: &[(&str, &str)]) -> HashMap<String, String> {
         values
@@ -609,8 +656,122 @@ mod tests {
         let predicates = PropertyPredicates::event_only(&params(&[("epf0", "1.eq.platform.web")]));
         let mut query = QueryBuilder::<Postgres>::new("SELECT 1 FROM website_event e WHERE true");
         predicates.push_for_event(&mut query, "e");
-        assert!(query.sql().contains("property_data.data_key = ANY("));
+        assert!(query.sql().contains("property_data.data_key = $"));
+        assert!(!query.sql().contains("HAVING"));
         assert!(!query.sql().contains("created_at"));
+
+        let sql = sql_for(&[("epf0", "1.eq.platform.iOS"), ("spf0", "1.eq.tier.free")]);
+        assert!(sql.contains("e.platforms && "));
+        assert!(sql.contains("property_data.created_at BETWEEN"));
+        assert!(!sql.contains("HAVING"));
+    }
+
+    #[tokio::test]
+    async fn postgres_projected_and_raw_filters_preserve_membership() {
+        let Ok(url) = std::env::var("MAAP_PROPERTIES_TEST_DATABASE_URL") else {
+            return;
+        };
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .max_connections(1)
+            .connect(&url)
+            .await
+            .unwrap();
+        sqlx::raw_sql(concat!(
+            r#"
+            BEGIN;
+            CREATE SCHEMA predicate_test;
+            SET LOCAL search_path TO predicate_test;
+            CREATE TABLE website_event (event_id int PRIMARY KEY, website_id int DEFAULT 1,
+                session_id int GENERATED ALWAYS AS (event_id) STORED,
+                event_type int DEFAULT 2, created_at timestamptz DEFAULT '2026-01-01 UTC');
+            CREATE TABLE event_data (website_event_id int, data_key varchar, string_value varchar,
+                data_type int DEFAULT 1, website_id int DEFAULT 1, created_at timestamptz DEFAULT '2026-01-01 UTC',
+                number_value numeric, date_value timestamptz);
+            CREATE TABLE browser_pageview (event_id int PRIMARY KEY);
+            CREATE TABLE session_data (website_id int, session_id int, data_key varchar, data_type int, string_value varchar);
+            INSERT INTO session_data VALUES (1,2,'tier',1,'pro'),(2,3,'tier',1,'pro');
+            INSERT INTO website_event (event_id) VALUES (1);
+            INSERT INTO event_data VALUES (1,'platform','iOS'), (1,'TelemetryDeck.SDK.name','Swift');
+            "#,
+            include_str!("../../prisma/migrations/35_event_filter_data/migration.sql"),
+            include_str!("../../prisma/migrations/36_event_dimensions/migration.sql"),
+            r#"
+            INSERT INTO website_event (event_id,event_type) VALUES (2,2),(3,1),(4,1),(5,2),(6,2);
+            INSERT INTO browser_pageview VALUES (3);
+            INSERT INTO event_data VALUES
+                (2,'platform','iOS'),(2,'platform','Android'),(2,'platform','iOS'),
+                (2,'TelemetryDeck.SDK.name','Swift'),(2,'TelemetryDeck.SDK.name','Z'),
+                (2,'tier','pro'),(2,'tier','free'),(3,'platform','iOS');
+            INSERT INTO event_data VALUES (4,'platform','web',3),(4,'TelemetryDeck.SDK.name','Swift',3);
+            INSERT INTO event_data VALUES
+                (5,'platform','iOS',1,1,'2025-12-31 UTC'),
+                (5,'TelemetryDeck.SDK.name','Swift',1,1,'2026-01-03 UTC');
+            INSERT INTO event_data VALUES (6,'platform','iOS',1,2),(6,'tier','pro',1,2);
+            INSERT INTO event_data VALUES (2,'TelemetryDeck.SDK.name','A');
+            INSERT INTO event_data (website_event_id,data_key,data_type,number_value,date_value)
+                VALUES (2,'amount',2,5.5,NULL),(3,'day',4,NULL,'2026-01-01 03:00 UTC');
+            "#
+        ))
+        .execute(&pool)
+        .await
+        .unwrap();
+        let start = Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap();
+        for (filters, report, window) in [
+            ("1.eq.platform.iOS", vec![1, 2, 3, 5], vec![1, 2, 3]),
+            ("1.eq.platform.web", vec![3], vec![3]),
+            ("1.eq.platform.,web,Android,", vec![2, 3], vec![2, 3]),
+            (
+                "1.eq.TelemetryDeck%2ESDK%2Ename.Swift",
+                vec![1, 2, 5],
+                vec![1, 2],
+            ),
+            ("1.eq.platform.Android 1.eq.platform.iOS", vec![2], vec![2]),
+            ("1.eq.platform.iOS 1.eq.tier.pro", vec![2], vec![2]),
+            ("1.eq.tier.pro 1.eq.tier.free", vec![2], vec![2]),
+            ("1.neq.platform.iOS", vec![2, 3], vec![2, 3]),
+            ("3.eq.platform.web", vec![4], vec![4]),
+            ("2.eq.amount.5.5", vec![2], vec![2]),
+            ("4.eq.day.2026-01-01", vec![3], vec![3]),
+        ] {
+            let params = filters
+                .split_whitespace()
+                .enumerate()
+                .map(|(i, value)| (format!("epf{i}"), value.to_owned()))
+                .collect();
+            let predicates = PropertyPredicates::event_only(&params);
+            let sql = "SELECT event_id FROM website_event WHERE website_id = $1 ORDER BY event_id";
+            let rows = predicates
+                .fetch_report(&pool, sqlx::query(sql).bind(1))
+                .await
+                .unwrap();
+            assert_eq!(
+                rows.iter().map(|r| r.get::<i32, _>(0)).collect::<Vec<_>>(),
+                report,
+                "{filters}"
+            );
+            let mut query =
+                QueryBuilder::new("SELECT event_id FROM website_event we WHERE website_id = 1");
+            predicates.push(&mut query, "we", start, start);
+            let ids = query
+                .push(" ORDER BY event_id")
+                .build_query_scalar::<i32>()
+                .fetch_all(&pool)
+                .await
+                .unwrap();
+            assert_eq!(ids, window, "{filters}");
+        }
+        let filters = PropertyPredicates::take(&mut params(&[("spf0", "1.eq.tier.pro")])).unwrap();
+        let mut query = QueryBuilder::new("SELECT event_id FROM website_event e WHERE true");
+        filters.push(&mut query, "e", start, start);
+        assert_eq!(
+            query
+                .build_query_scalar::<i32>()
+                .fetch_all(&pool)
+                .await
+                .unwrap(),
+            vec![2]
+        );
+        sqlx::query("ROLLBACK").execute(&pool).await.unwrap();
     }
 
     #[test]
