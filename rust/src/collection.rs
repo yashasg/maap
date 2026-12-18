@@ -1418,6 +1418,8 @@ async fn insert_flattened_data(
     let mut fields = Vec::new();
     flatten_event_data(data, "", &mut fields);
     let session = table == "session_data";
+    // Cluster an event's rows in the PK, retaining random tie-breaks for duplicate keys.
+    let property_time = (!session).then(|| uuid::Timestamp::now(uuid::NoContext));
     let insert = if session {
         "INSERT INTO session_data (session_data_id, website_id, session_id, data_key,
             string_value, number_value, date_value, data_type, created_at, distinct_id) "
@@ -1440,7 +1442,7 @@ async fn insert_flattened_data(
         remaining = rest;
         let mut query = QueryBuilder::<Postgres>::new(insert);
         query.push_values(chunk, |mut row, field| {
-            row.push_bind(Uuid::new_v4())
+            row.push_bind(property_time.map_or_else(Uuid::new_v4, Uuid::new_v7))
                 .push_bind(website_id)
                 .push_bind(owner_id)
                 .push_bind(&field.key)
@@ -2727,9 +2729,13 @@ mod tests {
             .execute(&pool)
             .await
             .unwrap();
-        let mut props: Map<_, _> = (0..257)
+        // With floatValue first, the two colliding keys straddle the 256-row boundary.
+        let mut props: Map<_, _> = (0..254)
             .map(|i| (format!("key{i}"), json!("it's bound")))
             .collect();
+        let truncated_key = "x".repeat(500);
+        props.insert(format!("{truncated_key}1"), json!("one"));
+        props.insert(format!("{truncated_key}2"), json!("two"));
         let first = json!({"appID":id, "type":"first", "payload":props, "floatValue":1.25});
         props.insert("zz_fail".into(), json!("rollback"));
         let res = v2(
@@ -2761,14 +2767,17 @@ mod tests {
             events,
             vec![("first".into(), None), ("last".into(), Some("test".into()))]
         );
-        let counts: (i64, i64, i64) = sqlx::query_as(
+        let counts: (i64, i64, i64, i64, i64) = sqlx::query_as(
             "SELECT count(DISTINCT inserted_at), count(*) FILTER (WHERE string_value = 'it''s bound'),
-            count(*) FILTER (WHERE data_type=2 AND number_value=1.25) FROM event_data",
+            count(*) FILTER (WHERE data_type=2 AND number_value=1.25),
+            count(DISTINCT string_value) FILTER (WHERE data_key=$1),
+            count(DISTINCT substring(uuid_send(event_data_id) FOR 6)) FROM event_data",
         )
+        .bind(truncated_key)
         .fetch_one(&pool)
         .await
         .unwrap();
-        assert_eq!(counts, (2, 257, 1));
+        assert_eq!(counts, (2, 254, 1, 2, 1));
         let mut tx = pool.begin().await.unwrap();
         let session_id: Uuid = sqlx::query_scalar("SELECT session_id FROM session LIMIT 1")
             .fetch_one(&mut *tx)
