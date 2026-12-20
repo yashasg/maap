@@ -1684,6 +1684,12 @@ mod tests {
         assert_eq!(mapped.payload.hostname.as_deref(), Some("app.ios"));
         assert_eq!(mapped.payload.device.as_deref(), Some("tablet"));
         assert_eq!(mapped.payload.os.as_deref(), Some("iOS 18.4"));
+        assert!(!mapped
+            .payload
+            .data
+            .as_ref()
+            .unwrap()
+            .contains_key("TelemetryDeck.Device.systemMajorMinorVersion"));
         assert_eq!(mapped.payload.screen.as_deref(), Some("834x1194"));
         assert_eq!(mapped.payload.language.as_deref(), Some("fr-CA"));
         assert_eq!(mapped.payload.browser.as_deref(), Some("App 1.2.3"));
@@ -1792,6 +1798,11 @@ mod tests {
                 "TelemetryDeck.Accessibility.isInvertColorsEnabled": "private",
                 "TelemetryDeck.Accessibility.unknown": "true",
                 "TelemetryDeck.SDK.nameAndVersion": "SwiftSDK 2.9.0",
+                "TelemetryDeck.Calendar.hourOfDay": "25",
+                "TelemetryDeck.Retention.totalSessionsCount": "2147483648",
+                "TelemetryDeck.Retention.averageSessionSeconds": "-1",
+                "TelemetryDeck.RunContext.isSimulator": "maybe",
+                "TelemetryDeck.RunContext.extensionIdentifier": "private",
                 "TelemetryDeck.Private.installID": "private-first",
                 "releaseChannel": "stable"
             }
@@ -1894,7 +1905,15 @@ mod tests {
             Some(&json!("thrown-exception"))
         );
         assert_eq!(first_data.get("releaseChannel"), Some(&json!("stable")));
-        assert!(!first_data.contains_key("TelemetryDeck.SDK.nameAndVersion"));
+        assert_eq!(
+            first_data["TelemetryDeck.SDK.nameAndVersion"],
+            "SwiftSDK 2.9.0"
+        );
+        assert!(!first_data.contains_key("TelemetryDeck.Calendar.hourOfDay"));
+        assert!(!first_data.contains_key("TelemetryDeck.Retention.totalSessionsCount"));
+        assert!(!first_data.contains_key("TelemetryDeck.Retention.averageSessionSeconds"));
+        assert!(!first_data.contains_key("TelemetryDeck.RunContext.isSimulator"));
+        assert!(!first_data.contains_key("TelemetryDeck.RunContext.extensionIdentifier"));
         assert!(!first_data.contains_key("TelemetryDeck.Error.id"));
         assert!(!first_data.contains_key("TelemetryDeck.Error.message"));
         assert_eq!(

@@ -1,8 +1,7 @@
 // SwiftSDK sends a JSON array, with SDK metadata and app-defined parameters sharing
 // each signal's flat payload dictionary. Never spread a signal into an /api/send body.
-const contentSizeKey = 'TelemetryDeck.Accessibility.preferredContentSizeCategory';
 const defaultSdkKeys = new Set([
-  contentSizeKey,
+  'TelemetryDeck.Accessibility.preferredContentSizeCategory',
   'TelemetryDeck.Accessibility.isBoldTextEnabled',
   'TelemetryDeck.Accessibility.isReduceMotionEnabled',
   'TelemetryDeck.Accessibility.isReduceTransparencyEnabled',
@@ -11,22 +10,75 @@ const defaultSdkKeys = new Set([
   'TelemetryDeck.Accessibility.isInvertColorsEnabled',
   'TelemetryDeck.AppInfo.version',
   'TelemetryDeck.AppInfo.buildNumber',
+  'TelemetryDeck.AppInfo.versionAndBuildNumber',
+  'TelemetryDeck.Calendar.hourOfDay',
+  'TelemetryDeck.Calendar.dayOfWeek',
+  'TelemetryDeck.Calendar.isWeekend',
+  'TelemetryDeck.Calendar.dayOfMonth',
+  'TelemetryDeck.Calendar.dayOfYear',
+  'TelemetryDeck.Calendar.weekOfYear',
+  'TelemetryDeck.Calendar.monthOfYear',
+  'TelemetryDeck.Calendar.quarterOfYear',
+  'TelemetryDeck.Device.architecture',
   'TelemetryDeck.Device.modelName',
   'TelemetryDeck.Device.operatingSystem',
   'TelemetryDeck.Device.platform',
   'TelemetryDeck.Device.orientation',
   'TelemetryDeck.Device.screenResolutionWidth',
   'TelemetryDeck.Device.screenResolutionHeight',
+  'TelemetryDeck.Device.screenScaleFactor',
+  'TelemetryDeck.Device.systemMajorVersion',
   'TelemetryDeck.Device.systemVersion',
+  'TelemetryDeck.Device.timeZone',
+  'TelemetryDeck.Retention.totalSessionsCount',
+  'TelemetryDeck.Retention.averageSessionSeconds',
+  'TelemetryDeck.RunContext.isAppStore',
+  'TelemetryDeck.RunContext.isDebug',
+  'TelemetryDeck.RunContext.isSimulator',
+  'TelemetryDeck.RunContext.isTestFlight',
   'TelemetryDeck.RunContext.language',
+  'TelemetryDeck.RunContext.locale',
+  'TelemetryDeck.RunContext.targetEnvironment',
   'TelemetryDeck.UserPreference.colorScheme',
   'TelemetryDeck.UserPreference.language',
   'TelemetryDeck.UserPreference.region',
   'TelemetryDeck.UserPreference.layoutDirection',
   'TelemetryDeck.Error.category',
   'TelemetryDeck.SDK.name',
+  'TelemetryDeck.SDK.nameAndVersion',
   'TelemetryDeck.SDK.version',
 ]);
+
+const sdkIntegerLimits = new Map([
+  ['TelemetryDeck.Calendar.hourOfDay', 24],
+  ['TelemetryDeck.Calendar.dayOfWeek', 7],
+  ['TelemetryDeck.Calendar.dayOfMonth', 31],
+  ['TelemetryDeck.Calendar.dayOfYear', 366],
+  ['TelemetryDeck.Calendar.weekOfYear', 53],
+  ['TelemetryDeck.Calendar.monthOfYear', 12],
+  ['TelemetryDeck.Calendar.quarterOfYear', 4],
+  ['TelemetryDeck.Retention.totalSessionsCount', 2147483647],
+]);
+
+function validSdkValue(key: string, value: string) {
+  const max = sdkIntegerLimits.get(key);
+  if (max) return /^\d+$/.test(value) && Number(value) >= 1 && Number(value) <= max;
+  switch (key) {
+    case 'TelemetryDeck.Accessibility.preferredContentSizeCategory':
+      return /^(XS|S|(?:Accessibility)?(?:M|L|XL|XXL|XXXL))$/.test(value);
+    case 'TelemetryDeck.Calendar.isWeekend':
+    case 'TelemetryDeck.RunContext.isAppStore':
+    case 'TelemetryDeck.RunContext.isDebug':
+    case 'TelemetryDeck.RunContext.isSimulator':
+    case 'TelemetryDeck.RunContext.isTestFlight':
+      return /^(true|false)$/i.test(value);
+    case 'TelemetryDeck.Retention.averageSessionSeconds':
+    case 'TelemetryDeck.Device.screenScaleFactor':
+      return /^\d+(?:\.\d+)?$/.test(value) && Number.isFinite(Number(value));
+    default:
+      return !key.startsWith('TelemetryDeck.Accessibility.') || /^(true|false|0|1)$/i.test(value);
+  }
+}
 
 interface Options {
   hostname?: string;
@@ -85,21 +137,14 @@ export function mapSignal(signal: unknown, options: Options = {}, now = Date.now
   }
   const props = properties as Record<string, string>;
   const data: Record<string, string | number> = Object.create(null);
-  for (const [key, value] of Object.entries(props)) {
+  for (const [key, raw] of Object.entries(props)) {
+    const sdkDefault = defaultSdkKeys.has(key);
     const allowed = options.allowedKeys?.size
       ? options.allowedKeys.has(key)
-      : !key.startsWith('TelemetryDeck.') || defaultSdkKeys.has(key);
+      : !key.startsWith('TelemetryDeck.') || sdkDefault;
     if (!allowed) continue;
-    if (key.startsWith('TelemetryDeck.Accessibility.') && defaultSdkKeys.has(key)) {
-      const trimmed = value.trim();
-      const valid =
-        key === contentSizeKey
-          ? /^(XS|S|(?:Accessibility)?(?:M|L|XL|XXL|XXXL))$/.test(trimmed)
-          : /^(true|false|0|1)$/i.test(trimmed);
-      if (valid) data[key] = trimmed;
-    } else {
-      data[key] = value;
-    }
+    const value = sdkDefault && key.startsWith('TelemetryDeck.Accessibility.') ? raw.trim() : raw;
+    if (!sdkDefault || validSdkValue(key, value)) data[key] = value;
   }
   if (signal.floatValue !== undefined) {
     if (typeof signal.floatValue !== 'number' || !Number.isFinite(signal.floatValue)) {

@@ -77,7 +77,7 @@ test('GET app report endpoints return data for an authorized user', async ({ adm
   expect(versions.status, `versions: ${versions.text}`).toBe(200);
 });
 
-test('accessibility reports separate release, test, off and missing SDK values', async ({
+test('SDK defaults feed Accessibility and Activation separately for release and test', async ({
   api,
   admin,
   seed,
@@ -85,7 +85,7 @@ test('accessibility reports separate release, test, off and missing SDK values',
   test.skip(seed.db === 'clickhouse', 'App reports query PostgreSQL event storage only');
   const { id } = await createWebsite(admin);
   const base = `/api/websites/${id}`;
-  const signal = { appID: id, type: 'accessibility.fixture' };
+  const signal = { appID: id, type: 'sdk.fixture', clientUser: 'a'.repeat(64) };
   const payload = {
     'TelemetryDeck.Accessibility.preferredContentSizeCategory': 'AccessibilityXL',
     'TelemetryDeck.Accessibility.isBoldTextEnabled': 'false',
@@ -94,16 +94,49 @@ test('accessibility reports separate release, test, off and missing SDK values',
     'TelemetryDeck.Accessibility.isDarkerSystemColorsEnabled': '1',
     'TelemetryDeck.Accessibility.shouldDifferentiateWithoutColor': 'false',
     'TelemetryDeck.Accessibility.isInvertColorsEnabled': 'true',
+    'TelemetryDeck.AppInfo.versionAndBuildNumber': '1.2.3 (build 42)',
+    'TelemetryDeck.Device.architecture': 'arm64',
+    'TelemetryDeck.Device.screenScaleFactor': '3.0',
+    'TelemetryDeck.Device.systemMajorVersion': 'iOS 18',
+    'TelemetryDeck.Device.timeZone': 'UTC+5:30',
+    'TelemetryDeck.Calendar.hourOfDay': '24',
+    'TelemetryDeck.Calendar.dayOfWeek': '7',
+    'TelemetryDeck.Calendar.isWeekend': 'true',
+    'TelemetryDeck.Calendar.dayOfMonth': '31',
+    'TelemetryDeck.Calendar.dayOfYear': '366',
+    'TelemetryDeck.Calendar.weekOfYear': '53',
+    'TelemetryDeck.Calendar.monthOfYear': '12',
+    'TelemetryDeck.Calendar.quarterOfYear': '4',
+    'TelemetryDeck.Retention.totalSessionsCount': '2',
+    'TelemetryDeck.Retention.averageSessionSeconds': '300',
+    'TelemetryDeck.RunContext.isAppStore': 'true',
+    'TelemetryDeck.RunContext.isDebug': 'false',
+    'TelemetryDeck.RunContext.isSimulator': 'false',
+    'TelemetryDeck.RunContext.isTestFlight': 'false',
+    'TelemetryDeck.RunContext.locale': 'en_US',
+    'TelemetryDeck.RunContext.targetEnvironment': 'native',
+    'TelemetryDeck.SDK.nameAndVersion': 'SwiftSDK 2.14.2',
+    'TelemetryDeck.UserPreference.region': 'US',
   };
   const startAt = Date.now() - 60_000;
   try {
     const result = await api.post('/v2/', [
-      { ...signal, payload: { ...payload, 'TelemetryDeck.Accessibility.unknown': 'true' } },
+      {
+        ...signal,
+        payload: {
+          ...payload,
+          'TelemetryDeck.Accessibility.unknown': 'true',
+          'TelemetryDeck.Device.systemMajorMinorVersion': 'iOS 18.4',
+          'TelemetryDeck.Retention.distinctDaysUsed': '2',
+          'TelemetryDeck.RunContext.extensionIdentifier': 'private',
+        },
+      },
       {
         ...signal,
         payload: {
           'TelemetryDeck.Accessibility.preferredContentSizeCategory': 'private',
           'TelemetryDeck.Accessibility.isBoldTextEnabled': 'maybe',
+          'TelemetryDeck.Retention.totalSessionsCount': '2147483648',
           surface: 'home',
         },
       },
@@ -113,11 +146,13 @@ test('accessibility reports separate release, test, off and missing SDK values',
         payload: {
           'TelemetryDeck.Accessibility.preferredContentSizeCategory': 'L',
           'TelemetryDeck.Accessibility.isBoldTextEnabled': 'true',
+          'TelemetryDeck.Retention.totalSessionsCount': '2',
+          'TelemetryDeck.Retention.averageSessionSeconds': '299',
         },
       },
     ]);
     expect(result.body).toEqual({ accepted: 3, rejected: 0, dropped: 0 });
-    const params = { startAt, endAt: Date.now() + 60_000 };
+    const params = { startAt, endAt: Date.now() + 60_000, timezone: TIMEZONE };
     const stored = await admin.get<{ propertyName: string }[]>(`${base}/event-data/fields`, {
       params,
     });
@@ -150,6 +185,25 @@ test('accessibility reports separate release, test, off and missing SDK values',
       values: expect.arrayContaining([{ label: 'On', signals: 1 }]),
     });
     expect(testMode.body.reports[2]).toMatchObject({ totalSignals: 1, reportedSignals: 0 });
+
+    const activation = `${base}/app-reports/activation`;
+    const releaseActivation = await admin.get(activation, { params });
+    const testActivation = await admin.get(activation, { params: { ...params, testMode: 'true' } });
+    expect(releaseActivation.status).toBe(200);
+    expect(testActivation.status).toBe(200);
+    expect(releaseActivation.body).toMatchObject({
+      configuration: { coreReady: true, missingKeys: [] },
+      scope: { activationInputSignals: 1, activatedUsers: 1 },
+      patterns: {
+        hourOfDay: [{ key: '24', count: 1 }],
+        dayOfWeek: [{ key: '7', count: 1 }],
+        weekpart: [{ key: 'Weekend', count: 1 }],
+      },
+    });
+    expect(testActivation.body.scope).toMatchObject({
+      activationInputSignals: 1,
+      activatedUsers: 0,
+    });
   } finally {
     await deleteWebsite(admin, id);
   }

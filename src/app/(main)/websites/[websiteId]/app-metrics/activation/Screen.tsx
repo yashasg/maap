@@ -249,12 +249,12 @@ function ConfigurationState({ report }: { report: ActivationReport }) {
         <Text element="h2" variant="h5" id="activation-configuration">
           Retain the SDK activation fields
         </Text>
-        <span className={styles.status}>Configuration required</span>
+        <span className={styles.status}>Missing activation data</span>
         <Text color="secondary">
-          Maap received identified signals, but the two fields needed to apply the documented
-          five-minute, first-five-sessions condition are not stored. Add the fields below to the
-          existing <code>{report.configuration.environmentVariable}</code> allowlist. This setting
-          replaces Maap&apos;s defaults, so keep every SDK field used by your other reports.
+          No identified signal in this range includes both the session count and average session
+          duration. Maap keeps these fields by default. Check that your SDK sends them. If you set{' '}
+          <code>{report.configuration.environmentVariable}</code>, include the keys below alongside
+          your other fields. An explicit list replaces the defaults.
         </Text>
       </div>
       <code
