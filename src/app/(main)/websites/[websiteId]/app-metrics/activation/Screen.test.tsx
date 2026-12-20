@@ -117,6 +117,7 @@ test('shows the real ingestion configuration path instead of zero-valued charts'
     screen.getByRole('heading', { name: 'Retain the SDK activation fields' }),
   ).toBeInTheDocument();
   expect(screen.getByText('TD_ALLOWED_KEYS')).toBeInTheDocument();
+  expect(screen.getByText(/Maap keeps these fields by default/)).toBeInTheDocument();
   expect(screen.getByTestId('activation-allowlist')).toHaveTextContent(
     'TelemetryDeck.Retention.totalSessionsCount',
   );

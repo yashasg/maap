@@ -160,6 +160,51 @@ fn dimension(val: Option<&String>) -> Option<u32> {
     }
 }
 
+fn valid_sdk_value(key: &str, value: &str) -> bool {
+    let positive_integer = |max| {
+        value.bytes().all(|b| b.is_ascii_digit())
+            && value.parse::<i32>().is_ok_and(|n| (1..=max).contains(&n))
+    };
+    match key {
+        "TelemetryDeck.Accessibility.preferredContentSizeCategory" => {
+            matches!(value, "XS" | "S")
+                || matches!(
+                    value.strip_prefix("Accessibility").unwrap_or(value),
+                    "M" | "L" | "XL" | "XXL" | "XXXL"
+                )
+        }
+        "TelemetryDeck.Calendar.isWeekend"
+        | "TelemetryDeck.RunContext.isAppStore"
+        | "TelemetryDeck.RunContext.isDebug"
+        | "TelemetryDeck.RunContext.isSimulator"
+        | "TelemetryDeck.RunContext.isTestFlight" => {
+            value.eq_ignore_ascii_case("true") || value.eq_ignore_ascii_case("false")
+        }
+        "TelemetryDeck.Calendar.hourOfDay" => positive_integer(24),
+        "TelemetryDeck.Calendar.dayOfWeek" => positive_integer(7),
+        "TelemetryDeck.Calendar.dayOfMonth" => positive_integer(31),
+        "TelemetryDeck.Calendar.dayOfYear" => positive_integer(366),
+        "TelemetryDeck.Calendar.weekOfYear" => positive_integer(53),
+        "TelemetryDeck.Calendar.monthOfYear" => positive_integer(12),
+        "TelemetryDeck.Calendar.quarterOfYear" => positive_integer(4),
+        "TelemetryDeck.Retention.totalSessionsCount" => positive_integer(i32::MAX),
+        "TelemetryDeck.Retention.averageSessionSeconds"
+        | "TelemetryDeck.Device.screenScaleFactor" => {
+            static DECIMAL: OnceLock<Regex> = OnceLock::new();
+            DECIMAL
+                .get_or_init(|| Regex::new(r"^[0-9]+(?:\.[0-9]+)?$").unwrap())
+                .is_match(value)
+                && value.parse::<f64>().is_ok_and(|n| n.is_finite())
+        }
+        _ if key.starts_with("TelemetryDeck.Accessibility.") => {
+            matches!(value, "0" | "1")
+                || value.eq_ignore_ascii_case("true")
+                || value.eq_ignore_ascii_case("false")
+        }
+        _ => true,
+    }
+}
+
 pub fn map_signal(signal: &Value, options: &TdOptions, now_ms: i64) -> SignalDisposition {
     let Some(obj) = signal.as_object() else {
         return SignalDisposition::Rejected;
@@ -212,35 +257,75 @@ pub fn map_signal(signal: &Value, options: &TdOptions, now_ms: i64) -> SignalDis
     }
 
     const DEFAULT_SDK_KEYS: &[&str] = &[
+        "TelemetryDeck.Accessibility.preferredContentSizeCategory",
+        "TelemetryDeck.Accessibility.isBoldTextEnabled",
+        "TelemetryDeck.Accessibility.isReduceMotionEnabled",
+        "TelemetryDeck.Accessibility.isReduceTransparencyEnabled",
+        "TelemetryDeck.Accessibility.isDarkerSystemColorsEnabled",
+        "TelemetryDeck.Accessibility.shouldDifferentiateWithoutColor",
+        "TelemetryDeck.Accessibility.isInvertColorsEnabled",
         "TelemetryDeck.AppInfo.version",
         "TelemetryDeck.AppInfo.buildNumber",
+        "TelemetryDeck.AppInfo.versionAndBuildNumber",
+        "TelemetryDeck.Calendar.hourOfDay",
+        "TelemetryDeck.Calendar.dayOfWeek",
+        "TelemetryDeck.Calendar.isWeekend",
+        "TelemetryDeck.Calendar.dayOfMonth",
+        "TelemetryDeck.Calendar.dayOfYear",
+        "TelemetryDeck.Calendar.weekOfYear",
+        "TelemetryDeck.Calendar.monthOfYear",
+        "TelemetryDeck.Calendar.quarterOfYear",
+        "TelemetryDeck.Device.architecture",
         "TelemetryDeck.Device.modelName",
         "TelemetryDeck.Device.operatingSystem",
         "TelemetryDeck.Device.platform",
         "TelemetryDeck.Device.orientation",
         "TelemetryDeck.Device.screenResolutionWidth",
         "TelemetryDeck.Device.screenResolutionHeight",
+        "TelemetryDeck.Device.screenScaleFactor",
+        "TelemetryDeck.Device.systemMajorVersion",
         "TelemetryDeck.Device.systemVersion",
+        "TelemetryDeck.Device.timeZone",
+        "TelemetryDeck.Retention.totalSessionsCount",
+        "TelemetryDeck.Retention.averageSessionSeconds",
+        "TelemetryDeck.RunContext.isAppStore",
+        "TelemetryDeck.RunContext.isDebug",
+        "TelemetryDeck.RunContext.isSimulator",
+        "TelemetryDeck.RunContext.isTestFlight",
         "TelemetryDeck.RunContext.language",
+        "TelemetryDeck.RunContext.locale",
+        "TelemetryDeck.RunContext.targetEnvironment",
         "TelemetryDeck.UserPreference.colorScheme",
         "TelemetryDeck.UserPreference.language",
         "TelemetryDeck.UserPreference.region",
         "TelemetryDeck.UserPreference.layoutDirection",
         "TelemetryDeck.Error.category",
         "TelemetryDeck.SDK.name",
+        "TelemetryDeck.SDK.nameAndVersion",
         "TelemetryDeck.SDK.version",
     ];
 
     let mut data = Map::new();
     for (key, value) in &props {
+        let sdk_default =
+            key.starts_with("TelemetryDeck.") && DEFAULT_SDK_KEYS.contains(&key.as_str());
         let allowed = if !options.allowed_keys.is_empty() {
             options.allowed_keys.contains(key)
         } else {
-            !key.starts_with("TelemetryDeck.") || DEFAULT_SDK_KEYS.contains(&key.as_str())
+            !key.starts_with("TelemetryDeck.") || sdk_default
         };
-        if allowed {
-            data.insert(key.clone(), Value::String(value.clone()));
+        if !allowed {
+            continue;
         }
+        let value = if sdk_default && key.starts_with("TelemetryDeck.Accessibility.") {
+            value.trim()
+        } else {
+            value.as_str()
+        };
+        if sdk_default && !valid_sdk_value(key, value) {
+            continue;
+        }
+        data.insert(key.clone(), Value::String(value.to_owned()));
     }
 
     if let Some(fv_val) = obj.get("floatValue") {
