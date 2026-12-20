@@ -1,6 +1,14 @@
 // SwiftSDK sends a JSON array, with SDK metadata and app-defined parameters sharing
 // each signal's flat payload dictionary. Never spread a signal into an /api/send body.
+const contentSizeKey = 'TelemetryDeck.Accessibility.preferredContentSizeCategory';
 const defaultSdkKeys = new Set([
+  contentSizeKey,
+  'TelemetryDeck.Accessibility.isBoldTextEnabled',
+  'TelemetryDeck.Accessibility.isReduceMotionEnabled',
+  'TelemetryDeck.Accessibility.isReduceTransparencyEnabled',
+  'TelemetryDeck.Accessibility.isDarkerSystemColorsEnabled',
+  'TelemetryDeck.Accessibility.shouldDifferentiateWithoutColor',
+  'TelemetryDeck.Accessibility.isInvertColorsEnabled',
   'TelemetryDeck.AppInfo.version',
   'TelemetryDeck.AppInfo.buildNumber',
   'TelemetryDeck.Device.modelName',
@@ -81,7 +89,17 @@ export function mapSignal(signal: unknown, options: Options = {}, now = Date.now
     const allowed = options.allowedKeys?.size
       ? options.allowedKeys.has(key)
       : !key.startsWith('TelemetryDeck.') || defaultSdkKeys.has(key);
-    if (allowed) data[key] = value;
+    if (!allowed) continue;
+    if (key.startsWith('TelemetryDeck.Accessibility.') && defaultSdkKeys.has(key)) {
+      const trimmed = value.trim();
+      const valid =
+        key === contentSizeKey
+          ? /^(XS|S|(?:Accessibility)?(?:M|L|XL|XXL|XXXL))$/.test(trimmed)
+          : /^(true|false|0|1)$/i.test(trimmed);
+      if (valid) data[key] = trimmed;
+    } else {
+      data[key] = value;
+    }
   }
   if (signal.floatValue !== undefined) {
     if (typeof signal.floatValue !== 'number' || !Number.isFinite(signal.floatValue)) {

@@ -77,6 +77,84 @@ test('GET app report endpoints return data for an authorized user', async ({ adm
   expect(versions.status, `versions: ${versions.text}`).toBe(200);
 });
 
+test('accessibility reports separate release, test, off and missing SDK values', async ({
+  api,
+  admin,
+  seed,
+}) => {
+  test.skip(seed.db === 'clickhouse', 'App reports query PostgreSQL event storage only');
+  const { id } = await createWebsite(admin);
+  const base = `/api/websites/${id}`;
+  const signal = { appID: id, type: 'accessibility.fixture' };
+  const payload = {
+    'TelemetryDeck.Accessibility.preferredContentSizeCategory': 'AccessibilityXL',
+    'TelemetryDeck.Accessibility.isBoldTextEnabled': 'false',
+    'TelemetryDeck.Accessibility.isReduceMotionEnabled': 'true',
+    'TelemetryDeck.Accessibility.isReduceTransparencyEnabled': '0',
+    'TelemetryDeck.Accessibility.isDarkerSystemColorsEnabled': '1',
+    'TelemetryDeck.Accessibility.shouldDifferentiateWithoutColor': 'false',
+    'TelemetryDeck.Accessibility.isInvertColorsEnabled': 'true',
+  };
+  const startAt = Date.now() - 60_000;
+  try {
+    const result = await api.post('/v2/', [
+      { ...signal, payload: { ...payload, 'TelemetryDeck.Accessibility.unknown': 'true' } },
+      {
+        ...signal,
+        payload: {
+          'TelemetryDeck.Accessibility.preferredContentSizeCategory': 'private',
+          'TelemetryDeck.Accessibility.isBoldTextEnabled': 'maybe',
+          surface: 'home',
+        },
+      },
+      {
+        ...signal,
+        isTestMode: 'true',
+        payload: {
+          'TelemetryDeck.Accessibility.preferredContentSizeCategory': 'L',
+          'TelemetryDeck.Accessibility.isBoldTextEnabled': 'true',
+        },
+      },
+    ]);
+    expect(result.body).toEqual({ accepted: 3, rejected: 0, dropped: 0 });
+    const params = { startAt, endAt: Date.now() + 60_000 };
+    const stored = await admin.get<{ propertyName: string }[]>(`${base}/event-data/fields`, {
+      params,
+    });
+    expect(stored.status).toBe(200);
+    expect(stored.body.map(field => field.propertyName).sort()).toEqual(
+      [...Object.keys(payload), 'surface'].sort(),
+    );
+
+    const path = `${base}/app-reports/accessibility`;
+    const release = await admin.get(path, { params });
+    const testMode = await admin.get(path, { params: { ...params, testMode: 'true' } });
+    expect(release.status).toBe(200);
+    expect(testMode.status).toBe(200);
+    const labels = ['Accessibility extra large', 'Off', 'On', 'Off', 'On', 'Off', 'On'];
+    expect(release.body.reports).toHaveLength(labels.length);
+    for (const [index, label] of labels.entries()) {
+      expect(release.body.reports[index]).toMatchObject({
+        totalSignals: 2,
+        reportedSignals: 1,
+        values: expect.arrayContaining([
+          { label, signals: 1 },
+          { label: 'Not reported', signals: 1 },
+        ]),
+      });
+    }
+    expect(testMode.body.reports[0].values).toEqual([{ label: 'Large', signals: 1 }]);
+    expect(testMode.body.reports[1]).toMatchObject({
+      totalSignals: 1,
+      reportedSignals: 1,
+      values: expect.arrayContaining([{ label: 'On', signals: 1 }]),
+    });
+    expect(testMode.body.reports[2]).toMatchObject({ totalSignals: 1, reportedSignals: 0 });
+  } finally {
+    await deleteWebsite(admin, id);
+  }
+});
+
 test('workspace APIs persist app settings, notebooks, folders, metrics, and discovery', async ({
   admin,
   seed,

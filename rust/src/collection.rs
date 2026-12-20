@@ -211,7 +211,15 @@ pub fn map_signal(signal: &Value, options: &TdOptions, now_ms: i64) -> SignalDis
         _ => return SignalDisposition::Rejected,
     }
 
+    const CONTENT_SIZE: &str = "TelemetryDeck.Accessibility.preferredContentSizeCategory";
     const DEFAULT_SDK_KEYS: &[&str] = &[
+        CONTENT_SIZE,
+        "TelemetryDeck.Accessibility.isBoldTextEnabled",
+        "TelemetryDeck.Accessibility.isReduceMotionEnabled",
+        "TelemetryDeck.Accessibility.isReduceTransparencyEnabled",
+        "TelemetryDeck.Accessibility.isDarkerSystemColorsEnabled",
+        "TelemetryDeck.Accessibility.shouldDifferentiateWithoutColor",
+        "TelemetryDeck.Accessibility.isInvertColorsEnabled",
         "TelemetryDeck.AppInfo.version",
         "TelemetryDeck.AppInfo.buildNumber",
         "TelemetryDeck.Device.modelName",
@@ -238,9 +246,30 @@ pub fn map_signal(signal: &Value, options: &TdOptions, now_ms: i64) -> SignalDis
         } else {
             !key.starts_with("TelemetryDeck.") || DEFAULT_SDK_KEYS.contains(&key.as_str())
         };
-        if allowed {
-            data.insert(key.clone(), Value::String(value.clone()));
+        if !allowed {
+            continue;
         }
+        let mut value = value.as_str();
+        if key.starts_with("TelemetryDeck.Accessibility.")
+            && DEFAULT_SDK_KEYS.contains(&key.as_str())
+        {
+            value = value.trim();
+            let valid = if key == CONTENT_SIZE {
+                matches!(value, "XS" | "S")
+                    || matches!(
+                        value.strip_prefix("Accessibility").unwrap_or(value),
+                        "M" | "L" | "XL" | "XXL" | "XXXL"
+                    )
+            } else {
+                matches!(value, "0" | "1")
+                    || value.eq_ignore_ascii_case("true")
+                    || value.eq_ignore_ascii_case("false")
+            };
+            if !valid {
+                continue;
+            }
+        }
+        data.insert(key.clone(), Value::String(value.to_owned()));
     }
 
     if let Some(fv_val) = obj.get("floatValue") {

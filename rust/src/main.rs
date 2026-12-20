@@ -1787,6 +1787,10 @@ mod tests {
                 "TelemetryDeck.Error.id": "ImportObject.jsonDecode",
                 "TelemetryDeck.Error.message": "/Users/alice/private.json could not be decoded",
                 "TelemetryDeck.Accessibility.isBoldTextEnabled": "true",
+                "TelemetryDeck.Accessibility.isReduceMotionEnabled": "false",
+                "TelemetryDeck.Accessibility.preferredContentSizeCategory": "AccessibilityS",
+                "TelemetryDeck.Accessibility.isInvertColorsEnabled": "private",
+                "TelemetryDeck.Accessibility.unknown": "true",
                 "TelemetryDeck.SDK.nameAndVersion": "SwiftSDK 2.9.0",
                 "TelemetryDeck.Private.installID": "private-first",
                 "releaseChannel": "stable"
@@ -1893,7 +1897,19 @@ mod tests {
         assert!(!first_data.contains_key("TelemetryDeck.SDK.nameAndVersion"));
         assert!(!first_data.contains_key("TelemetryDeck.Error.id"));
         assert!(!first_data.contains_key("TelemetryDeck.Error.message"));
-        assert!(!first_data.contains_key("TelemetryDeck.Accessibility.isBoldTextEnabled"));
+        assert_eq!(
+            first_data["TelemetryDeck.Accessibility.isBoldTextEnabled"],
+            "true"
+        );
+        assert_eq!(
+            first_data["TelemetryDeck.Accessibility.isReduceMotionEnabled"],
+            "false"
+        );
+        assert!(
+            !first_data.contains_key("TelemetryDeck.Accessibility.preferredContentSizeCategory")
+        );
+        assert!(!first_data.contains_key("TelemetryDeck.Accessibility.isInvertColorsEnabled"));
+        assert!(!first_data.contains_key("TelemetryDeck.Accessibility.unknown"));
         assert!(!first_data.contains_key("TelemetryDeck.Private.installID"));
 
         let second_data = second.payload.data.as_ref().unwrap();
@@ -1978,6 +1994,7 @@ mod tests {
                 "releaseChannel".to_string(),
                 "TelemetryDeck.Error.id".to_string(),
                 "TelemetryDeck.Accessibility.isBoldTextEnabled".to_string(),
+                "TelemetryDeck.Accessibility.isInvertColorsEnabled".to_string(),
             ]),
             ..Default::default()
         };
