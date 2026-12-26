@@ -9,6 +9,7 @@ pub(super) struct IngestionTiming(pub(super) String);
 
 #[derive(Default)]
 struct Phases {
+    filtered_bots: usize,
     validation: Duration,
     acquire: Duration,
     session: Duration,
@@ -2293,6 +2294,7 @@ async fn persist_send_envelope(
         })
         .unwrap_or_default();
     if is_bot(&user_agent) {
+        phases.filtered_bots += 1;
         return Ok(json!({ "beep": "boop" }));
     }
     if is_blocked_ip(&ip) {
@@ -2654,13 +2656,108 @@ pub(super) async fn handle_batch(
     with_origin_approval(response, approved)
 }
 
+pub(super) struct BatchSample {
+    timestamp: DateTime<Utc>,
+    data: Map<String, Value>,
+}
+
+pub(super) async fn write_batch_telemetry(
+    pool: PgPool,
+    website: Uuid,
+    mut samples: tokio::sync::mpsc::Receiver<BatchSample>,
+) {
+    // Drain only ready samples; never wait for a group to fill or re-enter /v2.
+    let mut ready = Vec::new();
+    while samples.recv_many(&mut ready, 16).await > 0 {
+        if let Err(error) = persist_samples(&pool, website, &mut ready).await {
+            eprintln!(
+                "Batch telemetry write failed for {} samples: {error}",
+                ready.len()
+            );
+        }
+        ready.clear();
+    }
+}
+
+async fn persist_samples(
+    pool: &PgPool,
+    website: Uuid,
+    samples: &mut [BatchSample],
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    let mut tx = pool.begin().await?;
+    sqlx::query("SET LOCAL statement_timeout = '5s'")
+        .execute(&mut *tx)
+        .await?;
+    let private = sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS (SELECT 1 FROM website w
+         WHERE w.website_id = $1 AND w.deleted_at IS NULL AND w.team_id IS NULL
+           AND w.user_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM share WHERE entity_id = $1))",
+    )
+    .bind(website)
+    .fetch_one(&mut *tx)
+    .await?;
+    if !private {
+        return Err("MAAP_TELEMETRY_WEBSITE_ID needs an active, private personal website".into());
+    }
+    let mut payload = SendPayload {
+        hostname: Some("maap.server".into()),
+        url: Some("/v2".into()),
+        name: Some("ingestion_batch".into()),
+        ..Default::default()
+    };
+    let mut previous = None;
+    for sample in samples {
+        let at = sample.timestamp;
+        let session = resolve_cached_session(website, "127.0.0.1", "", None, None, at, true, None);
+        if previous != Some(session.session_id) {
+            ensure_session(
+                &mut tx, website, &session, &None, &None, &None, &None, &None, &None, &None, &None,
+                &None, at, None,
+            )
+            .await?;
+            previous = Some(session.session_id);
+        }
+        payload.data = Some(std::mem::take(&mut sample.data));
+        save_event(
+            &mut tx,
+            &payload,
+            website,
+            &session,
+            at,
+            2,
+            false,
+            &mut Phases::default(),
+        )
+        .await
+        .map_err(|(_, error)| error)?;
+    }
+    tx.commit().await?;
+    Ok(())
+}
+
 pub(super) async fn handle_v2(
     State(state): State<AppState>,
     headers: HeaderMap,
     body: axum::body::Bytes,
 ) -> Response {
     let started = Instant::now();
+    let ms = |duration: Duration| duration.as_secs_f64() * 1000.0;
+    let report = |status: StatusCode, outcome: &str, mut data: Map<String, Value>| {
+        if let Some(tx) = &state.td_options.telemetry {
+            data.insert("status".into(), json!(status.as_u16()));
+            data.insert("outcome".into(), json!(outcome));
+            data.insert("duration_ms".into(), json!(ms(started.elapsed())));
+            // Best effort: a slow telemetry writer must never stall the collector.
+            if let Err(error) = tx.try_send(BatchSample {
+                timestamp: Utc::now(),
+                data,
+            }) {
+                eprintln!("Batch telemetry skipped: {error}");
+            }
+        }
+    };
     let Ok(Value::Array(batch)) = serde_json::from_slice::<Value>(&body) else {
+        report(StatusCode::BAD_REQUEST, "Invalid request", Map::new());
         return with_rust_header(
             (
                 StatusCode::BAD_REQUEST,
@@ -2670,6 +2767,11 @@ pub(super) async fn handle_v2(
         );
     };
     let Some(pool) = &state.db else {
+        report(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "Database unavailable",
+            Map::new(),
+        );
         return with_rust_header(
             (
                 StatusCode::SERVICE_UNAVAILABLE,
@@ -2691,6 +2793,7 @@ pub(super) async fn handle_v2(
     let mut accepted = 0usize;
     let mut rejected = 0usize;
     let mut dropped = 0usize;
+    let mut write_errors = 0usize;
     let mut approved = false;
 
     for signal in &batch {
@@ -2704,7 +2807,12 @@ pub(super) async fn handle_v2(
                 match persist_send_envelope(pool, &env, &headers, &mut approved, &mut phases).await
                 {
                     Ok(_) => accepted += 1,
-                    Err(_) => rejected += 1,
+                    Err((status, _)) => {
+                        rejected += 1;
+                        if status.is_server_error() {
+                            write_errors += 1;
+                        }
+                    }
                 }
             }
         }
@@ -2715,7 +2823,38 @@ pub(super) async fn handle_v2(
         "rejected": rejected,
         "dropped": dropped
     }));
-    let ms = |duration: Duration| duration.as_secs_f64() * 1000.0;
+    if state.td_options.telemetry.is_some() {
+        let filtered = dropped + phases.filtered_bots;
+        let outcome = if write_errors > 0 {
+            "Write error"
+        } else if rejected > 0 {
+            "Rejected signals"
+        } else if filtered > 0 {
+            "Filtered signals"
+        } else if batch.is_empty() {
+            "Empty batch"
+        } else {
+            "Accepted"
+        };
+        report(
+            response.status(),
+            outcome,
+            Map::from_iter([
+                ("size".into(), json!(batch.len())),
+                ("accepted".into(), json!(accepted)),
+                ("rejected".into(), json!(rejected)),
+                ("write_errors".into(), json!(write_errors)),
+                ("dropped".into(), json!(dropped)),
+                ("filtered".into(), json!(filtered)),
+                ("validation_ms".into(), json!(ms(phases.validation))),
+                ("acquire_ms".into(), json!(ms(phases.acquire))),
+                ("session_ms".into(), json!(ms(phases.session))),
+                ("event_ms".into(), json!(ms(phases.event))),
+                ("properties_ms".into(), json!(ms(phases.properties))),
+                ("commit_ms".into(), json!(ms(phases.commit))),
+            ]),
+        );
+    }
     response.extensions_mut().insert(IngestionTiming(format!(
         "batch={} accepted={accepted} rejected={rejected} dropped={dropped} \
          validation_ms={:.1} acquire_ms={:.1} session_ms={:.1} \
@@ -2736,14 +2875,11 @@ mod tests {
     use super::*;
     use sqlx::postgres::PgPoolOptions;
 
-    async fn v2(pool: PgPool, batch: Value, drop_test: bool) -> Response {
+    async fn v2(pool: PgPool, batch: Value, td_options: TdOptions) -> Response {
         let state = AppState {
             db: Some(pool),
             http: reqwest::Client::new(),
-            td_options: TdOptions {
-                test_website_id: drop_test.then(|| "drop".into()),
-                ..Default::default()
-            },
+            td_options,
             node_upstream: None,
             static_root: Default::default(),
             icon_cache: Default::default(),
@@ -2764,7 +2900,10 @@ mod tests {
                 {"type":"private", "appID":Uuid::new_v4(), "isTestMode":true},
                 {"type":"private", "appID":Uuid::new_v4()}
             ]),
-            true,
+            TdOptions {
+                test_website_id: Some("drop".into()),
+                ..Default::default()
+            },
         )
         .await;
         let line = &res.extensions().get::<IngestionTiming>().unwrap().0;
@@ -2778,17 +2917,36 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn postgres_bulk_properties_and_signal_isolation() {
-        let Ok(url) = std::env::var("MAAP_INGESTION_TEST_DATABASE_URL") else {
-            return;
+    async fn v2_telemetry_backpressure_does_not_change_responses() {
+        let pool = PgPoolOptions::new()
+            .connect_lazy("postgres://localhost/test")
+            .unwrap();
+        let (tx, mut rx) = tokio::sync::mpsc::channel(1);
+        let options = TdOptions {
+            telemetry: Some(tx),
+            ..Default::default()
         };
+        let failed = v2(pool.clone(), Value::Null, options.clone()).await;
+        assert_eq!(failed.status(), StatusCode::BAD_REQUEST);
+        let res = v2(pool, json!([]), options).await;
+        assert_eq!(res.status(), StatusCode::OK);
+        let sample = rx.recv().await.unwrap();
+        assert_eq!(sample.data["status"], 400);
+        assert!(!sample.data.contains_key("accepted"));
+        assert!(rx.recv().await.is_none());
+    }
+
+    async fn ingestion_pool() -> Option<PgPool> {
+        let url = std::env::var("MAAP_INGESTION_TEST_DATABASE_URL").ok()?;
         let pool = PgPoolOptions::new()
             .max_connections(1)
             .connect(&url)
             .await
             .unwrap();
         sqlx::raw_sql("
-            CREATE TEMP TABLE website (website_id uuid, deleted_at timestamptz);
+            CREATE TEMP TABLE website (website_id uuid, deleted_at timestamptz, team_id uuid,
+                user_id uuid DEFAULT gen_random_uuid());
+            CREATE TEMP TABLE share (entity_id uuid);
             CREATE TEMP TABLE session (session_id uuid PRIMARY KEY, website_id uuid, browser text,
                 os text, device text, screen text, language text, country text, region text,
                 city text, distinct_id text, created_at timestamptz);
@@ -2808,6 +2966,135 @@ mod tests {
                 session_id uuid, data_key text, string_value text, number_value numeric, date_value timestamptz,
                 data_type int, created_at timestamptz, distinct_id text, UNIQUE(session_id, data_key));
         ").execute(&pool).await.unwrap();
+        Some(pool)
+    }
+
+    #[tokio::test]
+    async fn postgres_v2_reports_one_event_without_recursion() {
+        let Some(pool) = ingestion_pool().await else {
+            return;
+        };
+        let app = Uuid::new_v4();
+        let server = Uuid::new_v4();
+        sqlx::query("INSERT INTO website VALUES ($1,NULL), ($2,NULL)")
+            .bind(app)
+            .bind(server)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let (tx, rx) = tokio::sync::mpsc::channel(8);
+        let options = TdOptions {
+            telemetry: Some(tx),
+            test_website_id: Some("drop".into()),
+            ..Default::default()
+        };
+        let res = v2(
+            pool.clone(),
+            json!([
+                {"appID":app, "type":"private", "clientUser":"a".repeat(64)},
+                {"appID":app, "type":"debug", "isTestMode":true},
+                null
+            ]),
+            options,
+        )
+        .await;
+        assert_eq!(res.status(), StatusCode::OK);
+        // The producer is gone: drain the real writer to completion, without a timing race.
+        write_batch_telemetry(pool.clone(), server, rx).await;
+        let events: Vec<(Uuid, String)> =
+            sqlx::query_as("SELECT website_id, event_name FROM website_event ORDER BY event_name")
+                .fetch_all(&pool)
+                .await
+                .unwrap();
+        assert_eq!(
+            events,
+            vec![(server, "ingestion_batch".into()), (app, "private".into())]
+        );
+        let props: String = sqlx::query_scalar(
+            "SELECT jsonb_object_agg(data_key, COALESCE(to_jsonb(number_value), to_jsonb(string_value)))::text
+             FROM event_data WHERE website_id=$1",
+        )
+        .bind(server)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        let props: Value = serde_json::from_str(&props).unwrap();
+        assert_eq!(props["outcome"], "Rejected signals");
+        assert_eq!(props["size"], 3.0);
+        assert_eq!(props["accepted"], 1.0);
+        assert_eq!(props["rejected"], 1.0);
+        assert_eq!(props["filtered"], 1.0);
+        assert!(props["duration_ms"].as_f64().unwrap() >= props["commit_ms"].as_f64().unwrap());
+    }
+
+    #[tokio::test]
+    async fn postgres_telemetry_stops_on_shared_destination_and_recovers() {
+        let Some(pool) = ingestion_pool().await else {
+            return;
+        };
+        let server = Uuid::new_v4();
+        sqlx::query("INSERT INTO website (website_id) VALUES ($1)")
+            .bind(server)
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO share VALUES ($1)")
+            .bind(server)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let mut samples = [BatchSample {
+            timestamp: Utc::now(),
+            data: Map::new(),
+        }];
+        assert!(persist_samples(&pool, server, &mut samples).await.is_err());
+        sqlx::query("DELETE FROM share")
+            .execute(&pool)
+            .await
+            .unwrap();
+        persist_samples(&pool, server, &mut samples).await.unwrap();
+        let count: i64 = sqlx::query_scalar("SELECT count(*) FROM website_event")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(count, 1);
+    }
+
+    #[tokio::test]
+    async fn postgres_telemetry_drains_bursts_without_merging_samples() {
+        let Some(pool) = ingestion_pool().await else {
+            return;
+        };
+        let server = Uuid::new_v4();
+        sqlx::query("INSERT INTO website VALUES ($1,NULL)")
+            .bind(server)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let (tx, rx) = tokio::sync::mpsc::channel(40);
+        let start = Utc.with_ymd_and_hms(2026, 2, 1, 4, 0, 0).unwrap();
+        for n in 0..35 {
+            tx.try_send(BatchSample {
+                timestamp: start - chrono::Duration::hours(n),
+                data: Map::from_iter([("size".into(), json!(n))]),
+            })
+            .unwrap();
+        }
+        drop(tx);
+        write_batch_telemetry(pool.clone(), server, rx).await;
+        let sizes: Vec<i32> = sqlx::query_scalar(
+            "SELECT d.number_value::int FROM website_event e JOIN event_data d ON d.website_event_id=e.event_id
+             JOIN session s ON s.session_id=e.session_id WHERE d.data_key='size' AND d.created_at=e.created_at
+             ORDER BY e.created_at DESC"
+        ).fetch_all(&pool).await.unwrap();
+        assert_eq!(sizes, (0..35).collect::<Vec<_>>());
+    }
+
+    #[tokio::test]
+    async fn postgres_bulk_properties_and_signal_isolation() {
+        let Some(pool) = ingestion_pool().await else {
+            return;
+        };
         let id = Uuid::new_v4();
         sqlx::query("INSERT INTO website VALUES ($1,NULL)")
             .bind(id)
@@ -2829,7 +3116,7 @@ mod tests {
                 first, {"appID":id,"type":"fail","payload":props},
                 {"appID":id,"type":"last","isTestMode":"true"}
             ]),
-            false,
+            TdOptions::default(),
         )
         .await;
         assert!(res

@@ -431,7 +431,8 @@ if [[ "$*" == "compose up "*umami && -f fail-migration ]]; then exit 1; fi
 
     const sha = 'f335d2b06f275c3c6fa9552bfbb3cf546f4e95cd';
     await writeFile(join(dir, 'backup.sh'), 'echo backup >> docker.log\n');
-    const deploy = () =>
+    const telemetryId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const deploy = (websiteId = telemetryId) =>
       execFileSync('bash', [script, sha], {
         cwd: dir,
         env: {
@@ -439,9 +440,11 @@ if [[ "$*" == "compose up "*umami && -f fail-migration ]]; then exit 1; fi
           PATH: `${dir}:${process.env.PATH}`,
           BACKUP_DIR: dir,
           TUNNEL_TOKEN: 'eyJ-live-tunnel',
+          MAAP_TELEMETRY_WEBSITE_ID: websiteId,
         },
         encoding: 'utf8',
       });
+    assert.throws(() => deploy('not-a-uuid'));
     await writeFile(join(dir, 'fail-migration'), '');
     assert.throws(deploy);
     assert.doesNotMatch(
@@ -453,6 +456,9 @@ if [[ "$*" == "compose up "*umami && -f fail-migration ]]; then exit 1; fi
     const envText = await readFile(join(dir, '.env'), 'utf8');
     assert.match(envText, new RegExp(`^UMAMI_IMAGE_TAG=${sha}$`, 'm'));
     assert.match(envText, /^TUNNEL_TOKEN=eyJ-live-tunnel$/m);
+    assert.deepEqual(envText.match(/^MAAP_TELEMETRY_WEBSITE_ID=.*$/gm), [
+      `MAAP_TELEMETRY_WEBSITE_ID=${telemetryId}`,
+    ]);
     assert.match(envText, /^POSTGRES_PASSWORD=keep-db$/m);
     assert.match(envText, /^APP_SECRET=keep-secret$/m);
     assert.match(envText, /^TWO_FACTOR_ENCRYPTION_KEY=keep-2fa$/m);
@@ -468,7 +474,8 @@ if [[ "$*" == "compose up "*umami && -f fail-migration ]]; then exit 1; fi
       new RegExp(`^MAAP_LEGACY_TAG=${sha}$`, 'm'),
     );
     await rm(join(dir, 'legacy'));
-    deploy();
+    deploy('');
+    assert.match(await readFile(join(dir, '.env'), 'utf8'), /^MAAP_TELEMETRY_WEBSITE_ID=$/m);
     assert.doesNotMatch(await readFile(join(dir, '.env'), 'utf8'), /MAAP_LEGACY_TAG/);
   } finally {
     await rm(dir, { recursive: true, force: true });

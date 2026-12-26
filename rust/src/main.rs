@@ -111,6 +111,7 @@ pub struct TdOptions {
     pub hostname: Option<String>,
     pub test_website_id: Option<String>,
     pub allowed_keys: HashSet<String>,
+    telemetry: Option<tokio::sync::mpsc::Sender<BatchSample>>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -1395,12 +1396,25 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .map(str::to_string)
         .collect();
 
+    let telemetry = match env::var("MAAP_TELEMETRY_WEBSITE_ID") {
+        Err(env::VarError::NotPresent) => None,
+        Ok(id) if id.is_empty() => None,
+        Ok(id) => {
+            let website = Uuid::parse_str(&id)
+                .map_err(|_| "MAAP_TELEMETRY_WEBSITE_ID must be a website UUID")?;
+            let (tx, rx) = tokio::sync::mpsc::channel(256);
+            tokio::spawn(write_batch_telemetry(db.clone(), website, rx));
+            Some(tx)
+        }
+        Err(error) => return Err(error.into()),
+    };
     let td_options = TdOptions {
         hostname: env::var("TD_HOSTNAME").ok().filter(|s| !s.is_empty()),
         test_website_id: env::var("TD_TEST_WEBSITE_ID")
             .ok()
             .filter(|s| !s.is_empty()),
         allowed_keys,
+        telemetry,
     };
 
     let node_upstream = if env::var("MAAP_NODE_FALLBACK").ok().as_deref() == Some("1") {

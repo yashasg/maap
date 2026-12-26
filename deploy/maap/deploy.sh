@@ -6,6 +6,10 @@ cd -- "$(dirname -- "$0")"
 
 tag="${1:-}"
 [[ $# == 1 && $tag =~ ^[0-9a-f]{40}$ ]] || { echo "Usage: $0 <40-hex-commit-sha>" >&2; exit 2; }
+if [[ -n ${MAAP_TELEMETRY_WEBSITE_ID:-} && ! $MAAP_TELEMETRY_WEBSITE_ID =~ ^[[:xdigit:]]{8}(-[[:xdigit:]]{4}){3}-[[:xdigit:]]{12}$ ]]; then
+  echo "Expected a telemetry website UUID" >&2
+  exit 2
+fi
 
 if [[ ! -f .env ]]; then
   cat > .env <<EOF
@@ -18,15 +22,18 @@ TUNNEL_TOKEN=${TUNNEL_TOKEN:-pending-cloudflare-tunnel-token}
 TD_HOSTNAME=app.ios
 TD_TEST_WEBSITE_ID=
 TD_ALLOWED_KEYS=
+MAAP_TELEMETRY_WEBSITE_ID=${MAAP_TELEMETRY_WEBSITE_ID:-}
 EOF
 else
   awk -v tag="$tag" -v tunnel="${TUNNEL_TOKEN:-}" '
     BEGIN { updated_tag = 0; updated_tunnel = 0 }
     /^MAAP_LEGACY_TAG=/ { next }
+    /^MAAP_TELEMETRY_WEBSITE_ID=/ && "MAAP_TELEMETRY_WEBSITE_ID" in ENVIRON { next }
     /^UMAMI_IMAGE_TAG=/ { print "UMAMI_IMAGE_TAG=" tag; updated_tag = 1; next }
     /^TUNNEL_TOKEN=/ && tunnel != "" { print "TUNNEL_TOKEN=" tunnel; updated_tunnel = 1; next }
     { print }
     END {
+      if ("MAAP_TELEMETRY_WEBSITE_ID" in ENVIRON) print "MAAP_TELEMETRY_WEBSITE_ID=" ENVIRON["MAAP_TELEMETRY_WEBSITE_ID"]
       if (!updated_tag) print "UMAMI_IMAGE_TAG=" tag
       if (tunnel != "" && !updated_tunnel) print "TUNNEL_TOKEN=" tunnel
     }
