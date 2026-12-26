@@ -610,32 +610,6 @@ fn validate_date_params(params: &HashMap<String, String>) -> Result<(), QueryIss
     Ok(())
 }
 
-fn normalize_timezone(timezone: &str) -> &str {
-    match timezone {
-        "America/Buenos_Aires" => "America/Argentina/Buenos_Aires",
-        "America/Catamarca" => "America/Argentina/Catamarca",
-        "America/Cordoba" | "America/Rosario" => "America/Argentina/Cordoba",
-        "America/Jujuy" => "America/Argentina/Jujuy",
-        "America/Mendoza" => "America/Argentina/Mendoza",
-        "Asia/Batavia" => "Asia/Jakarta",
-        "Asia/Calcutta" => "Asia/Kolkata",
-        "Asia/Chongqing" | "Asia/Harbin" => "Asia/Shanghai",
-        "Asia/Katmandu" => "Asia/Kathmandu",
-        "Asia/Macao" => "Asia/Macau",
-        "Asia/Rangoon" => "Asia/Yangon",
-        "Asia/Saigon" => "Asia/Ho_Chi_Minh",
-        "Europe/Kiev" | "Europe/Zaporozhye" => "Europe/Kyiv",
-        "Etc/UTC" => "UTC",
-        "US/Arizona" => "America/Phoenix",
-        "US/Central" => "America/Chicago",
-        "US/Eastern" => "America/New_York",
-        "US/Mountain" => "America/Denver",
-        "US/Pacific" => "America/Los_Angeles",
-        "US/Samoa" => "Pacific/Pago_Pago",
-        _ => timezone,
-    }
-}
-
 async fn context(
     state: &AppState,
     headers: &HeaderMap,
@@ -648,18 +622,7 @@ async fn context(
     let pool = website_section_pool(state, headers, website_id, &[section], visibility).await?;
     let audience = crate::audience::Audience::resolve(&pool, website_id, params).await?;
     validate_params(params, source, operation).map_err(QueryIssue::response)?;
-    let timezone =
-        normalize_timezone(params.get("timezone").map(String::as_str).unwrap_or("UTC")).to_string();
-    let valid_timezone = sqlx::query_scalar::<_, bool>(
-        "SELECT EXISTS(SELECT 1 FROM pg_timezone_names WHERE name = $1)",
-    )
-    .bind(&timezone)
-    .fetch_one(&pool)
-    .await
-    .map_err(database_error)?;
-    if !valid_timezone {
-        return Err(error_response(StatusCode::BAD_REQUEST, "Invalid timezone"));
-    }
+    let timezone = crate::metrics::analytics_timezone(&pool, params, false).await?;
     let mut range = date_range(&pool, params, &timezone).await?;
     if let Some(reset_at) = sqlx::query_scalar::<_, Option<DateTime<Utc>>>(
         "SELECT reset_at FROM website WHERE website_id = $1",

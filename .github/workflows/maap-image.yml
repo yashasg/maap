@@ -255,6 +255,7 @@ jobs:
           RELEASE_SHA: ${{ inputs.rollback_sha || github.sha }}
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TUNNEL_TOKEN: ${{ secrets.TUNNEL_TOKEN }}
+          MAAP_TELEMETRY_WEBSITE_ID: ${{ vars.MAAP_TELEMETRY_WEBSITE_ID }}
           GCP_PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
           GCP_ZONE: ${{ secrets.GCP_ZONE }}
           GCP_INSTANCE: ${{ secrets.GCP_INSTANCE }}
@@ -271,7 +272,7 @@ jobs:
             --output-file="$RUNNER_TEMP/gcp-creds.json"
           gcloud auth login --cred-file="$RUNNER_TEMP/gcp-creds.json" --quiet
           {
-            printf '%s\n%s\n' "$GHCR_TOKEN" "$TUNNEL_TOKEN"
+            printf '%s\n%s\n%s\n' "$GHCR_TOKEN" "$TUNNEL_TOKEN" "$MAAP_TELEMETRY_WEBSITE_ID"
             tar -czf - -C deploy/maap docker-compose.yml .env.example backup.sh restore-drill.sh deploy.sh
           } | gcloud compute ssh "$GCP_INSTANCE" \
             --project="$GCP_PROJECT_ID" \
@@ -281,7 +282,8 @@ jobs:
             --command="sudo bash -euo pipefail -c '
               IFS= read -r GHCR_TOKEN
               IFS= read -r TUNNEL_TOKEN
-              export GHCR_TOKEN TUNNEL_TOKEN
+              IFS= read -r MAAP_TELEMETRY_WEBSITE_ID
+              export GHCR_TOKEN TUNNEL_TOKEN MAAP_TELEMETRY_WEBSITE_ID
               stage=\$(mktemp -d)
               trap \"rm -rf -- \\\"\\\$stage\\\"\" EXIT
               tar -xzf - -C \"\$stage\"

@@ -77,6 +77,12 @@ For manual setup or inspection on the host:
 
    Compare matching 24-hour windows before and after a release. Collect logs before rotation or container replacement; a restart loses the unfinished minute. Sum `counts` elementwise **per route**. The disjoint buckets have inclusive upper bounds in ms of `1,5,10,25,50,100,200,300,500,750,1000,2000,5000,10000,30000,+Inf`. Report volume and the first cumulative bucket reaching 50%, 95% and 99% of that volume (last bucket means >30s). Don't average percentiles or infer a distribution from slow lines. Flag gaps and changes in traffic mix.
 
+   **Optional Rust self-monitoring:** Create a dedicated personal website. Set `MAAP_TELEMETRY_WEBSITE_ID` to its UUID in GitHub Actions repository variables (or `.env` for standalone Compose). Blank disables reporting on the next deploy. Keep the website and board private. Writes stop if the website is deleted, transferred to a team or shared directly. Sharing does not erase earlier events.
+
+   Each `/v2` handler invocation queues one `ingestion_batch` event directly for storage, never another HTTP request. No client headers, IDs or payloads are copied. The writer saves up to 16 queued events per transaction. Queue overflow skips the incoming sample; a failed transaction drops its group. Both are logged. Missing data does not establish that the server was healthy.
+
+   Board counts are **batches**, not signals. `status` and `duration_ms` cover handler responses. Parsed batches include `size`, `accepted`, `rejected`, `dropped`, `write_errors` (server-side rejections), `filtered` (test drops plus bots, which the API counts as accepted), and `validation_ms`, `acquire_ms`, `session_ms`, `event_ms`, `properties_ms`, `commit_ms`. HTTP 200 can include rejected signals. `outcome` groups a batch once, prioritizing write errors over rejections and filtering. Individual issue counts can overlap.
+
    Compose runs `db-stats` after database readiness on new and existing volumes. It installs `pg_stat_statements` if missing and checks the preloaded module before app startup. Exit 0 is expected. The restore drill preloads the module too and supports older dumps without the extension. Counters are not restored. At **both ends** of each window, save this snapshot privately; it omits SQL text and parameters:
 
    ```sh
