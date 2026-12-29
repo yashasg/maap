@@ -1765,7 +1765,6 @@ async fn sessions(
         Err(response) => return response,
     };
     let (page, page_size, offset) = page_params(&params);
-    let distinct_id = params.get("distinctId").cloned();
     let search = params
         .get("search")
         .map(|value| format!("%{value}%"))
@@ -1790,10 +1789,6 @@ async fn sessions(
         .push_bind(search.clone())
         .push(" OR COALESCE(s.device, '') ILIKE ")
         .push_bind(search.clone())
-        .push(") AND (")
-        .push_bind(distinct_id.clone())
-        .push("::text IS NULL OR s.distinct_id = ")
-        .push_bind(distinct_id.clone())
         .push(")");
     let count = match count_query.build().fetch_one(&pool).await {
         Ok(row) => row.get::<i64, _>("count"),
@@ -1824,10 +1819,6 @@ async fn sessions(
         .push_bind(search.clone())
         .push(" OR COALESCE(s.device, '') ILIKE ")
         .push_bind(search)
-        .push(") AND (")
-        .push_bind(distinct_id.clone())
-        .push("::text IS NULL OR s.distinct_id = ")
-        .push_bind(distinct_id)
         .push(
             r#")
         GROUP BY s.session_id, s.website_id, s.browser, s.os, s.device, s.screen,
@@ -2113,12 +2104,30 @@ async fn delete_session(
         Ok(transaction) => transaction,
         Err(error) => return error_response(StatusCode::INTERNAL_SERVER_ERROR, error.to_string()),
     };
+    match sqlx::query("SELECT 1 FROM session WHERE website_id = $1 AND session_id = $2 FOR UPDATE")
+        .bind(website_id)
+        .bind(session_id)
+        .fetch_optional(&mut *transaction)
+        .await
+    {
+        Ok(Some(_)) => {}
+        Ok(None) => return with_rust_header(StatusCode::NOT_FOUND.into_response()),
+        Err(error) => return error_response(StatusCode::INTERNAL_SERVER_ERROR, error.to_string()),
+    }
     for statement in [
         "DELETE FROM event_data WHERE website_id = $1 AND website_event_id IN (SELECT event_id FROM website_event WHERE website_id = $1 AND session_id = $2)",
+        "DELETE FROM session_replay_saved WHERE website_id = $1 AND visit_id IN (
+            SELECT visit_id FROM website_event WHERE website_id = $1 AND session_id = $2
+            UNION ALL
+            SELECT visit_id FROM session_replay WHERE website_id = $1 AND session_id = $2
+        )",
+        "DELETE FROM session_replay WHERE website_id = $1 AND session_id = $2",
+        "DELETE FROM heatmap_event WHERE website_id = $1 AND session_id = $2",
         "DELETE FROM session_data WHERE website_id = $1 AND session_id = $2",
         "DELETE FROM revenue WHERE website_id = $1 AND session_id = $2",
         "DELETE FROM session_link WHERE website_id = $1 AND session_id = $2",
         "DELETE FROM website_event WHERE website_id = $1 AND session_id = $2",
+        "DELETE FROM session WHERE website_id = $1 AND session_id = $2",
     ] {
         if let Err(error) = sqlx::query(statement)
             .bind(website_id)
@@ -2129,23 +2138,10 @@ async fn delete_session(
             return error_response(StatusCode::INTERNAL_SERVER_ERROR, error.to_string());
         }
     }
-    let result = match sqlx::query("DELETE FROM session WHERE website_id = $1 AND session_id = $2")
-        .bind(website_id)
-        .bind(session_id)
-        .execute(&mut *transaction)
-        .await
-    {
-        Ok(result) => result,
-        Err(error) => return error_response(StatusCode::INTERNAL_SERVER_ERROR, error.to_string()),
-    };
     if let Err(error) = transaction.commit().await {
         return error_response(StatusCode::INTERNAL_SERVER_ERROR, error.to_string());
     }
-    if result.rows_affected() == 0 {
-        with_rust_header(StatusCode::NOT_FOUND.into_response())
-    } else {
-        json_response(json!({ "ok": true }))
-    }
+    json_response(json!({ "ok": true }))
 }
 
 async fn session_activity(
@@ -2560,7 +2556,11 @@ mod tests {
                 .fetch_one(pool)
                 .await
                 .unwrap();
-        for (id, status) in [(missing, StatusCode::NOT_FOUND), (blue, StatusCode::OK)] {
+        for (id, status) in [
+            (missing, StatusCode::NOT_FOUND),
+            (blue, StatusCode::OK),
+            (blue, StatusCode::NOT_FOUND),
+        ] {
             let res = delete_session(State(state.clone()), Path((site, id)), headers.clone()).await;
             assert_eq!(res.status(), status);
         }
