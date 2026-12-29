@@ -1,13 +1,13 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { useQuery } from '@tanstack/react-query';
+import { fireEvent } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
+import { CURRENCY_CONFIG } from '@/lib/constants';
+import { getItem } from '@/lib/storage';
+import { render, screen, waitFor } from '@/test/render';
 import RevenueScreen, { getRevenueViewState } from './Screen';
 
-const statsQuery = {
-  data: undefined,
-  error: null,
-  isLoading: false,
-  refetch: vi.fn(),
-};
+const get = vi.fn();
+const zero = { sum: 0, count: 0, unique_count: 0, average: 0, arpu: 0 };
 const settingsQuery = {
   data: {
     websiteId: 'website-1',
@@ -24,8 +24,13 @@ const mutate = vi.fn();
 const touch = vi.fn();
 const push = vi.fn();
 
-vi.mock('@/components/hooks', () => ({
+vi.mock('@/components/hooks', async () => ({
+  ...(await import('@/components/hooks/queries/useRevenueStatsQuery')),
+  ...(await import('@/components/hooks/queries/useRevenueChartQuery')),
+  ...(await import('@/components/hooks/useDateRange')),
+  ...(await import('@/components/hooks/useMessages')),
   useNavigation: () => ({
+    query: {},
     router: { push },
     renderUrl: (path: string) => `${path}?date=30d&timezone=UTC&testMode=true`,
   }),
@@ -36,13 +41,13 @@ vi.mock('@/components/hooks', () => ({
     isPending: false,
     error: null,
   }),
-  useRevenueStatsQuery: () => statsQuery,
   useTimezone: () => ({ timezone: 'UTC' }),
-  useMessages: () => ({
-    t: (value: string) => value,
-    labels: { maximize: 'Maximize' },
-  }),
 }));
+
+vi.mock('@/components/hooks/useApi', () => ({ useApi: () => ({ get, useQuery }) }));
+vi.mock('@/components/hooks/useDateParameters', () => ({ useDateParameters: () => ({}) }));
+vi.mock('@/components/hooks/useFilterParameters', () => ({ useFilterParameters: () => ({}) }));
+vi.mock('@/components/hooks/useReducedMotion', () => ({ useReducedMotion: () => true }));
 
 vi.mock('@/components/hooks/useDateRange', () => ({
   useDateRange: () => ({
@@ -54,20 +59,20 @@ vi.mock('@/components/hooks/useDateRange', () => ({
   }),
 }));
 
-vi.mock('@/components/input/CurrencySelect', () => ({
-  CurrencySelect: ({ value }: { value: string }) => <div>Currency: {value}</div>,
+vi.mock('../../sessions/SessionModal', () => ({ SessionModal: () => null }));
+vi.mock('../../(reports)/revenue/RevenueMetricsTable', () => ({ RevenueMetricsTable: () => null }));
+vi.mock('../../(reports)/revenue/RevenueSessionsDataTable', () => ({
+  RevenueSessionsDataTable: () => null,
 }));
-
-vi.mock('../../(reports)/revenue/Revenue', () => ({
-  Revenue: () => <div>Real revenue report</div>,
+vi.mock('../../(reports)/revenue/RevenueChart', () => ({
+  RevenueChart: ({ currency, data }) => <div>{`Chart: ${currency} ${data[0].y}`}</div>,
 }));
 
 beforeEach(() => {
   localStorage.clear();
-  statsQuery.data = undefined;
-  statsQuery.error = null;
-  statsQuery.isLoading = false;
-  statsQuery.refetch.mockReset();
+  get
+    .mockReset()
+    .mockImplementation(async url => (url.endsWith('/stats') ? zero : { chart: [{ y: 0 }] }));
   settingsQuery.data.canWrite = true;
   settingsQuery.data.revenueDisplayMode = 'none';
   settingsQuery.error = null;
@@ -93,17 +98,11 @@ test('keeps setup, loading, failure, zero and populated states distinct', () => 
 });
 
 test('shows the genuine SDK setup path before revenue is configured', () => {
-  statsQuery.data = {
-    sum: 0,
-    count: 0,
-    unique_count: 0,
-  };
-
   render(<RevenueScreen websiteId="website-1" />);
 
   expect(screen.getByText('Set up revenue tracking')).toBeInTheDocument();
   expect(screen.getByText(/TelemetryDeck.signal/)).toBeInTheDocument();
-  expect(screen.queryByText('Real revenue report')).not.toBeInTheDocument();
+  expect(screen.queryByText(/Chart:/)).not.toBeInTheDocument();
 
   fireEvent.click(screen.getByRole('button', { name: 'Enable revenue report' }));
   expect(mutate).toHaveBeenCalledWith(
@@ -124,32 +123,52 @@ test('shows the genuine SDK setup path before revenue is configured', () => {
   );
 });
 
-test('shows an explicit zero when persisted revenue reporting is enabled', () => {
+test('switches the zero notice, totals and chart together without relabeling pending data', async () => {
   settingsQuery.data.revenueDisplayMode = 'revenuecat';
-  statsQuery.data = {
-    sum: 0,
-    count: 0,
-    unique_count: 0,
-  };
-
-  render(<RevenueScreen websiteId="website-1" />);
-
+  const { user, queryClient } = render(<RevenueScreen websiteId="website-1" />);
+  expect(await screen.findByText('Chart: USD 0')).toBeInTheDocument();
   expect(screen.getByText('Revenue reporting is enabled')).toBeInTheDocument();
-  expect(screen.getByText(/This is a real zero/)).toBeInTheDocument();
-  expect(screen.getByText('Real revenue report')).toBeInTheDocument();
+  expect(screen.getByText(/no USD revenue/)).toBeInTheDocument();
+
+  const stats = Promise.withResolvers<typeof zero>();
+  const chart = Promise.withResolvers<{ chart: { y: number }[] }>();
+  get.mockImplementation((url, { currency }) => {
+    expect(currency).toBe('EUR');
+    return url.endsWith('/stats') ? stats.promise : chart.promise;
+  });
+  await user.click(screen.getByRole('combobox', { name: /currency/i }));
+  await user.click(await screen.findByRole('option', { name: /EUR.*Euro/i }));
+  expect(getItem(CURRENCY_CONFIG)).toBe('EUR');
+  expect(screen.getByText(/EUR.*Euro/i)).toBeVisible();
+  expect.soft(screen.queryByText(/This is a real zero/)).not.toBeInTheDocument();
+  expect.soft(screen.queryByText(/Chart:/)).not.toBeInTheDocument();
+  expect.soft(screen.queryAllByText('€0.00')).toHaveLength(0);
+
+  stats.resolve({ ...zero, sum: 25, count: 1 });
+  await waitFor(() => expect(queryClient.isFetching()).toBe(1));
+  expect.soft(screen.queryByText(/Chart:/)).not.toBeInTheDocument();
+  chart.resolve({ chart: [{ y: 25 }] });
+  expect(await screen.findByText('Chart: EUR 25')).toBeVisible();
+  expect(screen.getByText('€25.00')).toBeVisible();
+  expect.soft(screen.queryByText(/This is a real zero/)).not.toBeInTheDocument();
+
+  await user.click(screen.getByRole('combobox', { name: /currency/i }));
+  await user.click(await screen.findByRole('option', { name: /USD/ }));
+  expect(await screen.findByText(/no USD revenue/)).toBeVisible();
+  expect(screen.getByText('Chart: USD 0')).toBeVisible();
 });
 
-test('does not present a failed request as zero revenue', () => {
+test('does not present a failed request as zero revenue', async () => {
   settingsQuery.data.revenueDisplayMode = 'revenuecat';
-  statsQuery.error = new Error('unavailable');
+  get.mockRejectedValueOnce(new Error('unavailable'));
 
   render(<RevenueScreen websiteId="website-1" />);
 
-  expect(screen.getByText('Revenue could not be loaded')).toBeInTheDocument();
+  expect(await screen.findByText('Revenue could not be loaded')).toBeInTheDocument();
   expect(screen.queryByText(/This is a real zero/)).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
   expect(settingsQuery.refetch).toHaveBeenCalledOnce();
-  expect(statsQuery.refetch).toHaveBeenCalledOnce();
+  expect(await screen.findByText(/no USD revenue/)).toBeInTheDocument();
 });
 
 test('respects app-settings write permission', () => {
