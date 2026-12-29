@@ -1646,7 +1646,8 @@ async fn save_event(
             .find(|(name, _)| name == key)
             .map(|(_, value)| value.chars().take(255).collect::<String>())
     };
-    let event_id = Uuid::new_v4();
+    // Keep property indexes ordered by ingestion time, even for late signals.
+    let event_id = Uuid::now_v7();
     let event_name = trunc_opt(payload.name.as_deref(), 50);
     sqlx::query(
         r#"INSERT INTO website_event (
@@ -3108,8 +3109,10 @@ mod tests {
         let truncated_key = "x".repeat(500);
         props.insert(format!("{truncated_key}1"), json!("one"));
         props.insert(format!("{truncated_key}2"), json!("two"));
-        let first = json!({"appID":id, "type":"first", "payload":props, "floatValue":1.25});
+        let first = json!({"appID":id, "type":"first", "payload":props, "floatValue":1.25,
+                           "receivedAt":"2020-01-01T00:00:00Z"});
         props.insert("zz_fail".into(), json!("rollback"));
+        let before = Uuid::now_v7();
         let res = v2(
             pool.clone(),
             json!([
@@ -3151,10 +3154,14 @@ mod tests {
         .unwrap();
         assert_eq!(counts, (2, 254, 1, 2, 1));
         let mut tx = pool.begin().await.unwrap();
-        let session_id: Uuid = sqlx::query_scalar("SELECT session_id FROM session LIMIT 1")
-            .fetch_one(&mut *tx)
-            .await
-            .unwrap();
+        let (session_id, event_id): (Uuid, Uuid) = sqlx::query_as(
+            "SELECT session_id, event_id FROM website_event
+             WHERE event_name='first' AND created_at='2020-01-01T00:00:00Z'",
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+        assert!((before..Uuid::now_v7()).contains(&event_id));
         assert!(
             try_claim_session(&mut tx, id, session_id, "user", Utc::now())
                 .await

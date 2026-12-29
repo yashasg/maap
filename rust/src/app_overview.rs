@@ -292,24 +292,43 @@ async fn dimensions(
     summary_only: bool,
     properties: &PropertyPredicates,
 ) -> Result<Map<String, Value>, sqlx::Error> {
+    // Skip the per-event fallback aggregate for projected rows. A second scan costs
+    // more than it saves for SDK-only reads or when it repeats property predicates.
+    let split_projected = if summary_only || properties.has_event_filters() {
+        ""
+    } else {
+        r#"WHERE NOT e.dimensions_ready
+           UNION ALL
+           SELECT website_id, session_id, created_at, event_id, tag,
+                  sdk_name, sdk_version, app_version, build_number, system_version
+           FROM website_event WHERE dimensions_ready"#
+    };
     let sql = format!(
         r#"
-        WITH identities AS (
+        WITH events AS (
+          SELECT e.website_id, e.session_id, e.created_at, e.event_id, e.tag,
+                 coalesce(e.sdk_name, d.sdk_name) AS sdk_name,
+                 coalesce(e.sdk_version, d.sdk_version) AS sdk_version,
+                 coalesce(e.app_version, d.app_version) AS app_version,
+                 coalesce(e.build_number, d.build_number) AS build_number,
+                 coalesce(e.system_version, d.system_version) AS system_version
+          FROM website_event e CROSS JOIN LATERAL ({RAW_DIMENSIONS}) d
+          {split_projected}
+        ), identities AS (
           SELECT
-            (array_agg(coalesce(e.sdk_name, d.sdk_name) ORDER BY e.created_at DESC, e.event_id DESC)
-              FILTER (WHERE coalesce(e.sdk_name, d.sdk_name) IS NOT NULL))[1] AS sdk_name,
-            (array_agg(coalesce(e.sdk_version, d.sdk_version) ORDER BY e.created_at DESC, e.event_id DESC)
-              FILTER (WHERE NOT $5 AND coalesce(e.sdk_version, d.sdk_version) IS NOT NULL))[1] AS sdk_version,
-            (array_agg(coalesce(e.app_version, d.app_version) ORDER BY e.created_at DESC, e.event_id DESC)
-              FILTER (WHERE NOT $5 AND coalesce(e.app_version, d.app_version) IS NOT NULL))[1] AS app_version,
-            (array_agg(coalesce(e.build_number, d.build_number) ORDER BY e.created_at DESC, e.event_id DESC)
-              FILTER (WHERE NOT $5 AND coalesce(e.build_number, d.build_number) IS NOT NULL))[1] AS build_number,
-            (array_agg(coalesce(e.system_version, d.system_version) ORDER BY e.created_at DESC, e.event_id DESC)
-              FILTER (WHERE NOT $5 AND coalesce(e.system_version, d.system_version) IS NOT NULL))[1] AS system_version
-          FROM website_event e
+            (array_agg(e.sdk_name ORDER BY e.created_at DESC, e.event_id DESC)
+              FILTER (WHERE e.sdk_name IS NOT NULL))[1] AS sdk_name,
+            (array_agg(e.sdk_version ORDER BY e.created_at DESC, e.event_id DESC)
+              FILTER (WHERE NOT $5 AND e.sdk_version IS NOT NULL))[1] AS sdk_version,
+            (array_agg(e.app_version ORDER BY e.created_at DESC, e.event_id DESC)
+              FILTER (WHERE NOT $5 AND e.app_version IS NOT NULL))[1] AS app_version,
+            (array_agg(e.build_number ORDER BY e.created_at DESC, e.event_id DESC)
+              FILTER (WHERE NOT $5 AND e.build_number IS NOT NULL))[1] AS build_number,
+            (array_agg(e.system_version ORDER BY e.created_at DESC, e.event_id DESC)
+              FILTER (WHERE NOT $5 AND e.system_version IS NOT NULL))[1] AS system_version
+          FROM events e
           JOIN session s
             ON s.website_id = e.website_id AND s.session_id = e.session_id
-          CROSS JOIN LATERAL ({RAW_DIMENSIONS}) d
           WHERE e.website_id = $1
             AND e.created_at BETWEEN $2 AND $3
             AND NULLIF(s.distinct_id, '') IS NOT NULL
@@ -1118,7 +1137,7 @@ mod tests {
             CREATE TEMP TABLE website_event AS
               SELECT website_id, session_id, md5(id::text)::uuid AS event_id, 2 AS event_type,
                      '2026-01-01'::timestamptz + id * interval '1 second' AS created_at, tag
-              FROM session CROSS JOIN (VALUES (1, NULL), (2, NULL), (3, 'test')) e(id, tag);
+              FROM session CROSS JOIN (VALUES (1, NULL), (2, NULL), (3, 'test'), (5, NULL)) e(id, tag);
             CREATE TEMP TABLE event_data AS
               SELECT website_id, md5(id::text)::uuid AS website_event_id, key AS data_key, val AS string_value, 1 AS data_type
               FROM session CROSS JOIN (VALUES
@@ -1127,7 +1146,8 @@ mod tests {
                 (1, 'platform', 'iOS'),
                 (2, 'TelemetryDeck.SDK.version', ''),
                 (2, 'platform', 'Android'),
-                (3, 'TelemetryDeck.SDK.name', 'test-only')
+                (3, 'TelemetryDeck.SDK.name', 'test-only'),
+                (5, 'TelemetryDeck.Device.systemVersion', '17')
               ) d(id, key, val);
             CREATE TEMP VIEW event_filter_data AS SELECT * FROM event_data;
             "#,
@@ -1147,6 +1167,11 @@ mod tests {
             INSERT INTO event_data SELECT website_id, md5('4')::uuid, k, v, 1 FROM session
               CROSS JOIN (VALUES ('platform', 'iOS'), ('TelemetryDeck.Device.systemVersion', '18')) d(k,v);
             INSERT INTO event_data SELECT website_id, md5('4')::uuid, 'TelemetryDeck.AppInfo.buildNumber', '99', 1 FROM session;
+            -- Same identity and timestamp as event 4, but the legacy event has the higher UUID.
+            UPDATE website_event SET session_id = 2, created_at = '2026-01-02' WHERE event_id = md5('5')::uuid;
+            INSERT INTO session SELECT website_id, id, name FROM session CROSS JOIN (VALUES (2, 'a'), (3, 'b')) s(id, name);
+            INSERT INTO website_event (website_id, session_id, event_id, created_at, event_type)
+              SELECT website_id, session_id, md5('6')::uuid, '2026-01-02', 2 FROM session WHERE session_id = 3;
         "#).execute(&pool).await.unwrap();
         let read = |test, summary, filters| {
             let pool = pool.clone();
@@ -1169,6 +1194,11 @@ mod tests {
             "1.eq.platform.iOS".into(),
         )]));
         let before = read(false, false, ios.clone()).await;
+        let mixed = read(false, false, PropertyPredicates::default()).await;
+        assert_eq!(
+            mixed["systemVersion"],
+            json!([{"value":"17","users":1},{"value":"Unknown","users":1}])
+        );
         assert_eq!(before["sdkVersion"], json!([{"value":"old","users":1}]));
         assert_eq!(before["systemVersion"], json!([{"value":"18","users":1}]));
         assert_eq!(before["buildNumber"], json!([{"value":"99","users":1}]));
@@ -1179,9 +1209,13 @@ mod tests {
         assert_eq!(test["sdkName"], json!([{"value":"test-only","users":1}]));
         assert_eq!(test["sdkVersion"], json!([]));
         let dims = read(false, false, PropertyPredicates::default()).await;
-        assert_eq!(dims["sdkName"], json!([{"value":"Swift","users":1}]));
+        assert_eq!(dims, mixed);
+        assert_eq!(
+            dims["sdkName"],
+            json!([{"value":"Swift","users":1},{"value":"Unknown","users":1}])
+        );
         for key in ["sdkVersion", "appVersion"] {
-            assert_eq!(dims[key], json!([{"value":"Unknown","users":1}]));
+            assert_eq!(dims[key], json!([{"value":"Unknown","users":2}]));
         }
         sqlx::query("ROLLBACK").execute(&pool).await.unwrap();
     }
