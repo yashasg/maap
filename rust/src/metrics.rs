@@ -11,6 +11,7 @@ pub(super) struct DateRange {
 
 #[derive(Clone)]
 enum FilterValue {
+    Traffic(bool),
     Text {
         operator: &'static str,
         values: Vec<String>,
@@ -407,6 +408,22 @@ fn parse_filter(value: &str) -> Result<FilterValue, String> {
     Ok(FilterValue::Text { operator, values })
 }
 
+pub(crate) fn traffic_tag(key: &str, value: &str) -> Option<bool> {
+    match (key, value) {
+        ("tag", "test" | "eq.test") => Some(true),
+        ("tag", "neq.test") => Some(false),
+        _ => None,
+    }
+}
+
+pub(crate) fn traffic_sql(test: bool) -> &'static str {
+    if test {
+        "e.tag = 'test'"
+    } else {
+        "COALESCE(e.tag, '') != 'test'"
+    }
+}
+
 fn build_filters(
     params: &HashMap<String, String>,
     force_event_type: Option<i32>,
@@ -421,13 +438,16 @@ fn build_filters(
     }
 
     let mut specs = Vec::new();
-    let mut has_tag = false;
+    let mut test_only = params.get("testMode").is_some_and(|mode| mode == "true");
     let mut needs_session = false;
-    let mut has_event_filter = false;
 
     let mut entries: Vec<_> = params.iter().collect();
     entries.sort_by(|a, b| a.0.cmp(b.0));
     for (key, value) in entries {
+        if let Some(test) = traffic_tag(key, value) {
+            test_only = test;
+            continue;
+        }
         let base = key.trim_end_matches(|c: char| c.is_ascii_digit());
         let Some((name, column, session_column)) = filter_column(base) else {
             continue;
@@ -445,9 +465,7 @@ fn build_filters(
         } else {
             parse_filter(value)?
         };
-        has_tag |= name == "tag";
         needs_session |= session_column || name == "referrer";
-        has_event_filter |= event_filter(name);
         specs.push(FilterSpec {
             name,
             column,
@@ -461,35 +479,30 @@ fn build_filters(
             column: "e.event_type",
             value: FilterValue::Integer(event_type),
         });
-        has_event_filter = true;
     }
 
-    if !has_tag {
-        let test_only = params.get("testMode").map(String::as_str) == Some("true");
-        specs.push(FilterSpec {
-            name: "tag",
-            column: "e.tag",
-            value: FilterValue::Text {
-                operator: if test_only { "eq" } else { "neq" },
-                values: vec!["test".to_string()],
-            },
-        });
-        has_event_filter = true;
-    }
+    specs.push(FilterSpec {
+        name: "tag",
+        column: "e.tag",
+        value: FilterValue::Traffic(test_only),
+    });
 
     Ok(Filters {
+        has_event_filter: specs.iter().any(|filter| event_filter(filter.name)),
         specs,
         match_any: params.get("match").map(String::as_str) == Some("any"),
         exclude_bounce: params
             .get("excludeBounce")
             .is_some_and(|value| !value.is_empty()),
         needs_session,
-        has_event_filter,
     })
 }
 
 fn push_filter(builder: &mut QueryBuilder<'_, Postgres>, filter: &FilterSpec) {
     match &filter.value {
+        FilterValue::Traffic(test) => {
+            builder.push(traffic_sql(*test));
+        }
         FilterValue::Integer(value) => {
             builder.push(filter.column).push(" = ").push_bind(*value);
         }
@@ -541,10 +554,9 @@ fn push_filter(builder: &mut QueryBuilder<'_, Postgres>, filter: &FilterSpec) {
 }
 
 fn push_filters(builder: &mut QueryBuilder<'_, Postgres>, filters: &Filters) {
-    let (always, matched): (Vec<_>, Vec<_>) = filters
-        .specs
-        .iter()
-        .partition(|filter| filter.name == "eventType" || !filters.match_any);
+    let (always, matched): (Vec<_>, Vec<_>) = filters.specs.iter().partition(|filter| {
+        !filters.match_any || !matches!(filter.value, FilterValue::Text { .. })
+    });
 
     if !matched.is_empty() {
         builder.push(" AND (");
@@ -937,20 +949,11 @@ fn daily_event_mode(filters: &Filters, audience: &Audience) -> Option<bool> {
     if !audience.is_empty() || filters.exclude_bounce {
         return None;
     }
-    let [first, second] = filters.specs.as_slice() else {
+    let [event_type, tag] = filters.specs.as_slice() else {
         return None;
     };
-    let tag = match (first.name, second.name) {
-        ("tag", "eventType") => first,
-        ("eventType", "tag") => second,
-        _ => return None,
-    };
-    match &tag.value {
-        FilterValue::Text { operator, values }
-            if values == &["test"] && matches!(*operator, "eq" | "neq") =>
-        {
-            Some(*operator == "eq")
-        }
+    match (&event_type.value, &tag.value) {
+        (FilterValue::Integer(2), FilterValue::Traffic(test)) => Some(*test),
         _ => None,
     }
 }
@@ -1014,6 +1017,11 @@ pub(super) fn metric_query(
     };
     let mut filter_params = params.clone();
     if let Some(search) = params.get("search") {
+        if kind == "tag" {
+            if let Some(test) = params.get("tag").and_then(|tag| traffic_tag("tag", tag)) {
+                filter_params.insert("testMode".into(), test.to_string());
+            }
+        }
         filter_params.insert(kind.to_string(), format!("c.{search}"));
     }
     let filters = build_filters(&filter_params, if custom_event { Some(2) } else { None })
@@ -1052,7 +1060,7 @@ pub(super) fn metric_query(
                 r#"
                 JOIN (
                     SELECT DISTINCT ON (visit_id) visit_id, url_path, url_query
-                    FROM website_event
+                    FROM website_event e
                     WHERE website_id = "#,
             )
             .push_bind(website_id)
@@ -1060,7 +1068,14 @@ pub(super) fn metric_query(
             .push_bind(range.start)
             .push(" AND ")
             .push_bind(range.end)
-            .push(" AND event_type NOT IN (2, 5) ORDER BY visit_id, created_at ")
+            .push(" AND event_type NOT IN (2, 5)");
+        for filter in &filters.specs {
+            if let FilterValue::Traffic(test) = filter.value {
+                builder.push(" AND ").push(traffic_sql(test));
+            }
+        }
+        builder
+            .push(" ORDER BY visit_id, created_at ")
             .push(if kind == "entry" { "ASC" } else { "DESC" })
             .push(") x ON x.visit_id = e.visit_id ");
     }
@@ -1636,6 +1651,8 @@ mod tests {
             ("event", "tag=eq.beta&event=eq.Sale", vec!["Other", "Sale"]),
             ("event", "tag=eq.beta&event=eq.Debug", vec!["Other"]),
             ("event", "testMode=true&tag=eq.beta&event=eq.Sale", vec![]),
+            ("tag", "tag=test&search=tes", vec!["test"]),
+            ("tag", "search=tes", vec![]),
             ("entry", "path=/later", vec!["/live"]),
             ("exit", "testMode=true", vec!["/debug"]),
             ("exit", "tag=eq.test", vec!["/debug"]),

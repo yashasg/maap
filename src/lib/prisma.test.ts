@@ -57,22 +57,25 @@ test.each(['postgres', 'clickhouse'])(
     const raw = vi.spyOn(client, 'rawQuery').mockResolvedValue([]);
     try {
       for (const tag of ['test', 'eq.test', 'neq.test']) {
+        const mode = tag === 'neq.test' ? "!= 'test'" : "= 'test'";
         for (const read of [getPageviewMetrics, getPageviewExpandedMetrics]) {
           await read(
             'site',
-            { type: 'entry' },
+            { type: tag === 'neq.test' ? 'entry' : 'exit' },
             { match: 'any', path: '/later', title: 'Home', tag },
           );
-          const sql = raw.mock.lastCall![0].toLowerCase();
+          const sql = raw.mock.lastCall?.[0].toLowerCase() ?? '';
           const [inner, outer] = sql.split(') x');
-          expect(inner).toMatch(/event_type not in \(2, 5\)\s+and .*tag/);
+          expect(inner).toContain(mode);
           expect(inner).not.toContain('page_title');
           expect(outer).toMatch(/url_path .*?\s+or .*page_title/);
-          expect(outer).toMatch(/\n\)\s+and .*tag/);
+          expect(outer).toContain(mode);
+          expect(outer).not.toMatch(/or .*tag/);
         }
       }
       const { filterQuery } = client.parseFilters({ match: 'any', path: '/later', tag: 'eq.beta' });
       expect(filterQuery).toMatch(/url_path .*\s+or .*tag/);
+      expect(filterQuery).toContain("!= 'test'");
     } finally {
       raw.mockRestore();
       vi.unstubAllEnvs();

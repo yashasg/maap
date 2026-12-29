@@ -9,7 +9,7 @@ import {
   OPERATORS,
   SESSION_COLUMNS,
 } from './constants';
-import { filtersObjectToArray } from './params';
+import { filtersObjectToArray, getTrafficQuery, isTrafficTag } from './params';
 import type { Operator, PropertyFilter, QueryFilters, QueryOptions } from './types';
 
 const log = debug('umami:prisma');
@@ -186,6 +186,8 @@ function getFilterQuery(filters: Record<string, any>, options: QueryOptions = {}
 
   filtersObjectToArray(filters, options).forEach(
     ({ name, column, operator, prefix = '', paramName }) => {
+      if (name === 'tag' && !paramName && isTrafficTag(filters.tag)) return;
+
       if (isCohort) {
         column = FILTER_COLUMNS[name.slice('cohort_'.length)];
       }
@@ -218,6 +220,9 @@ function getFilterQuery(filters: Record<string, any>, options: QueryOptions = {}
   }
 
   parts.push(...andClauses);
+  if (!isCohort && (filters.tag !== undefined || filters.testMode !== undefined)) {
+    parts.push(getTrafficQuery(filters, 'website_event.tag'));
+  }
 
   return parts.join('\n');
 }

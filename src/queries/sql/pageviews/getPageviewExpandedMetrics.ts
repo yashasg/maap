@@ -5,6 +5,7 @@ import {
   SESSION_COLUMNS,
 } from '@/lib/constants';
 import { CLICKHOUSE, PRISMA, runQuery } from '@/lib/db';
+import { getTrafficQuery } from '@/lib/params';
 import prisma from '@/lib/prisma';
 import type { QueryFilters } from '@/lib/types';
 
@@ -76,6 +77,7 @@ async function relationalQuery(
         where website_event.website_id = {{websiteId::uuid}}
           and website_event.created_at between {{startDate}} and {{endDate}}
           and website_event.event_type NOT IN (2, 5)
+          ${getTrafficQuery(filters, 'website_event.tag')}
         group by visit_id
       ) x
       on x.visit_id = website_event.visit_id
@@ -175,6 +177,7 @@ async function clickhouseQuery(
       where website_id = {websiteId:UUID}
         and created_at between {startDate:DateTime64} and {endDate:DateTime64}
         and event_type NOT IN (2, 5)
+        ${getTrafficQuery(filters, 'tag')}
       group by visit_id) x
       ON x.visit_id = website_event.visit_id`;
 

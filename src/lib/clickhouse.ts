@@ -3,7 +3,7 @@ import { formatInTimeZone } from 'date-fns-tz';
 import debug from 'debug';
 import { CLICKHOUSE } from '@/lib/db';
 import { DATA_TYPE, DEFAULT_PAGE_SIZE, FILTER_COLUMNS, OPERATORS } from './constants';
-import { filtersObjectToArray } from './params';
+import { filtersObjectToArray, getTrafficQuery, isTrafficTag } from './params';
 import type { Operator, PropertyFilter, QueryFilters, QueryOptions } from './types';
 
 export const CLICKHOUSE_DATE_FORMATS = {
@@ -147,6 +147,8 @@ function getFilterQuery(filters: Record<string, any>, options: QueryOptions = {}
   const andClauses: string[] = [];
 
   filtersObjectToArray(filters, options).forEach(({ name, column, operator, paramName }) => {
+    if (name === 'tag' && !paramName && isTrafficTag(filters.tag)) return;
+
     if (isCohort) {
       column = FILTER_COLUMNS[name.slice('cohort_'.length)];
     }
@@ -177,6 +179,9 @@ function getFilterQuery(filters: Record<string, any>, options: QueryOptions = {}
   }
 
   parts.push(...andClauses);
+  if (!isCohort && (filters.tag !== undefined || filters.testMode !== undefined)) {
+    parts.push(getTrafficQuery(filters, options.columns?.tag ?? 'tag'));
+  }
 
   return parts.join('\n');
 }
