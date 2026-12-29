@@ -10,6 +10,7 @@ import {
   useNavigation,
   useRevenueChartQuery,
   useRevenueStatsQuery,
+  useTimezone,
 } from '@/components/hooks';
 import { CurrencySelect } from '@/components/input/CurrencySelect';
 import { CURRENCY_CONFIG, DEFAULT_CURRENCY } from '@/lib/constants';
@@ -22,19 +23,38 @@ import { RevenueSessionsDataTable } from './RevenueSessionsDataTable';
 
 type RevenueChartMode = 'period' | 'cumulative';
 
-export interface RevenueProps {
-  websiteId: string;
-  startDate: Date;
-  endDate: Date;
-  unit: string;
+export function useRevenueReport(websiteId: string) {
+  const { timezone } = useTimezone();
+  const {
+    dateRange: { startDate, endDate, unit },
+    compare,
+  } = useDateRange({ timezone });
+  const [currency, setCurrency] = useState<string>(
+    () => getItem(CURRENCY_CONFIG) || process.env.defaultCurrency || DEFAULT_CURRENCY,
+  );
+  const statsQuery = useRevenueStatsQuery({ websiteId, currency, compare });
+
+  const onCurrencyChange = (value: string) => {
+    setCurrency(value);
+    setItem(CURRENCY_CONFIG, value);
+  };
+
+  return { websiteId, startDate, endDate, unit, currency, onCurrencyChange, statsQuery };
 }
 
-export function Revenue({ websiteId, startDate, endDate, unit }: RevenueProps) {
+export type RevenueProps = ReturnType<typeof useRevenueReport>;
+
+export function Revenue({
+  websiteId,
+  startDate,
+  endDate,
+  unit,
+  currency,
+  onCurrencyChange,
+  statsQuery,
+}: RevenueProps) {
   const [sourceTab, setSourceTab] = useState('referrer');
   const [locationTab, setLocationTab] = useState('country');
-  const [currency, setCurrency] = useState(
-    getItem(CURRENCY_CONFIG) || process.env.defaultCurrency || DEFAULT_CURRENCY,
-  );
   const {
     router,
     query: { revenueChart },
@@ -43,19 +63,12 @@ export function Revenue({ websiteId, startDate, endDate, unit }: RevenueProps) {
   const revenueChartMode: RevenueChartMode =
     revenueChart === 'cumulative' ? 'cumulative' : 'period';
 
-  const handleCurrencyChange = (value: string) => {
-    setCurrency(value);
-    setItem(CURRENCY_CONFIG, value);
-  };
-
   const handleRevenueChartModeChange = (value: RevenueChartMode) => {
     router.push(updateParams({ revenueChart: value }));
   };
 
   const { t, labels } = useMessages();
-  const { compare } = useDateRange();
   const chartQuery = useRevenueChartQuery(websiteId, currency);
-  const statsQuery = useRevenueStatsQuery({ websiteId, currency, compare });
   const data = useMemo(
     () =>
       chartQuery.data && statsQuery.data
@@ -65,16 +78,20 @@ export function Revenue({ websiteId, startDate, endDate, unit }: RevenueProps) {
   );
   const error = chartQuery.error || statsQuery.error;
   const isFetching = chartQuery.isFetching || statsQuery.isFetching;
-  const isLoading = chartQuery.isLoading || statsQuery.isLoading;
+  const isLoading =
+    chartQuery.isLoading ||
+    statsQuery.isLoading ||
+    chartQuery.isPlaceholderData ||
+    statsQuery.isPlaceholderData;
 
   return (
     <Stack direction="column" gap={1.5}>
       <Box width="100%" maxWidth="280px">
-        <CurrencySelect value={currency} onChange={handleCurrencyChange} />
+        <CurrencySelect value={currency} onChange={onCurrencyChange} />
       </Box>
       <LoadingPanel data={data} isLoading={isLoading} isFetching={isFetching} error={error}>
         {data && (
-          <Stack direction="column" gap={1.5}>
+          <Stack key={currency} direction="column" gap={1.5}>
             <RevenueMetricsBar data={data.total} currency={currency} />
             <Panel>
               <Stack gap={0} justifyContent="end">

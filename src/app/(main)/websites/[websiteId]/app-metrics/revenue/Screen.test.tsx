@@ -2,8 +2,9 @@ import { useQuery } from '@tanstack/react-query';
 import { fireEvent } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { CURRENCY_CONFIG } from '@/lib/constants';
-import { getItem } from '@/lib/storage';
+import { getItem, setItem } from '@/lib/storage';
 import { render, screen, waitFor } from '@/test/render';
+import { RevenuePage } from '../../(reports)/revenue/RevenuePage';
 import RevenueScreen, { getRevenueViewState } from './Screen';
 
 const get = vi.fn();
@@ -59,6 +60,7 @@ vi.mock('@/components/hooks/useDateRange', () => ({
   }),
 }));
 
+vi.mock('../../WebsiteControls', () => ({ WebsiteControls: () => null }));
 vi.mock('../../sessions/SessionModal', () => ({ SessionModal: () => null }));
 vi.mock('../../(reports)/revenue/RevenueMetricsTable', () => ({ RevenueMetricsTable: () => null }));
 vi.mock('../../(reports)/revenue/RevenueSessionsDataTable', () => ({
@@ -156,6 +158,23 @@ test('switches the zero notice, totals and chart together without relabeling pen
   await user.click(await screen.findByRole('option', { name: /USD/ }));
   expect(await screen.findByText(/no USD revenue/)).toBeVisible();
   expect(screen.getByText('Chart: USD 0')).toBeVisible();
+});
+
+test('the standalone report waits for matching stats when the chart loads first', async () => {
+  setItem(CURRENCY_CONFIG, 'EUR');
+  const { user } = render(<RevenuePage websiteId="website-1" />);
+  expect(await screen.findByText('Chart: EUR 0')).toBeVisible();
+
+  const stats = Promise.withResolvers<typeof zero>();
+  get.mockImplementation(url => (url.endsWith('/stats') ? stats.promise : { chart: [{ y: 7 }] }));
+  await user.click(screen.getByRole('combobox', { name: /currency/i }));
+  await user.click(await screen.findByRole('option', { name: /USD/ }));
+  expect(screen.queryByText(/Chart:/)).not.toBeInTheDocument();
+  expect(screen.queryAllByText('$0.00')).toHaveLength(0);
+
+  stats.resolve({ ...zero, sum: 7, count: 1 });
+  expect(await screen.findByText('Chart: USD 7')).toBeVisible();
+  expect(screen.getByText('$7.00')).toBeVisible();
 });
 
 test('does not present a failed request as zero revenue', async () => {
