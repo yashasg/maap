@@ -2452,6 +2452,131 @@ mod tests {
         )
     }
 
+    async fn session_fixture() -> Option<(AppState, HeaderMap, Uuid, Uuid)> {
+        let url = std::env::var("MAAP_PROPERTIES_TEST_DATABASE_URL").ok()?;
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .max_connections(1)
+            .connect(&url)
+            .await
+            .unwrap();
+        sqlx::raw_sql(
+            r#"SET search_path = pg_temp, pg_catalog;
+            CREATE TEMP TABLE "user" AS SELECT gen_random_uuid() user_id, 'user'::text role,
+                ''::text password, NULL::timestamptz deleted_at;
+            CREATE TEMP TABLE website AS SELECT gen_random_uuid() website_id, user_id,
+                NULL::uuid team_id, deleted_at FROM "user";
+            CREATE TEMP TABLE team (team_id uuid, deleted_at timestamptz);
+            CREATE TEMP TABLE team_user (team_id uuid, user_id uuid, role text);
+            CREATE TEMP TABLE link (link_id uuid, user_id uuid, team_id uuid, deleted_at timestamptz);
+            CREATE TEMP TABLE pixel (pixel_id uuid, user_id uuid, team_id uuid, deleted_at timestamptz);
+            CREATE TEMP TABLE board (board_id uuid, user_id uuid, team_id uuid);
+            CREATE TEMP TABLE session AS SELECT website_id, gen_random_uuid() session_id,
+                distinct_id, NULL::text browser, NULL::text os, NULL::text device, NULL::text screen,
+                NULL::text language, NULL::text country, NULL::text region, NULL::text city
+                FROM website CROSS JOIN (VALUES ('visitor-blue'), ('visitor-red')) v(distinct_id);
+            CREATE TEMP TABLE website_event AS SELECT website_id, session_id, gen_random_uuid() event_id,
+                CASE distinct_id WHEN 'visitor-blue' THEN 1 ELSE 2 END visit_id,
+                '2026-01-01'::timestamptz created_at, 1 event_type, NULL::text hostname, NULL::text tag
+                FROM session;"#,
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        let (user, site, blue): (Uuid, Uuid, Uuid) = sqlx::query_as(
+            "SELECT user_id, website_id, session_id FROM website JOIN session USING (website_id)
+             WHERE distinct_id = 'visitor-blue'",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        let token =
+            crate::create_secure_token(&json!({"userId": user}), &crate::secret_hash()).unwrap();
+        let mut headers = HeaderMap::new();
+        headers.insert("authorization", format!("Bearer {token}").parse().unwrap());
+        let state = AppState {
+            db: Some(pool),
+            http: reqwest::Client::new(),
+            td_options: Default::default(),
+            node_upstream: None,
+            static_root: Default::default(),
+            icon_cache: Default::default(),
+        };
+        Some((state, headers, site, blue))
+    }
+
+    #[tokio::test]
+    async fn sessions_filter_count_and_rows_by_plain_and_encoded_visitor_id() {
+        let Some((state, headers, site, blue)) = session_fixture().await else {
+            return;
+        };
+        for id in ["visitor-blue", "eq.visitor-blue", "c.blue"] {
+            let params = HashMap::from([
+                ("startAt".into(), "2025-12-31T00:00:00Z".into()),
+                ("endAt".into(), "2026-01-02T00:00:00Z".into()),
+                ("distinctId".into(), id.into()),
+            ]);
+            let res = sessions(
+                State(state.clone()),
+                Path(site),
+                Query(params),
+                headers.clone(),
+            )
+            .await;
+            assert_eq!(res.status(), StatusCode::OK);
+            let bytes = axum::body::to_bytes(res.into_body(), 8192).await.unwrap();
+            let body: Value = serde_json::from_slice(&bytes).unwrap();
+            assert_eq!(body["count"], 1, "{id}");
+            assert_eq!(body["data"].as_array().unwrap().len(), 1, "{id}");
+            assert_eq!(body["data"][0]["id"], json!(blue), "{id}");
+        }
+    }
+
+    #[tokio::test]
+    async fn delete_session_removes_only_its_recordings_and_saved_visits() {
+        let Some((state, headers, site, blue)) = session_fixture().await else {
+            return;
+        };
+        let pool = state.db.as_ref().unwrap();
+        // Blue owns event visit 1 and replay-only visit 3; red owns 2 and 4. Visit 5 is orphaned.
+        sqlx::raw_sql(
+            r#"CREATE TEMP TABLE event_data (website_id uuid, website_event_id uuid);
+            CREATE TEMP TABLE session_data (website_id uuid, session_id uuid);
+            CREATE TEMP TABLE session_link (LIKE session_data);
+            CREATE TEMP TABLE revenue (LIKE session_data);
+            CREATE TEMP TABLE session_replay AS
+                SELECT website_id, session_id, visit_id + 2 AS visit_id FROM website_event
+                UNION ALL SELECT website_id, gen_random_uuid(), 5 FROM website;
+            CREATE TEMP TABLE heatmap_event AS SELECT * FROM session_replay;
+            CREATE TEMP TABLE session_replay_saved AS
+                SELECT website_id, visit_id FROM website_event
+                UNION ALL SELECT website_id, visit_id FROM session_replay
+                UNION ALL SELECT gen_random_uuid(), 3;"#,
+        )
+        .execute(pool)
+        .await
+        .unwrap();
+        let missing =
+            sqlx::query_scalar("SELECT session_id FROM session_replay WHERE visit_id = 5")
+                .fetch_one(pool)
+                .await
+                .unwrap();
+        for (id, status) in [(missing, StatusCode::NOT_FOUND), (blue, StatusCode::OK)] {
+            let res = delete_session(State(state.clone()), Path((site, id)), headers.clone()).await;
+            assert_eq!(res.status(), status);
+        }
+        let remaining: (Vec<i32>, Vec<i32>, Vec<i32>, Vec<i32>) = sqlx::query_as(
+            "SELECT ARRAY(SELECT visit_id FROM session_replay_saved WHERE website_id = $1 ORDER BY 1),
+                    ARRAY(SELECT visit_id FROM session_replay_saved WHERE website_id != $1),
+                    ARRAY(SELECT visit_id FROM session_replay ORDER BY 1),
+                    ARRAY(SELECT visit_id FROM heatmap_event ORDER BY 1)",
+        )
+        .bind(site)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        assert_eq!(remaining, (vec![2, 4, 5], vec![3], vec![4, 5], vec![4, 5]));
+    }
+
     #[tokio::test]
     async fn event_stats_keep_each_period_and_its_properties_in_scope() {
         let Ok(url) = std::env::var("MAAP_PROPERTIES_TEST_DATABASE_URL") else {
