@@ -1,31 +1,7 @@
 import type { ReactNode } from 'react';
-import { beforeEach, expect, test, vi } from 'vitest';
-import { render, screen } from '@/test/render';
+import { expect, test, vi } from 'vitest';
+import { render, screen, waitFor } from '@/test/render';
 import LocalizationScreen, { LOCALIZATION_METRICS, normalizeValues } from './Screen';
-
-const values = {
-  'TelemetryDeck.UserPreference.language': [{ value: 'fr', total: 3 }],
-  'TelemetryDeck.RunContext.language': [{ value: 'en', total: 2 }],
-  'TelemetryDeck.UserPreference.region': [{ value: 'CA', total: 2 }],
-  'TelemetryDeck.UserPreference.layoutDirection': [],
-};
-
-const mocks = vi.hoisted(() => ({
-  usePropertyValuesQuery: vi.fn(),
-}));
-
-mocks.usePropertyValuesQuery.mockImplementation(
-  (_source: string, _websiteId: string, propertyName: keyof typeof values) => ({
-    data: values[propertyName],
-    error: null,
-    isLoading: false,
-    isFetching: false,
-  }),
-);
-
-vi.mock('@/components/hooks', () => ({
-  usePropertyValuesQuery: mocks.usePropertyValuesQuery,
-}));
 
 vi.mock('@/components/common/Panel', () => ({
   Panel: ({ title, children }: { title: string; children: ReactNode }) => (
@@ -64,14 +40,31 @@ vi.mock('@/components/metrics/ListTable', () => ({
   ),
 }));
 
-beforeEach(() => {
-  mocks.usePropertyValuesQuery.mockClear();
-});
+test('loads four independent localization cards in one scoped request', async () => {
+  const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
+    Response.json([
+      { propertyName: 'TelemetryDeck.UserPreference.language', value: 'fr', total: 3 },
+      { propertyName: 'TelemetryDeck.RunContext.language', value: 'en', total: 2 },
+      { propertyName: 'TelemetryDeck.UserPreference.region', value: 'CA', total: 2 },
+    ]),
+  );
+  const { queryClient } = render(<LocalizationScreen websiteId="app-1" />, {
+    route: '/websites/app-1/app-reports/localization?country=CA&testMode=true&date=7day',
+  });
+  await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+  expect(fetch).toHaveBeenCalledTimes(1);
+  const url = new URL(String(fetch.mock.calls[0][0]), location.origin);
+  expect(url.pathname).toBe('/api/websites/app-1/event-data/values');
+  const [propertyName, ...others] = LOCALIZATION_METRICS.map(metric => metric.propertyName);
+  expect(Object.fromEntries(url.searchParams)).toMatchObject({
+    country: 'CA',
+    tag: 'test',
+    propertyName,
+    additionalPropertyNames: JSON.stringify(others),
+  });
+  expect(queryClient.getQueriesData({ queryKey: ['websites:event-data:values'] })).toHaveLength(4);
 
-test('queries and renders the four localization settings independently', () => {
-  render(<LocalizationScreen websiteId="app-1" />);
-
-  expect(screen.getByText('fr: 3')).toBeInTheDocument();
+  expect(await screen.findByText('fr: 3')).toBeInTheDocument();
   expect(screen.getByText('en: 2')).toBeInTheDocument();
   expect(screen.getByText('CA: 2')).toBeInTheDocument();
   expect(screen.getByText('Not reported in this range')).toBeInTheDocument();
@@ -80,11 +73,6 @@ test('queries and renders the four localization settings independently', () => {
       'The configured device region reported by the SDK, not an IP-derived location.',
     ),
   ).toBeInTheDocument();
-
-  expect(mocks.usePropertyValuesQuery).toHaveBeenCalledTimes(4);
-  expect(mocks.usePropertyValuesQuery.mock.calls).toEqual(
-    LOCALIZATION_METRICS.map(metric => ['event', 'app-1', metric.propertyName]),
-  );
 });
 
 test('keeps not-reported values out of totals and labels layout direction', () => {

@@ -103,7 +103,7 @@ export async function propertyValues(
     ) {
       throw new Error('Invalid property breakdown values');
     }
-    return values;
+    return grouped ? values.map(({ value, total }) => ({ value, total })) : values;
   } finally {
     signal.removeEventListener('abort', cancel);
   }

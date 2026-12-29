@@ -4,6 +4,7 @@ import { Button, useTheme2 } from '@grafana/ui';
 import { useCallback, useMemo } from 'react';
 import { clientComponent } from '@/app/clientComponent';
 import { EmptyPlaceholder } from '@/components/common/EmptyPlaceholder';
+import { propertyValues } from '@/components/hooks/queries/propertyValues';
 import { useApi } from '@/components/hooks/useApi';
 import { useDateParameters } from '@/components/hooks/useDateParameters';
 import { useFilterParameters } from '@/components/hooks/useFilterParameters';
@@ -20,7 +21,6 @@ import {
   formatFilterSummary,
   toUniversalEventPropertyParams,
 } from './eventFilters';
-import { propertyValues } from './propertyValues';
 
 const DistributionBarChart = clientComponent(
   async () => (await import('@/components/charts/DistributionBarChart')).DistributionBarChart,
