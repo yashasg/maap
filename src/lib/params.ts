@@ -14,6 +14,10 @@ const VALID_EVENT_DATA_TYPES = Object.values(DATA_TYPE);
 const EVENT_PROPERTY_FILTER_PARAM = /^epf\d+$/;
 const SESSION_PROPERTY_FILTER_PARAM = /^spf\d+$/;
 
+export function isTestMode({ tag, testMode }: QueryFilters): boolean {
+  return tag === 'test' || tag === 'eq.test' || (tag !== 'neq.test' && testMode === 'true');
+}
+
 function isValidEventDataType(value: number): value is (typeof VALID_EVENT_DATA_TYPES)[number] {
   return VALID_EVENT_DATA_TYPES.includes(value as (typeof VALID_EVENT_DATA_TYPES)[number]);
 }

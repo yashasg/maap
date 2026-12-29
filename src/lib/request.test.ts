@@ -1,6 +1,7 @@
 import { beforeEach, expect, test, vi } from 'vitest';
 import { checkAuth } from '@/lib/auth';
 import { fetchAccount, fetchWebsite } from '@/lib/load';
+import { isTestMode } from '@/lib/params';
 import { getWebsiteSegment } from '@/queries/prisma';
 import {
   getQueryFilters,
@@ -307,4 +308,10 @@ test('getQueryFilters excludes test-tagged events by default and selects them in
 
   const testOnly = await getQueryFilters({ ...base, testMode: 'true' }, 'website-1');
   expect(testOnly.tag).toBe('test');
+
+  const tagged = await getQueryFilters({ ...base, tag: 'eq.beta', testMode: 'true' }, 'website-1');
+  expect(tagged.tag).toBe('eq.beta');
+  expect(isTestMode(tagged)).toBe(true);
+  expect(isTestMode({ tag: 'eq.test' })).toBe(true);
+  expect(isTestMode({ ...tagged, tag: 'neq.test' })).toBe(false);
 });

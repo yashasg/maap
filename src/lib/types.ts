@@ -147,6 +147,7 @@ export interface QueryFilters
     PageParams,
     SegmentParams {
   minDuration?: number;
+  testMode?: string;
   cohortFilters?: QueryFilters;
   eventPropertyFilters?: EventPropertyFilter[];
   sessionPropertyFilters?: SessionPropertyFilter[];
