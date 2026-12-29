@@ -2381,6 +2381,32 @@ mod tests {
     }
 
     #[test]
+    fn match_any_keeps_traffic_scope_outside_the_user_alternatives() {
+        for tag in [
+            None,
+            Some("test"),
+            Some("eq.test"),
+            Some("neq.test"),
+            Some("beta"),
+        ] {
+            let mut params = HashMap::from([
+                ("match".to_string(), "any".to_string()),
+                ("event".to_string(), "Open".to_string()),
+            ]);
+            if let Some(tag) = tag {
+                params.insert("tag".to_string(), tag.to_string());
+            }
+            let mut builder = QueryBuilder::<Postgres>::new("");
+            push_filters(&mut builder, &parse_filters(&params).unwrap());
+            assert_eq!(
+                builder.sql().contains(" OR "),
+                tag == Some("beta"),
+                "{tag:?}"
+            );
+        }
+    }
+
+    #[test]
     fn journey_output_collapses_only_adjacent_duplicates() {
         assert_eq!(
             combine_duplicates(vec![
