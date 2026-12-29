@@ -1,5 +1,6 @@
 import clickhouse from '@/lib/clickhouse';
 import { CLICKHOUSE, PRISMA, runQuery } from '@/lib/db';
+import { isTestMode } from '@/lib/params';
 import prisma from '@/lib/prisma';
 import type { QueryFilters } from '@/lib/types';
 
@@ -65,9 +66,9 @@ async function relationalQuery(
       join cohort_items
       on website_event.session_id = cohort_items.session_id
       where website_id = {{websiteId::uuid}}
-          and created_at between {{startDate}} and {{endDate}}
-          
-      ),
+        and created_at between {{startDate}} and {{endDate}}
+        and ${isTestMode(filters) ? "tag = 'test'" : "coalesce(tag, '') != 'test'"}
+    ),
     cohort_size as (
       select cohort_date,
         count(*) as visitors
@@ -94,7 +95,7 @@ async function relationalQuery(
     from cohort_date c
     join cohort_size s
     on c.cohort_date = s.cohort_date
-    where c.day_number <= 31
+    where c.day_number between 0 and 31
     order by 1, 2`,
     queryParams,
   );

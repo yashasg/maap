@@ -1,14 +1,15 @@
 import clickhouse from '@/lib/clickhouse';
 import { EVENT_TYPE } from '@/lib/constants';
+import { isTestMode } from '@/lib/params';
 import prisma from '@/lib/prisma';
-import type { QueryFilters } from '@/lib/types';
+import type { DateParams, QueryFilters } from '@/lib/types';
 import type { RevenuParameters } from './getRevenueChart';
 import { isImportedRevenue } from './importedRevenue';
 
-// Session attribution remains the default. An event property must match the sale itself.
+// Ordinary filters qualify sessions. Mode and event properties must match the sale itself.
 export function revenueScope(
   websiteId: string,
-  parameters: RevenuParameters,
+  parameters: DateParams & { currency: string },
   filters: QueryFilters,
 ) {
   const { startDate, endDate, currency } = parameters;
@@ -21,6 +22,9 @@ export function revenueScope(
       currency,
     });
   const byEvent = !!filters.eventPropertyFilters?.length;
+  const modeQuery = isTestMode(filters)
+    ? "and website_event.tag = 'test'"
+    : "and coalesce(website_event.tag, '') != 'test'";
   const sql = `
     filtered_sessions as (
       select distinct website_event.website_id, website_event.session_id
@@ -39,12 +43,20 @@ export function revenueScope(
       join filtered_sessions
         on filtered_sessions.website_id = revenue.website_id
        and filtered_sessions.session_id = revenue.session_id
-       ${byEvent ? 'and filtered_sessions.event_id = revenue.event_id' : ''}
+       ${
+         byEvent
+           ? 'and filtered_sessions.event_id = revenue.event_id'
+           : `join website_event
+                on website_event.event_id = revenue.event_id
+               and website_event.website_id = revenue.website_id
+               and website_event.session_id = revenue.session_id
+               ${modeQuery}`
+       }
       where revenue.website_id = {{websiteId::uuid}}
         and revenue.created_at between {{startDate}} and {{endDate}}
         and upper(revenue.currency) = {{currency}}
     )`;
-  return { sql, queryParams };
+  return { sql, queryParams, modeQuery, filterQuery, cohortQuery, dateQuery };
 }
 
 export function clickhouseRevenueScope(

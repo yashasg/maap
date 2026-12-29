@@ -74,13 +74,15 @@ test('getRevenueStats aggregates revenue from filtered sessions', async () => {
   expect(query).toContain('filtered_sessions as');
   expect(query).toContain('join filtered_sessions');
   expect(query).toContain('(select count(*) from filtered_sessions) as total_sessions');
-  expect(query).not.toContain('and website_event.event_id = revenue.event_id');
+  expect(query).not.toContain('filtered_sessions.event_id = revenue.event_id');
+  expect(query).toContain('website_event.event_id = revenue.event_id');
+  expect(query).toContain("coalesce(website_event.tag, '') != 'test'");
 });
 
-test('getRevenueChart buckets filtered revenue instead of revenue rows joined by event id', async () => {
+test('getRevenueChart checks the sale mode without requiring the attribution event to be the sale', async () => {
   rawQueryMock.mockResolvedValue([]);
 
-  await getRevenueChart('website-1', parameters, {});
+  await getRevenueChart('website-1', parameters, { tag: 'eq.test' });
 
   const [query] = rawQueryMock.mock.calls[0];
 
@@ -88,7 +90,8 @@ test('getRevenueChart buckets filtered revenue instead of revenue rows joined by
   expect(query).toContain('filtered_revenue as');
   expect(query).toContain('from filtered_revenue');
   expect(query).toContain('bucketed_date');
-  expect(query).not.toContain('and website_event.event_id = revenue.event_id');
+  expect(query).not.toContain('filtered_sessions.event_id = revenue.event_id');
+  expect(query).toContain("website_event.tag = 'test'");
 });
 
 test('getRevenueMetrics uses the filtered session set for screen-load breakdowns', async () => {
@@ -101,7 +104,7 @@ test('getRevenueMetrics uses the filtered session set for screen-load breakdowns
   expect(query).toContain('filtered_sessions as');
   expect(query).toContain('filtered_revenue as');
   expect(query).toContain('sum(filtered_revenue.revenue) as "value"');
-  expect(query).not.toContain('and website_event.event_id = revenue.event_id');
+  expect(query).not.toContain('filtered_sessions.event_id = revenue.event_id');
 });
 
 test('getRevenueStats counts only positive revenue rows as orders', async () => {
