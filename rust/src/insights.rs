@@ -33,6 +33,7 @@ struct Filter {
 
 struct Filters {
     values: Vec<Filter>,
+    mode: Filter,
     match_any: bool,
     needs_session: bool,
     exclude_bounce: bool,
@@ -50,7 +51,13 @@ impl ScalarFilterPredicate {
     }
 
     pub(crate) fn push_step_tag(&self, builder: &mut QueryBuilder<'_, Postgres>) {
-        for filter in self.0.values.iter().filter(|f| f.name == "tag") {
+        for filter in self
+            .0
+            .values
+            .iter()
+            .filter(|f| f.name == "tag")
+            .chain([&self.0.mode])
+        {
             builder.push(" AND ");
             push_filter(
                 builder,
@@ -334,9 +341,13 @@ fn parse_filters(params: &HashMap<String, String>) -> Result<Filters, String> {
     }
 
     let mut values = Vec::new();
-    let mut has_tag = false;
+    let mut test_mode = params.get("testMode").is_some_and(|value| value == "true");
     let mut needs_session = false;
     for (key, value) in params {
+        if key == "tag" && matches!(value.as_str(), "test" | "eq.test" | "neq.test") {
+            test_mode = value != "neq.test";
+            continue;
+        }
         let base = key.trim_end_matches(|c: char| c.is_ascii_digit());
         let Some((name, column, session)) = filter_column(base) else {
             continue;
@@ -377,7 +388,6 @@ fn parse_filters(params: &HashMap<String, String>) -> Result<Filters, String> {
         {
             return Err("Invalid event type filter".to_string());
         }
-        has_tag |= name == "tag";
         needs_session |= session;
         values.push(Filter {
             name,
@@ -386,20 +396,14 @@ fn parse_filters(params: &HashMap<String, String>) -> Result<Filters, String> {
             values: items,
         });
     }
-    if !has_tag {
-        values.push(Filter {
-            name: "tag",
-            column: "e.tag",
-            operator: if params.get("testMode").map(String::as_str) == Some("true") {
-                "eq"
-            } else {
-                "neq"
-            },
-            values: vec!["test".to_string()],
-        });
-    }
     Ok(Filters {
         values,
+        mode: Filter {
+            name: "tag",
+            column: "e.tag",
+            operator: if test_mode { "eq" } else { "neq" },
+            values: vec!["test".to_string()],
+        },
         match_any: params.get("match").map(String::as_str) == Some("any"),
         needs_session,
         exclude_bounce: params
@@ -500,6 +504,8 @@ fn push_filters_matching(
     filters: &Filters,
     include_event_type: bool,
 ) {
+    builder.push(" AND ");
+    push_filter(builder, &filters.mode);
     let selected = filters
         .values
         .iter()
@@ -739,6 +745,9 @@ fn push_revenue_ctes(
     builder.push(", filtered_revenue AS (SELECT r.website_id, r.session_id, r.event_name, r.created_at, r.revenue FROM revenue r JOIN filtered_sessions f ON f.session_id = r.session_id");
     if by_event {
         builder.push(" AND f.event_id = r.event_id");
+    } else {
+        builder.push(" JOIN website_event e ON e.website_id = r.website_id AND e.session_id = r.session_id AND e.event_id = r.event_id AND ");
+        push_filter(builder, &filters.mode);
     }
     builder
         .push(" WHERE r.website_id = ")
@@ -820,6 +829,18 @@ async fn revenue_metrics(
         &filters,
         &audience,
     );
+    if matches!(kind, "referrer" | "channel") {
+        builder
+            .push(", session_revenue AS (SELECT session_id, sum(revenue) AS value FROM filtered_revenue GROUP BY 1), first_event AS (SELECT DISTINCT ON (e.session_id) e.session_id, e.referrer_domain, e.url_query, e.utm_medium, e.utm_source, e.hostname FROM website_event e JOIN session_revenue r ON r.session_id = e.session_id WHERE e.website_id = ")
+            .push_bind(website_id)
+            .push(" AND e.created_at BETWEEN ")
+            .push_bind(range.start)
+            .push(" AND ")
+            .push_bind(range.end)
+            .push(" AND ");
+        push_filter(&mut builder, &filters.mode);
+        builder.push(" ORDER BY e.session_id, e.created_at, e.event_id)");
+    }
     match kind {
         "country" => builder.push(
             " SELECT s.country AS name, COALESCE(sum(r.revenue), 0)::float8 AS value FROM filtered_revenue r JOIN session s ON s.website_id = r.website_id AND s.session_id = r.session_id GROUP BY 1 ORDER BY 2 DESC",
@@ -828,14 +849,10 @@ async fn revenue_metrics(
             " SELECT s.country, s.region AS name, COALESCE(sum(r.revenue), 0)::float8 AS value FROM filtered_revenue r JOIN session s ON s.website_id = r.website_id AND s.session_id = r.session_id GROUP BY 1, 2 ORDER BY 3 DESC",
         ),
         "referrer" => builder.push(
-            ", session_revenue AS (SELECT session_id, sum(revenue) AS value FROM filtered_revenue GROUP BY 1), first_event AS (SELECT DISTINCT ON (e.session_id) e.session_id, e.referrer_domain FROM website_event e JOIN session_revenue r ON r.session_id = e.session_id WHERE e.website_id = "
-        ).push_bind(website_id).push(" AND e.created_at BETWEEN ").push_bind(range.start).push(" AND ").push_bind(range.end).push(
-            " ORDER BY e.session_id, e.created_at, e.event_id) SELECT f.referrer_domain AS name, sum(r.value)::float8 AS value FROM session_revenue r LEFT JOIN first_event f ON f.session_id = r.session_id GROUP BY 1 ORDER BY 2 DESC"
+            " SELECT f.referrer_domain AS name, sum(r.value)::float8 AS value FROM session_revenue r LEFT JOIN first_event f ON f.session_id = r.session_id GROUP BY 1 ORDER BY 2 DESC"
         ),
         "channel" => builder.push(
-            ", session_revenue AS (SELECT session_id, sum(revenue) AS value FROM filtered_revenue GROUP BY 1), first_event AS (SELECT DISTINCT ON (e.session_id) e.session_id, e.referrer_domain, e.url_query, e.utm_medium, e.utm_source, e.hostname FROM website_event e JOIN session_revenue r ON r.session_id = e.session_id WHERE e.website_id = "
-        ).push_bind(website_id).push(" AND e.created_at BETWEEN ").push_bind(range.start).push(" AND ").push_bind(range.end).push(
-            " ORDER BY e.session_id, e.created_at, e.event_id), classified AS (SELECT r.value, CASE WHEN lower(COALESCE(f.utm_medium, '')) ~ '(cp|ppc|retargeting|paid)' THEN 'paid' ELSE 'organic' END AS prefix, f.* FROM session_revenue r LEFT JOIN first_event f ON f.session_id = r.session_id) SELECT "
+            ", classified AS (SELECT r.value, CASE WHEN lower(COALESCE(f.utm_medium, '')) ~ '(cp|ppc|retargeting|paid)' THEN 'paid' ELSE 'organic' END AS prefix, f.* FROM session_revenue r LEFT JOIN first_event f ON f.session_id = r.session_id) SELECT "
         ).push(channel_case()).push(
             " AS name, sum(value)::float8 AS value FROM classified GROUP BY 1 ORDER BY 2 DESC"
         ),
@@ -932,17 +949,16 @@ async fn revenue_sessions(
     };
     let limit = page_size.min(max_results.saturating_sub(offset).max(0));
     let mut builder = QueryBuilder::<Postgres>::new("WITH ");
-    push_filtered_sessions(&mut builder, website_id, range, &filters, &audience, false);
+    push_revenue_ctes(
+        &mut builder,
+        website_id,
+        range,
+        currency,
+        &filters,
+        &audience,
+    );
     builder
-        .push(", revenue_sessions AS (SELECT DISTINCT session_id FROM revenue WHERE website_id = ")
-        .push_bind(website_id)
-        .push(" AND created_at BETWEEN ")
-        .push_bind(range.start)
-        .push(" AND ")
-        .push_bind(range.end)
-        .push(" AND upper(currency) = upper(")
-        .push_bind(currency)
-        .push(")), grouped AS (SELECT s.session_id AS id, s.website_id, max(e.hostname) AS hostname, s.browser, s.os, s.device, s.screen, s.language, s.country, s.region, s.city, (array_agg(e.referrer_domain ORDER BY e.created_at, e.event_id))[1] AS referrer_domain, min(e.created_at) AS first_at, max(e.created_at) AS last_at, count(DISTINCT e.visit_id)::bigint AS visits, count(*) FILTER (WHERE e.event_type = 1)::bigint AS views, count(*) FILTER (WHERE e.event_type = 2)::bigint AS events FROM website_event e JOIN session s ON s.session_id = e.session_id AND s.website_id = e.website_id JOIN filtered_sessions f ON f.session_id = e.session_id JOIN revenue_sessions r ON r.session_id = e.session_id WHERE e.website_id = ")
+        .push(", revenue_sessions AS (SELECT DISTINCT session_id FROM filtered_revenue), grouped AS (SELECT s.session_id AS id, s.website_id, max(e.hostname) AS hostname, s.browser, s.os, s.device, s.screen, s.language, s.country, s.region, s.city, (array_agg(e.referrer_domain ORDER BY e.created_at, e.event_id))[1] AS referrer_domain, min(e.created_at) AS first_at, max(e.created_at) AS last_at, count(DISTINCT e.visit_id)::bigint AS visits, count(*) FILTER (WHERE e.event_type = 1)::bigint AS views, count(*) FILTER (WHERE e.event_type = 2)::bigint AS events FROM website_event e JOIN session s ON s.session_id = e.session_id AND s.website_id = e.website_id JOIN revenue_sessions r ON r.session_id = e.session_id WHERE e.website_id = ")
         .push_bind(website_id)
         .push(" AND e.created_at BETWEEN ")
         .push_bind(range.start)
@@ -1171,7 +1187,9 @@ async fn retention(
         .push_bind(range.start)
         .push(" AND ")
         .push_bind(range.end)
-        .push("), cohort_size AS (SELECT cohort_date, count(*)::bigint AS visitors FROM cohort_items GROUP BY 1), cohort_days AS (SELECT c.cohort_date, a.day, count(*)::bigint AS return_visitors FROM activities a JOIN cohort_items c ON c.session_id = a.session_id GROUP BY 1, 2) SELECT to_char(d.cohort_date, 'YYYY-MM-DD') AS date, d.day, s.visitors, d.return_visitors, d.return_visitors::float8 * 100 / s.visitors AS percentage FROM cohort_days d JOIN cohort_size s ON s.cohort_date = d.cohort_date WHERE d.day <= 31 ORDER BY 1, 2");
+        .push(" AND ");
+    push_filter(&mut builder, &filters.mode);
+    builder.push("), cohort_size AS (SELECT cohort_date, count(*)::bigint AS visitors FROM cohort_items GROUP BY 1), cohort_days AS (SELECT c.cohort_date, a.day, count(*)::bigint AS return_visitors FROM activities a JOIN cohort_items c ON c.session_id = a.session_id GROUP BY 1, 2) SELECT to_char(d.cohort_date, 'YYYY-MM-DD') AS date, d.day, s.visitors, d.return_visitors, d.return_visitors::float8 * 100 / s.visitors AS percentage FROM cohort_days d JOIN cohort_size s ON s.cohort_date = d.cohort_date WHERE d.day BETWEEN 0 AND 31 ORDER BY 1, 2");
     match builder.build().fetch_all(&pool).await {
         Ok(rows) => json_response(Value::Array(
             rows.into_iter()
@@ -2373,11 +2391,8 @@ mod tests {
             .values
             .iter()
             .any(|filter| filter.name == "browser" && filter.operator == "c"));
-        assert!(filters.values.iter().any(|filter| {
-            filter.name == "tag"
-                && filter.operator == "neq"
-                && filter.values == ["test".to_string()]
-        }));
+        assert_eq!(filters.mode.operator, "neq");
+        assert_eq!(filters.mode.values, ["test"]);
     }
 
     #[test]
