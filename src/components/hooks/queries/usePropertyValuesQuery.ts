@@ -44,7 +44,10 @@ export function usePropertyValuesQuery(
       },
     ],
     queryFn: ({ client, signal }) => {
-      const path = `/websites/${websiteId}/${source}-data/values`;
+      const path =
+        source === 'event'
+          ? `/websites/${websiteId}/event-data/values`
+          : `/websites/${websiteId}/session-data/values`;
       const scope = {
         ...params,
         ...(source === 'event' && eventName ? { eventName } : {}),
