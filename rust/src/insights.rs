@@ -344,8 +344,8 @@ fn parse_filters(params: &HashMap<String, String>) -> Result<Filters, String> {
     let mut test_mode = params.get("testMode").is_some_and(|value| value == "true");
     let mut needs_session = false;
     for (key, value) in params {
-        if key == "tag" && matches!(value.as_str(), "test" | "eq.test" | "neq.test") {
-            test_mode = value != "neq.test";
+        if let Some(test) = crate::metrics::traffic_tag(key, value) {
+            test_mode = test;
             continue;
         }
         let base = key.trim_end_matches(|c: char| c.is_ascii_digit());

@@ -1,6 +1,6 @@
 import clickhouse from '@/lib/clickhouse';
 import { EVENT_TYPE } from '@/lib/constants';
-import { isTestMode } from '@/lib/params';
+import { getTrafficQuery } from '@/lib/params';
 import prisma from '@/lib/prisma';
 import type { DateParams, QueryFilters } from '@/lib/types';
 import type { RevenuParameters } from './getRevenueChart';
@@ -22,9 +22,7 @@ export function revenueScope(
       currency,
     });
   const byEvent = !!filters.eventPropertyFilters?.length;
-  const modeQuery = isTestMode(filters)
-    ? "and website_event.tag = 'test'"
-    : "and coalesce(website_event.tag, '') != 'test'";
+  const modeQuery = getTrafficQuery(filters, 'website_event.tag');
   const sql = `
     filtered_sessions as (
       select distinct website_event.website_id, website_event.session_id
