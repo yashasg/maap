@@ -141,7 +141,9 @@ export function mapSignal(signal: unknown, options: Options = {}, now = Date.now
     const sdkDefault = defaultSdkKeys.has(key);
     const allowed = options.allowedKeys?.size
       ? options.allowedKeys.has(key)
-      : !key.startsWith('TelemetryDeck.') || sdkDefault;
+      : !key.startsWith('TelemetryDeck.') ||
+        sdkDefault ||
+        (signal.type === 'TelemetryDeck.Error.occurred' && key === 'TelemetryDeck.Error.id');
     if (!allowed) continue;
     const value = sdkDefault && key.startsWith('TelemetryDeck.Accessibility.') ? raw.trim() : raw;
     if (!sdkDefault || validSdkValue(key, value)) data[key] = value;

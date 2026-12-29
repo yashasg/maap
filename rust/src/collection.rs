@@ -313,7 +313,10 @@ pub fn map_signal(signal: &Value, options: &TdOptions, now_ms: i64) -> SignalDis
         let allowed = if !options.allowed_keys.is_empty() {
             options.allowed_keys.contains(key)
         } else {
-            !key.starts_with("TelemetryDeck.") || sdk_default
+            !key.starts_with("TelemetryDeck.")
+                || sdk_default
+                || (sig_type_raw == "TelemetryDeck.Error.occurred"
+                    && key == "TelemetryDeck.Error.id")
         };
         if !allowed {
             continue;

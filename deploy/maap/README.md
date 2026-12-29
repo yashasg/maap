@@ -27,7 +27,7 @@ For manual setup or inspection on the host:
    | `TelemetryDeck.AppInfo.` | `version`, `buildNumber`, `versionAndBuildNumber` |
    | `TelemetryDeck.Calendar.` | `hourOfDay`, `dayOfWeek`, `isWeekend`, `dayOfMonth`, `dayOfYear`, `weekOfYear`, `monthOfYear`, `quarterOfYear` |
    | `TelemetryDeck.Device.` | `architecture`, `modelName`, `operatingSystem`, `platform`, `orientation`, `screenResolutionWidth`, `screenResolutionHeight`, `screenScaleFactor`, `systemMajorVersion`, `systemVersion`, `timeZone` |
-   | `TelemetryDeck.Error.` | `category` |
+   | `TelemetryDeck.Error.` | `category`, `id` on `TelemetryDeck.Error.occurred` only |
    | `TelemetryDeck.Retention.` | `totalSessionsCount`, `averageSessionSeconds` |
    | `TelemetryDeck.RunContext.` | `isAppStore`, `isDebug`, `isSimulator`, `isTestFlight`, `language`, `locale`, `targetEnvironment` |
    | `TelemetryDeck.SDK.` | `name`, `version`, `nameAndVersion` |
@@ -38,7 +38,9 @@ For manual setup or inspection on the host:
 
    Both collectors trim accessibility values and accept only `XS`, `S`, `M`, `L`, `XL`, `XXL`, `XXXL`, `AccessibilityM`, `AccessibilityL`, `AccessibilityXL`, `AccessibilityXXL`, `AccessibilityXXXL` for size and `true`/`false` (case-insensitive) or `1`/`0` for accessibility flags. Invalid strings are omitted without dropping the signal. In release and test reports, false means **Off**; missing means **Not reported**. MAAP discarded filtered properties before storage, so its database and backups cannot recover them. Only newly ingested signals benefit.
 
-   **Privacy:** These preferences are stored per signal across apps. Review disclosures before rollout; to exclude them, set an explicit list of the keys you want to keep. Other namespaced fields, including `TelemetryDeck.Error.message` and `TelemetryDeck.Error.id`, still require explicit opt-in. First-class dimensions and numeric `floatValue` are separate; filter sensitive data before sending. Leave `TD_TEST_WEBSITE_ID` blank to keep test signals on the app with `tag=test`; set a separate website UUID only to route them elsewhere.
+   **Errors:** Use stable error IDs without personal data. If you set `TD_ALLOWED_KEYS`, include `TelemetryDeck.Error.id` for grouping and `TelemetryDeck.Error.category` for category filters. `TelemetryDeck.Error.message` remains opt-in.
+
+   **Privacy:** These preferences are stored per signal across apps. Review disclosures before rollout; to exclude them, set an explicit list of the keys you want to keep. First-class dimensions and numeric `floatValue` are separate; filter sensitive data before sending. Leave `TD_TEST_WEBSITE_ID` blank to keep test signals on the app with `tag=test`; set a separate website UUID only to route them elsewhere.
 
    ```sh
    docker compose config --quiet
