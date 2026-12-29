@@ -92,6 +92,7 @@ struct Filter {
 
 struct Filters {
     values: Vec<Filter>,
+    test_only: bool,
     match_any: bool,
     needs_session: bool,
 }
@@ -754,9 +755,13 @@ fn filter_column(name: &str) -> Option<(&'static str, &'static str, bool)> {
 
 fn parse_filters(params: &HashMap<String, String>) -> Result<Filters, QueryIssue> {
     let mut values = Vec::new();
-    let mut has_tag = false;
+    let mut test_only = params.get("testMode").is_some_and(|mode| mode == "true");
     let mut needs_session = false;
     for (key, value) in params {
+        if let Some(test) = crate::metrics::traffic_tag(key, value) {
+            test_only = test;
+            continue;
+        }
         let base = key.trim_end_matches(|character: char| character.is_ascii_digit());
         let Some((name, column, session)) = filter_column(base) else {
             continue;
@@ -805,7 +810,6 @@ fn parse_filters(params: &HashMap<String, String>) -> Result<Filters, QueryIssue
         {
             return Err(QueryIssue::bad("Invalid eventType"));
         }
-        has_tag |= name == "tag";
         needs_session |= session;
         values.push(Filter {
             name,
@@ -814,20 +818,9 @@ fn parse_filters(params: &HashMap<String, String>) -> Result<Filters, QueryIssue
             values: items,
         });
     }
-    if !has_tag {
-        values.push(Filter {
-            name: "tag",
-            column: "e.tag",
-            operator: if params.get("testMode").map(String::as_str) == Some("true") {
-                Operator::Eq
-            } else {
-                Operator::Neq
-            },
-            values: vec!["test".to_string()],
-        });
-    }
     Ok(Filters {
         values,
+        test_only,
         match_any: params.get("match").map(String::as_str) == Some("any"),
         needs_session,
     })
@@ -986,6 +979,9 @@ fn push_filter(builder: &mut QueryBuilder<'_, Postgres>, filter: &Filter) {
 }
 
 fn push_filters(builder: &mut QueryBuilder<'_, Postgres>, filters: &Filters) {
+    builder
+        .push(" AND ")
+        .push(crate::metrics::traffic_sql(filters.test_only));
     let (always, matched): (Vec<_>, Vec<_>) = filters
         .values
         .iter()
@@ -1948,6 +1944,17 @@ mod tests {
         assert_eq!(event_stats["total"], 59.5);
         assert_eq!(event_stats["p95"], 59.5);
         assert_eq!(event_stats["count"], 1);
+        for filters in [
+            [("match", "any"), ("event", "other"), ("path", "/missing")],
+            [("match", "any"), ("event", "purchase"), ("tag", "eq.test")],
+        ] {
+            let mut context = base_context();
+            context.filters = parse_filters(&params(&filters)).unwrap();
+            let page = event_pivot_query(&context, website_id, "purchase", 1, 20, 0, None)
+                .await
+                .unwrap();
+            assert_eq!(page["count"], 0);
+        }
         let event_array = event_array_query(&base_context(), website_id, "purchase", "items")
             .await
             .unwrap();

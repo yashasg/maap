@@ -1,24 +1,14 @@
 'use client';
 
 import { Box, Button, LoadingBar, Stack, Text } from '@grafana/ui';
-import { useState } from 'react';
 import { CopyButton } from '@/components/common/CopyButton';
 import { EmptyPlaceholder } from '@/components/common/EmptyPlaceholder';
 import { PageHeader } from '@/components/common/PageHeader';
 import { Panel } from '@/components/common/Panel';
-import {
-  useAppSettingsMutation,
-  useAppSettingsQuery,
-  useNavigation,
-  useRevenueStatsQuery,
-  useTimezone,
-} from '@/components/hooks';
-import { useDateRange } from '@/components/hooks/useDateRange';
+import { useAppSettingsMutation, useAppSettingsQuery, useNavigation } from '@/components/hooks';
 import { AlertTriangle, BadgeDollarSign, CircleCheck } from '@/components/icons';
 import { CurrencySelect } from '@/components/input/CurrencySelect';
-import { CURRENCY_CONFIG, DEFAULT_CURRENCY } from '@/lib/constants';
-import { getItem, setItem } from '@/lib/storage';
-import { Revenue } from '../../(reports)/revenue/Revenue';
+import { Revenue, useRevenueReport } from '../../(reports)/revenue/Revenue';
 
 function hasRevenue(data?: { sum?: number; count?: number; unique_count?: number }) {
   return (
@@ -47,30 +37,18 @@ export function getRevenueViewState({
 }
 
 export default function RevenueScreen({ websiteId }: { websiteId: string }) {
-  const { timezone } = useTimezone();
-  const {
-    dateRange: { startDate, endDate, unit },
-    compare,
-  } = useDateRange({ timezone });
   const { router, renderUrl } = useNavigation();
-  const [currency, setCurrency] = useState(
-    () => getItem(CURRENCY_CONFIG) || process.env.defaultCurrency || DEFAULT_CURRENCY,
-  );
+  const report = useRevenueReport(websiteId);
+  const { currency, onCurrencyChange, statsQuery: stats } = report;
   const settings = useAppSettingsQuery(websiteId);
   const settingsMutation = useAppSettingsMutation(websiteId);
   const enabled = settings.data?.revenueDisplayMode === 'revenuecat';
-  const stats = useRevenueStatsQuery({ websiteId, currency, compare });
   const state = getRevenueViewState({
     enabled,
     data: stats.data,
     error: settings.error || (enabled ? stats.error : null),
     isLoading: settings.isLoading || (enabled && stats.isLoading),
   });
-
-  const handleCurrencyChange = (value: string) => {
-    setCurrency(value);
-    setItem(CURRENCY_CONFIG, value);
-  };
 
   const handleConfigured = () => {
     if (!settings.data?.canWrite) return;
@@ -134,7 +112,7 @@ export default function RevenueScreen({ websiteId }: { websiteId: string }) {
       {state === 'setup' && (
         <RevenueSetup
           currency={currency}
-          onCurrencyChange={handleCurrencyChange}
+          onCurrencyChange={onCurrencyChange}
           onConfigured={handleConfigured}
           canWrite={settings.data?.canWrite === true}
           isSaving={settingsMutation.isPending}
@@ -145,7 +123,7 @@ export default function RevenueScreen({ websiteId }: { websiteId: string }) {
 
       {(state === 'zero' || state === 'report') && (
         <Stack direction="column" gap={2} minWidth={0}>
-          {state === 'zero' && (
+          {state === 'zero' && !stats.isPlaceholderData && (
             <Panel minWidth="0">
               <Stack gap={1.5} alignItems="start" minWidth={0}>
                 <CircleCheck size={16} aria-hidden />
@@ -161,7 +139,7 @@ export default function RevenueScreen({ websiteId }: { websiteId: string }) {
               </Stack>
             </Panel>
           )}
-          <Revenue websiteId={websiteId} startDate={startDate} endDate={endDate} unit={unit} />
+          <Revenue {...report} />
         </Stack>
       )}
     </Stack>

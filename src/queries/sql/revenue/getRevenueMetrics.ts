@@ -45,7 +45,11 @@ async function relationalQuery(
   type: RevenueMetricType,
 ): Promise<RevenueMetricsResult[RevenueMetricType]> {
   const { rawQuery } = prisma;
-  const { sql: filteredRevenueQuery, queryParams } = revenueScope(websiteId, parameters, filters);
+  const {
+    sql: filteredRevenueQuery,
+    queryParams,
+    modeQuery,
+  } = revenueScope(websiteId, parameters, filters);
 
   if (type === 'country') {
     return rawQuery(
@@ -86,74 +90,37 @@ async function relationalQuery(
     );
   }
 
-  if (type === 'referrer') {
-    return rawQuery(
-      `
-      with
-      ${filteredRevenueQuery},
-      events as (
-        select website_id, session_id, sum(revenue) as "value"
-        from filtered_revenue
-        group by website_id, session_id),
-
-      revenue_data as (
-        select
-          e.website_id,
-          e.session_id,
-          e.value,
-          we.min_date as created_at
-        from events e
-        join (
-          select session_id, min(created_at) as min_date
-          from website_event
-          where website_id = {{websiteId::uuid}}
-            and created_at between {{startDate}} and {{endDate}}
-          group by session_id
-        ) we on we.session_id = e.session_id)
-
-      select
-        we.referrer_domain as "name",
-        sum(revenue_data.value) as "value"
-      from revenue_data
-      join (
-        select website_id, session_id, referrer_domain, created_at
-        from website_event
-        where website_id = {{websiteId::uuid}}
-          and created_at between {{startDate}} and {{endDate}}) we
-      on we.website_id = revenue_data.website_id
-        and we.session_id = revenue_data.session_id
-        and we.created_at = revenue_data.created_at
-      group by we.referrer_domain
-      order by value desc
-      `,
-      queryParams,
-    );
-  }
-
-  return rawQuery(
-    `
+  const firstTouch = `
     with
     ${filteredRevenueQuery},
     events as (
       select website_id, session_id, sum(revenue) as "value"
       from filtered_revenue
       group by website_id, session_id),
-
     revenue_data as (
-      select
-        e.website_id,
-        e.session_id,
-        e.value,
-        we.min_date as created_at
-      from events e
-      join (
-        select session_id, min(created_at) as min_date
-        from website_event
-        where website_id = {{websiteId::uuid}}
-          and created_at between {{startDate}} and {{endDate}}
-        group by session_id
-      ) we on we.session_id = e.session_id),
+      select distinct on (website_event.session_id)
+        referrer_domain, url_query, utm_medium, utm_source, hostname, events.value
+      from website_event
+      join events using (website_id, session_id)
+      where website_id = {{websiteId::uuid}}
+        and created_at between {{startDate}} and {{endDate}}
+        ${modeQuery}
+      order by website_event.session_id, created_at, event_id)`;
 
+  if (type === 'referrer') {
+    return rawQuery(
+      `${firstTouch}
+      select referrer_domain as "name", sum(value) as "value"
+      from revenue_data
+      group by referrer_domain
+      order by value desc`,
+      queryParams,
+    );
+  }
+
+  return rawQuery(
+    `
+    ${firstTouch},
     revenue_prefix as (
       select
         case when we.utm_medium ilike '%cp%' OR
@@ -165,16 +132,8 @@ async function relationalQuery(
         we.utm_medium,
         we.utm_source,
         we.hostname,
-        r.value
-      from revenue_data r
-      join (
-        select website_id, session_id, referrer_domain, url_query, utm_medium, utm_source, hostname, created_at
-        from website_event
-        where website_id = {{websiteId::uuid}}
-          and created_at between {{startDate}} and {{endDate}}) we
-      on we.website_id = r.website_id
-        and we.session_id = r.session_id
-        and we.created_at = r.created_at),
+        we.value
+      from revenue_data we),
 
     channels AS (
       select

@@ -12,6 +12,7 @@ import {
 import { fetchAccount, fetchWebsite } from '@/lib/load';
 import {
   filtersArrayToObject,
+  isTestMode,
   parseSessionPropertyFilters,
   parseUniversalEventPropertyFilters,
 } from '@/lib/params';
@@ -249,6 +250,7 @@ export async function getQueryFilters(
   return {
     ...dateRange,
     minimumDate,
+    ...(websiteId && isTestMode(resolvedParams) && { testMode: 'true' }),
     ...filters,
     match,
     minDuration: resolvedParams?.minDuration,

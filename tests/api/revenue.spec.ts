@@ -1,5 +1,6 @@
 import { expect, test } from './fixtures';
 import { dateRange, TIMEZONE } from './helpers/dates';
+import { createWebsite, deleteWebsite } from './helpers/entities';
 
 /**
  * Seeded revenue on `seed.website` (see seed/dataset.ts): the 3 identified personas
@@ -17,6 +18,75 @@ test.describe('Revenue', () => {
 
   test.beforeAll(({ seed }) => {
     base = `/api/websites/${seed.website.id}`;
+  });
+
+  test('isolates purchases and retention within a mixed-mode session', async ({
+    admin,
+    api,
+    seed,
+  }) => {
+    test.skip(seed.db !== 'postgres', 'Exercises PostgreSQL purchase and activity joins.');
+    const { id } = await createWebsite(admin);
+    const site = `/api/websites/${id}`;
+    const now = new Date();
+    const startAt = Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1);
+    const day = 86_400_000;
+    const range = { startAt, endAt: startAt + 3 * day, timezone: 'UTC' };
+    const receivedAt = (offset: number) => new Date(startAt + offset * day).toISOString();
+    const client = { appID: id, clientUser: 'a'.repeat(64) };
+    try {
+      const sent = await api.post('/v2/', [
+        { ...client, type: 'DebugOpen', isTestMode: true, receivedAt: receivedAt(0) },
+        {
+          ...client,
+          type: 'LiveSale',
+          receivedAt: receivedAt(1),
+          payload: { revenue: '10', currency: 'USD' },
+        },
+        {
+          ...client,
+          type: 'TestSale',
+          isTestMode: true,
+          receivedAt: receivedAt(2),
+          payload: { revenue: '90', currency: 'USD' },
+        },
+        { appID: id, clientUser: 'b'.repeat(64), type: 'Open', receivedAt: receivedAt(1) },
+      ]);
+      expect(sent.status).toBe(200);
+
+      const params = { ...range, currency: 'USD' };
+      const live = await admin.get(`${site}/revenue/stats`, { params });
+      expect(live.body).toMatchObject({ count: 1, total_sessions: 2, arpu: 5 });
+      expect(Number(live.body.sum)).toBe(10);
+      const debug = await admin.get(`${site}/revenue/stats`, {
+        params: { ...params, tag: 'eq.test', event: 'DebugOpen' },
+      });
+      expect(debug.body).toMatchObject({ count: 1, total_sessions: 1, arpu: 90 });
+      const chart = await admin.get(`${site}/revenue/chart`, {
+        params: { ...params, unit: 'day', testMode: true },
+      });
+      expect(chart.body.chart).toMatchObject([{ x: 'TestSale', count: 1 }]);
+      const sessions = await admin.get(`${site}/revenue/sessions`, {
+        params: { ...params, tag: 'test', endAt: startAt + 2 * day - 1 },
+      });
+      expect(sessions.body.count).toBe(0);
+      const unmatched = await admin.get(`${site}/revenue/stats`, {
+        params: { ...params, match: 'any', event: 'TestSale', browser: 'missing' },
+      });
+      expect(unmatched.body.total_sessions).toBe(0);
+
+      const days = async (filters: Record<string, string>) => {
+        const result = await admin.get(`${site}/retention`, {
+          params: { ...range, ...filters },
+        });
+        return result.body.map(({ day }: { day: number }) => day);
+      };
+      expect(await days({})).toEqual([0]);
+      expect(await days({ tag: 'test', event: 'DebugOpen' })).toEqual([0, 2]);
+      expect(await days({ testMode: 'true', event: 'TestSale' })).toEqual([0]);
+    } finally {
+      await deleteWebsite(admin, id);
+    }
   });
 
   test('only the matching purchase contributes to revenue, not its whole session', async ({
