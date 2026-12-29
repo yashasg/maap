@@ -1948,6 +1948,17 @@ mod tests {
         assert_eq!(event_stats["total"], 59.5);
         assert_eq!(event_stats["p95"], 59.5);
         assert_eq!(event_stats["count"], 1);
+        for filters in [
+            [("match", "any"), ("event", "other"), ("path", "/missing")],
+            [("match", "any"), ("event", "purchase"), ("tag", "eq.test")],
+        ] {
+            let mut context = base_context();
+            context.filters = parse_filters(&params(&filters)).unwrap();
+            let page = event_pivot_query(&context, website_id, "purchase", 1, 20, 0, None)
+                .await
+                .unwrap();
+            assert_eq!(page["count"], 0);
+        }
         let event_array = event_array_query(&base_context(), website_id, "purchase", "items")
             .await
             .unwrap();

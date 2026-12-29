@@ -1602,6 +1602,58 @@ mod tests {
     use super::*;
 
     #[tokio::test]
+    async fn traffic_scope_precedes_match_any_and_visit_boundaries() {
+        let Ok(url) = std::env::var("MAAP_PROPERTIES_TEST_DATABASE_URL") else {
+            return;
+        };
+        let mut db = PgConnection::connect(&url).await.unwrap();
+        sqlx::raw_sql(
+            r#"CREATE TEMP TABLE website_event (
+                website_id uuid DEFAULT '00000000-0000-0000-0000-000000000000',
+                session_id int DEFAULT 1, visit_id int DEFAULT 1, created_at timestamptz,
+                event_type int, event_name text, tag text, url_path text, url_query text);
+            INSERT INTO website_event (created_at, event_type, event_name, tag, url_path) VALUES
+                ('2024-03-10 01:00Z', 1, NULL, 'test', '/debug'),
+                ('2024-03-10 02:00Z', 1, NULL, NULL, '/live'),
+                ('2024-03-10 03:00Z', 1, NULL, 'beta', '/later'),
+                ('2024-03-10 04:00Z', 2, 'Sale', NULL, '/'),
+                ('2024-03-10 05:00Z', 2, 'Other', 'beta', '/'),
+                ('2024-03-10 06:00Z', 2, 'Debug', 'test', '/');"#,
+        )
+        .execute(&mut db)
+        .await
+        .unwrap();
+        let range = DateRange {
+            start: "2024-03-10T00:00:00Z".parse().unwrap(),
+            end: "2024-03-10T07:00:00Z".parse().unwrap(),
+        };
+        for (kind, query, expected) in [
+            ("event", "event=eq.Missing&event1=eq.NoSale", vec![]),
+            ("event", "event=eq.Missing&event1=eq.Sale", vec!["Sale"]),
+            ("event", "testMode=true&event=eq.Sale", vec![]),
+            ("event", "tag=test&event=eq.Sale", vec![]),
+            ("event", "tag=eq.test&event=eq.Debug", vec!["Debug"]),
+            ("event", "tag=eq.beta&event=eq.Sale", vec!["Other", "Sale"]),
+            ("event", "tag=eq.beta&event=eq.Debug", vec!["Other"]),
+            ("event", "testMode=true&tag=eq.beta&event=eq.Sale", vec![]),
+            ("entry", "path=/later", vec!["/live"]),
+            ("exit", "testMode=true", vec!["/debug"]),
+            ("exit", "tag=eq.test", vec!["/debug"]),
+        ] {
+            let mut params = HashMap::from([("match".into(), "any".into())]);
+            params.extend(url::form_urlencoded::parse(query.as_bytes()).into_owned());
+            let mut rows = metric_query(Uuid::nil(), range, kind, &params, &Audience::default())
+                .unwrap()
+                .build_query_scalar::<String>()
+                .fetch_all(&mut db)
+                .await
+                .unwrap();
+            rows.sort();
+            assert_eq!(rows, expected, "{kind}: {query}");
+        }
+    }
+
+    #[tokio::test]
     async fn event_metrics_mix_closed_days_and_raw_gaps() {
         let Ok(url) = std::env::var("MAAP_PROPERTIES_TEST_DATABASE_URL") else {
             return;

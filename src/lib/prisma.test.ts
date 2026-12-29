@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, test, vi } from 'vitest';
+import clickhouse from './clickhouse';
 
 process.env.DATABASE_URL ??= 'postgresql://user:pass@localhost:5432/umami?schema=public';
 delete process.env.DATABASE_REPLICA_URL;
@@ -43,6 +44,41 @@ function createClient(): RawQueryClient {
     $queryRawUnsafe: vi.fn(),
   };
 }
+
+test.each(['postgres', 'clickhouse'])(
+  '%s scopes Match Any and visit boundaries by traffic mode',
+  async db => {
+    const { getPageviewMetrics } = await import('@/queries/sql/pageviews/getPageviewMetrics');
+    const { getPageviewExpandedMetrics } = await import(
+      '@/queries/sql/pageviews/getPageviewExpandedMetrics'
+    );
+    const client = db === 'postgres' ? prisma : clickhouse;
+    vi.stubEnv('CLICKHOUSE_URL', db === 'clickhouse' ? 'http://localhost' : '');
+    const raw = vi.spyOn(client, 'rawQuery').mockResolvedValue([]);
+    try {
+      for (const tag of ['test', 'eq.test', 'neq.test']) {
+        for (const read of [getPageviewMetrics, getPageviewExpandedMetrics]) {
+          await read(
+            'site',
+            { type: 'entry' },
+            { match: 'any', path: '/later', title: 'Home', tag },
+          );
+          const sql = raw.mock.lastCall![0].toLowerCase();
+          const [inner, outer] = sql.split(') x');
+          expect(inner).toMatch(/event_type not in \(2, 5\)\s+and .*tag/);
+          expect(inner).not.toContain('page_title');
+          expect(outer).toMatch(/url_path .*?\s+or .*page_title/);
+          expect(outer).toMatch(/\n\)\s+and .*tag/);
+        }
+      }
+      const { filterQuery } = client.parseFilters({ match: 'any', path: '/later', tag: 'eq.beta' });
+      expect(filterQuery).toMatch(/url_path .*\s+or .*tag/);
+    } finally {
+      raw.mockRestore();
+      vi.unstubAllEnvs();
+    }
+  },
+);
 
 test('event filters probe one event and keep pivot, dashboard and report scopes distinct', () => {
   const filters = [
