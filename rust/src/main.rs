@@ -1778,6 +1778,45 @@ mod tests {
     }
 
     #[test]
+    fn retains_error_id_on_error_signals_unless_excluded_by_the_allowlist() {
+        let signal = json!({
+            "appID": "3D452373-9D34-41F4-A80D-5B03ADD59B1C",
+            "type": "TelemetryDeck.Error.occurred",
+            "payload": {
+                "TelemetryDeck.Error.id": "ImportObject.jsonDecode",
+                "TelemetryDeck.Error.category": "thrown-exception",
+                "TelemetryDeck.Error.message": "Could not decode private.json"
+            }
+        });
+        let SignalDisposition::Mapped(mapped) = map_signal(&signal, &TdOptions::default(), 0)
+        else {
+            panic!("expected mapped error signal");
+        };
+        let data = mapped.payload.data.unwrap();
+        assert_eq!(
+            data.get("TelemetryDeck.Error.id"),
+            Some(&json!("ImportObject.jsonDecode"))
+        );
+        assert_eq!(data["TelemetryDeck.Error.category"], "thrown-exception");
+        assert!(!data.contains_key("TelemetryDeck.Error.message"));
+
+        let options = TdOptions {
+            allowed_keys: HashSet::from(["TelemetryDeck.Error.message".to_string()]),
+            ..Default::default()
+        };
+        let SignalDisposition::Mapped(replaced) = map_signal(&signal, &options, 0) else {
+            panic!("expected mapped error signal with replacement allowlist");
+        };
+        let data = replaced.payload.data.unwrap();
+        assert_eq!(
+            data["TelemetryDeck.Error.message"],
+            "Could not decode private.json"
+        );
+        assert!(!data.contains_key("TelemetryDeck.Error.id"));
+        assert!(!data.contains_key("TelemetryDeck.Error.category"));
+    }
+
+    #[test]
     fn retains_app_sdk_and_device_report_values_per_event_without_widening_the_allowlist() {
         let now_ms = DateTime::parse_from_rfc3339("2026-03-01T10:23:00Z")
             .unwrap()

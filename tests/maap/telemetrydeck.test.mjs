@@ -259,6 +259,24 @@ test('keeps app, SDK, and device report values at event grain without widening t
   });
 });
 
+test('retains error IDs without messages by default and respects replacement keys', () => {
+  const signal = {
+    appID: action.appID,
+    type: 'TelemetryDeck.Error.occurred',
+    payload: {
+      'TelemetryDeck.Error.id': 'ImportObject.jsonDecode',
+      'TelemetryDeck.Error.message': 'private',
+    },
+  };
+  assert.deepEqual({ ...mapSignal(signal).payload.data }, {
+    'TelemetryDeck.Error.id': 'ImportObject.jsonDecode',
+  });
+  const allowedKeys = new Set(['TelemetryDeck.Error.message']);
+  assert.deepEqual({ ...mapSignal(signal, { allowedKeys }).payload.data }, {
+    'TelemetryDeck.Error.message': 'private',
+  });
+});
+
 test('only signals older than five minutes enter send historical mode', () => {
   const at = Date.parse(action.receivedAt);
   const mapAt = now => mapSignal(action, {}, now).payload.timestamp;
