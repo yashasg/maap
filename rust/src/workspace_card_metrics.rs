@@ -37,43 +37,39 @@ const TEAM_WEBSITES_SQL: &str = r#"
 
 const METRICS_SQL: &str = r#"
     WITH identity_candidates AS (
-        SELECT website_id, session_id, NULLIF(distinct_id, '') AS user_id
+        SELECT website_id, session_id, distinct_id AS user_id
         FROM session
-        WHERE website_id = ANY($1::uuid[])
-          AND NULLIF(distinct_id, '') IS NOT NULL
+        WHERE website_id = ANY($2::uuid[]) AND distinct_id <> ''
         UNION ALL
-        SELECT website_id, session_id, NULLIF(distinct_id, '') AS user_id
+        SELECT website_id, session_id, distinct_id AS user_id
         FROM session_link
-        WHERE website_id = ANY($1::uuid[])
-          AND NULLIF(distinct_id, '') IS NOT NULL
+        WHERE website_id = ANY($2::uuid[]) AND distinct_id <> ''
     ),
     identity_sessions AS (
         SELECT website_id, session_id, min(user_id) AS user_id
         FROM identity_candidates
         GROUP BY website_id, session_id
-        HAVING count(DISTINCT user_id) = 1
+        HAVING min(user_id) = max(user_id)
     ),
-    event_metrics AS (
-        SELECT
-            e.website_id,
-            count(DISTINCT CASE
-                WHEN e.website_id = ANY($2::uuid[]) THEN identities.user_id
-                WHEN e.event_type NOT IN (2, 5) THEN e.session_id::text
-            END)::bigint AS users,
-            count(*) FILTER (
-                WHERE e.website_id = ANY($2::uuid[])
-                  AND e.event_name = 'TelemetryDeck.Error.occurred'
-            )::bigint AS app_errors
+    event_sessions AS (
+        SELECT e.website_id, e.session_id,
+            count(*) FILTER (WHERE e.event_name = 'TelemetryDeck.Error.occurred') AS app_errors
         FROM website_event e
         JOIN website w ON w.website_id = e.website_id
-        LEFT JOIN identity_sessions identities
-          ON identities.website_id = e.website_id
-         AND identities.session_id = e.session_id
         WHERE e.website_id = ANY($1::uuid[])
-          AND e.created_at BETWEEN
-              greatest($3, COALESCE(w.reset_at, 'epoch'::timestamptz))
-              AND $4
+          AND e.created_at BETWEEN $3 AND $4
+          AND e.created_at >= COALESCE(w.reset_at, 'epoch'::timestamptz)
           AND (($5 AND e.tag = 'test') OR (NOT $5 AND COALESCE(e.tag, '') <> 'test'))
+          AND (e.website_id = ANY($2::uuid[]) OR e.event_type NOT IN (2, 5))
+        GROUP BY e.website_id, e.session_id
+    ),
+    event_metrics AS (
+        SELECT e.website_id,
+            CASE WHEN e.website_id = ANY($2::uuid[]) THEN count(DISTINCT identities.user_id)
+                 ELSE count(*) END AS users,
+            sum(e.app_errors)::bigint AS app_errors
+        FROM event_sessions e
+        LEFT JOIN identity_sessions identities USING (website_id, session_id)
         GROUP BY e.website_id
     ),
     website_errors AS (
@@ -359,17 +355,65 @@ mod tests {
     }
 
     #[test]
-    fn query_uses_verified_app_identity_and_error_semantics() {
-        assert!(METRICS_SQL.contains("session_link"));
-        assert!(METRICS_SQL.contains("HAVING count(DISTINCT user_id) = 1"));
-        assert!(METRICS_SQL.contains("TelemetryDeck.Error.occurred"));
-        assert!(!METRICS_SQL.contains("TelemetryDeck.Error.id"));
-        assert!(METRICS_SQL.contains("FROM error_event ee"));
-        assert!(METRICS_SQL.contains("e.tag = 'test'"));
-        assert!(METRICS_SQL.contains("greatest($3, COALESCE(w.reset_at"));
-        assert!(METRICS_SQL.contains("ee.created_at > COALESCE(w.reset_at"));
+    fn scopes_personal_and_team_websites() {
         assert!(PERSONAL_WEBSITES_SQL.contains("AND team_id IS NULL"));
         assert!(TEAM_WEBSITES_SQL.contains("AND team_id = $2"));
+    }
+
+    #[tokio::test]
+    async fn counts_users_per_identity_or_web_session_but_errors_per_event() {
+        use sqlx::Connection;
+
+        let Ok(url) = std::env::var("MAAP_PROPERTIES_TEST_DATABASE_URL") else {
+            return;
+        };
+        let mut db = sqlx::PgConnection::connect(&url).await.unwrap();
+        sqlx::raw_sql(
+            r#"
+            CREATE TEMP TABLE website AS
+              SELECT id, lpad(id::text, 32, '0')::uuid AS website_id, to_timestamp(2) AS reset_at
+              FROM generate_series(1, 3) id;
+            CREATE TEMP TABLE session AS
+              SELECT website_id, session_id, distinct_id FROM website CROSS JOIN
+                (VALUES (1,'a'), (2,'a'), (3,'b'), (4,''), (5,NULL), (6,'test')) s(session_id,distinct_id)
+              WHERE id = 1;
+            CREATE TEMP TABLE session_link AS
+              SELECT website_id, session_id, distinct_id FROM website CROSS JOIN
+                (VALUES (1,'a'), (3,'conflict'), (4,'linked'), (5,'')) s(session_id,distinct_id)
+              WHERE id = 1;
+            CREATE TEMP TABLE website_event AS
+              SELECT website_id, session_id, to_timestamp(ts) AS created_at, event_type, tag,
+                     'TelemetryDeck.Error.occurred' AS event_name
+              FROM website JOIN (VALUES
+                (1,1,1,2,NULL), (1,1,2,2,NULL), (1,1,3,2,NULL), (1,2,3,2,NULL),
+                (1,3,4,2,NULL), (1,4,5,2,NULL), (1,5,4,2,NULL), (1,6,4,2,'test'), (1,6,6,2,NULL),
+                (2,1,2,1,NULL), (2,1,3,1,NULL), (2,2,4,2,NULL), (2,3,4,5,NULL), (2,4,1,1,NULL)
+              ) e(id,session_id,ts,event_type,tag) USING (id);
+            CREATE TEMP TABLE error_event AS
+              SELECT website_id, to_timestamp(ts) AS created_at
+              FROM website CROSS JOIN generate_series(2,6) ts WHERE id = 2;
+            "#,
+        )
+        .execute(&mut db)
+        .await
+        .unwrap();
+        let [app, web, empty] = [1, 2, 3].map(Uuid::from_u128);
+        for (test_mode, users, errors, visitors) in [(false, 2, 6, 1), (true, 1, 1, 0)] {
+            let mut rows = sqlx::query_as::<_, (Uuid, i64, i64)>(METRICS_SQL)
+                .bind(vec![app, web, empty])
+                .bind(vec![app])
+                .bind(Utc.timestamp_opt(1, 0).unwrap())
+                .bind(Utc.timestamp_opt(5, 0).unwrap())
+                .bind(test_mode)
+                .fetch_all(&mut db)
+                .await
+                .unwrap();
+            rows.sort_unstable();
+            assert_eq!(
+                rows,
+                [(app, users, errors), (web, visitors, 3), (empty, 0, 0)]
+            );
+        }
     }
 
     #[test]
