@@ -1,7 +1,7 @@
 use crate::{
     access::{website_section_pool, ShareDataVisibility, ShareSection},
     error_response, json_response,
-    lifecycle::{push_identified_events_cte, resolve_scope, LifecycleScope},
+    lifecycle::{push_lifecycle_events_cte, resolve_scope, LifecycleScope},
     AppState,
 };
 use axum::{
@@ -48,7 +48,7 @@ fn push_returning_condition(
     unit: &'static str,
 ) {
     query
-        .push(" first_seen.first_seen < (date_trunc('")
+        .push(" ie.first_seen < (date_trunc('")
         .push(unit)
         .push("', ie.created_at AT TIME ZONE ")
         .push_bind(scope.timezone.clone())
@@ -82,12 +82,9 @@ fn push_series(
             r#"') AS bucket,
             count(DISTINCT ie.user_id)::bigint AS count
         FROM identified_events ie
-        JOIN first_seen_users first_seen USING (user_id)
         WHERE ie.created_at >= "#,
         )
         .push_bind(start)
-        .push(" AND ie.created_at <= ")
-        .push_bind(scope.end)
         .push(" AND ");
     push_returning_condition(query, scope, unit);
     query.push(" GROUP BY 3");
@@ -129,14 +126,11 @@ fn push_pattern(
         .push(" AS bucket, count(DISTINCT ie.user_id)::bigint AS count ")
         .push("FROM daily_returning_events ie WHERE ie.created_at >= ")
         .push_bind(start)
-        .push(" AND ie.created_at <= ")
-        .push_bind(scope.end)
         .push(" GROUP BY 3");
 }
 
 fn push_breakdown(
     query: &mut QueryBuilder<'_, Postgres>,
-    scope: &LifecycleScope,
     metric: &'static str,
     field: &'static str,
 ) {
@@ -147,14 +141,10 @@ fn push_breakdown(
         .push(field)
         .push(
             r#", ''), 'Unknown')::text AS bucket,
-            count(DISTINCT ie.user_id)::bigint AS count
+            count(*) AS count
         FROM latest_returning_users ie
-        WHERE ie.created_at >= "#,
-        )
-        .push_bind(scope.start)
-        .push(" AND ie.created_at <= ")
-        .push_bind(scope.end)
-        .push(" GROUP BY 3");
+        GROUP BY 3"#,
+        );
 }
 
 fn retention_query(scope: &LifecycleScope) -> QueryBuilder<'static, Postgres> {
@@ -163,19 +153,13 @@ fn retention_query(scope: &LifecycleScope) -> QueryBuilder<'static, Postgres> {
     let last_28_days = std::cmp::max(scope.start, scope.end - chrono::Duration::days(28));
     let last_93_days = std::cmp::max(scope.start, scope.end - chrono::Duration::days(93));
     let last_366_days = std::cmp::max(scope.start, scope.end - chrono::Duration::days(366));
-    push_identified_events_cte(&mut query, scope);
-    query
-        .push(
-            r#", daily_returning_events AS MATERIALIZED (
+    push_lifecycle_events_cte(&mut query, scope, scope.start);
+    query.push(
+        r#", daily_returning_events AS MATERIALIZED (
                 SELECT ie.*
                 FROM identified_events ie
-                JOIN first_seen_users first_seen USING (user_id)
-                WHERE ie.created_at >= "#,
-        )
-        .push_bind(scope.start)
-        .push(" AND ie.created_at <= ")
-        .push_bind(scope.end)
-        .push(" AND ");
+                WHERE "#,
+    );
     push_returning_condition(&mut query, scope, "day");
     query.push(
         r#"
@@ -214,7 +198,7 @@ fn retention_query(scope: &LifecycleScope) -> QueryBuilder<'static, Postgres> {
         ("language", "language"),
     ] {
         query.push(" UNION ALL ");
-        push_breakdown(&mut query, scope, metric, field);
+        push_breakdown(&mut query, metric, field);
     }
 
     query
@@ -237,16 +221,10 @@ fn retention_query(scope: &LifecycleScope) -> QueryBuilder<'static, Postgres> {
         .push(
             r#" UNION ALL
             SELECT 'scope'::text, 'identifiedSignals'::text, ''::text, count(*)::bigint
-            FROM identified_events ie
-            WHERE ie.created_at >= "#,
-        )
-        .push_bind(scope.start)
-        .push(" AND ie.created_at <= ")
-        .push_bind(scope.end)
-        .push(
-            r#" UNION ALL
-            SELECT 'scope'::text, 'returningUsers'::text, ''::text, count(DISTINCT ie.user_id)::bigint
-            FROM daily_returning_events ie"#,
+            FROM identified_events
+            UNION ALL
+            SELECT 'scope'::text, 'returningUsers'::text, ''::text, count(*)
+            FROM latest_returning_users"#,
         );
     query.push(" ORDER BY section, metric, bucket");
     query
@@ -394,17 +372,56 @@ mod tests {
         }
     }
 
-    #[test]
-    fn returning_users_are_distinct_sdk_users_seen_before_the_bucket() {
-        let query = retention_query(&scope());
-        let sql = query.sql();
-
-        assert!(sql.contains("count(DISTINCT ie.user_id)"));
-        assert!(sql.contains("first_seen.first_seen < (date_trunc"));
-        assert!(sql.contains("date_trunc('week'"));
-        assert!(!sql.contains("count(DISTINCT ie.session_id)"));
-        assert!(!sql.contains("percentage"));
-        assert!(!sql.to_ascii_lowercase().contains("sum("));
+    #[tokio::test]
+    async fn returning_users_respect_local_midnight_and_reset_across_sessions() {
+        let Some(pool) = crate::lifecycle::lifecycle_test_pool().await else {
+            return;
+        };
+        let mut scope = scope();
+        let rows = retention_query(&scope)
+            .build()
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+        let body = response_json(
+            &scope,
+            rows.into_iter().map(ReportRow::from_row).collect(),
+            0.0,
+        );
+        assert_eq!(
+            body["scope"],
+            json!({"totalSignals":7, "identifiedSignals":6, "returningUsers":2})
+        );
+        assert_eq!(
+            body["series"]["daily"],
+            json!([
+                {"bucket":"2023-11-14T00:00:00Z", "returningUsers":1},
+                {"bucket":"2023-11-15T00:00:00Z", "returningUsers":2}
+            ])
+        );
+        assert_eq!(
+            body["breakdowns"]["device"],
+            json!([
+                {"name":"desktop", "users":1}, {"name":"tablet", "users":1}
+            ])
+        );
+        scope.minimum = Some(scope.start);
+        let rows = retention_query(&scope)
+            .build()
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+        let body = response_json(
+            &scope,
+            rows.into_iter().map(ReportRow::from_row).collect(),
+            0.0,
+        );
+        assert_eq!(
+            body["series"]["daily"],
+            json!([
+                {"bucket":"2023-11-15T00:00:00Z", "returningUsers":2}
+            ])
+        );
     }
 
     #[test]

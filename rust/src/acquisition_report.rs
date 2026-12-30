@@ -1,7 +1,7 @@
 use crate::{
     access::{website_section_pool, ShareDataVisibility, ShareSection},
     error_response, json_response,
-    lifecycle::{push_identified_events_cte, resolve_scope, LifecycleScope},
+    lifecycle::{push_lifecycle_events_cte, resolve_scope, LifecycleScope},
     AppState,
 };
 use axum::{
@@ -78,7 +78,6 @@ fn push_breakdown(
 
 fn acquisition_query(scope: &LifecycleScope) -> QueryBuilder<'static, sqlx::Postgres> {
     let mut query = QueryBuilder::new("");
-    push_identified_events_cte(&mut query, scope);
     let hourly_start = clamp_rolling_start(scope, scope.end - chrono::Duration::hours(24));
     let four_weeks_start = clamp_rolling_start(scope, scope.end - chrono::Duration::days(28));
     let weekly_start = clamp_rolling_start(
@@ -96,9 +95,16 @@ fn acquisition_query(scope: &LifecycleScope) -> QueryBuilder<'static, sqlx::Post
             .unwrap_or(scope.end),
     );
 
+    push_lifecycle_events_cte(&mut query, scope, scope.start.min(monthly_start));
     query
         .push(
-            r#"SELECT
+            r#", first_seen_users AS MATERIALIZED (
+                SELECT DISTINCT ON (user_id) first_seen, device, platform, language, region
+                FROM identified_events
+                WHERE created_at = first_seen
+                ORDER BY user_id, event_id
+            )
+            SELECT
             'summary'::text AS section,
             'totalSignals'::text AS metric,
             ''::text AS bucket,
@@ -253,37 +259,19 @@ fn push_complete_series(
     query
         .push("SELECT 'series'::text, ")
         .push_bind(metric)
-        .push("::text, to_char(date_trunc('")
-        .push(unit)
-        .push("', ie.created_at AT TIME ZONE ")
-        .push_bind(scope.timezone.clone())
-        .push("), '")
+        .push("::text, to_char(bucket, '")
         .push(format)
-        .push(
-            r#"'),
-            count(DISTINCT ie.user_id)::bigint,
-            count(DISTINCT ie.user_id) FILTER (
-                WHERE date_trunc('"#,
-        )
+        .push("'), count(*), count(*) FILTER (WHERE date_trunc('")
         .push(unit)
-        .push("', first_seen.first_seen AT TIME ZONE ")
+        .push("', first_seen AT TIME ZONE ")
         .push_bind(scope.timezone.clone())
-        .push(") = date_trunc('")
+        .push(") = bucket), NULL::bigint FROM (SELECT DISTINCT user_id, first_seen, date_trunc('")
         .push(unit)
-        .push("', ie.created_at AT TIME ZONE ")
+        .push("', created_at AT TIME ZONE ")
         .push_bind(scope.timezone.clone())
-        .push(
-            r#")
-            )::bigint,
-            NULL::bigint
-        FROM identified_events ie
-        JOIN first_seen_users first_seen USING (user_id)
-        WHERE ie.created_at >= "#,
-        )
+        .push(") AS bucket FROM identified_events WHERE created_at >= ")
         .push_bind(start)
-        .push(" AND ie.created_at <= ")
-        .push_bind(scope.end)
-        .push(" GROUP BY 3");
+        .push(") user_buckets GROUP BY bucket");
 }
 
 async fn acquisition(
@@ -420,17 +408,38 @@ mod tests {
         }
     }
 
-    #[test]
-    fn acquisition_query_keeps_first_seen_outside_selected_range() {
-        let query = acquisition_query(&scope());
-        let sql = query.sql();
-        let cte_end = sql.find("first_seen_users AS").unwrap();
-        let identity_sql = &sql[..cte_end];
-
-        assert!(!identity_sql.contains("created_at >="));
-        assert!(sql.contains("first_seen.first_seen"));
-        assert!(sql.contains("count(DISTINCT ie.user_id)"));
-        assert!(!sql.contains("count(DISTINCT ie.session_id)"));
+    #[tokio::test]
+    async fn first_signal_across_sessions_controls_new_users_and_attribution() {
+        let Some(pool) = crate::lifecycle::lifecycle_test_pool().await else {
+            return;
+        };
+        let rows = acquisition_query(&scope())
+            .build()
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+        let body = response_json(
+            &scope(),
+            rows.into_iter().map(ReportRow::from_row).collect(),
+            0.0,
+        );
+        assert_eq!(body["range"]["totalSignals"], 7);
+        assert_eq!(body["range"]["identifiedSignals"], 6);
+        assert_eq!(
+            body["series"]["daily"],
+            json!([
+                {"bucket":"2023-11-14T00:00:00Z", "activeUsers":2, "newUsers":1},
+                {"bucket":"2023-11-15T00:00:00Z", "activeUsers":2, "newUsers":0}
+            ])
+        );
+        assert_eq!(
+            body["series"]["monthly"][0]["bucket"],
+            "2023-10-01T00:00:00Z"
+        );
+        assert_eq!(
+            body["breakdowns"]["device"],
+            json!([{"name":"phone", "users":1}])
+        );
     }
 
     #[test]
