@@ -78,6 +78,8 @@ services:
   umami:
     image: "${UMAMI_IMAGE:-ghcr.io/yashasg/umami-td}:${MAAP_LEGACY_TAG:-${UMAMI_IMAGE_TAG:?Set the approved release SHA tag}${MAAP_SERVER:+-${MAAP_SERVER}}}"
     mem_limit: "320m"
+    volumes:
+      - route-history:/home/maap
     environment:
       DATABASE_URL: *database-url
       SKIP_DB_MIGRATION: "1"
@@ -90,6 +92,7 @@ services:
       COLLECT_API_ENDPOINT: "${COLLECT_API_ENDPOINT:-}"
       MAAP_DB_MAX_CONNECTIONS: "${MAAP_DB_MAX_CONNECTIONS-10}"
       MAAP_SLOW_REQUEST_MS: "${MAAP_SLOW_REQUEST_MS:-200}"
+      MAAP_LATENCY_DIR: /home/maap/latencies
       MAAP_TELEMETRY_WEBSITE_ID: "${MAAP_TELEMETRY_WEBSITE_ID:-}"
       MAAP_NODE_FALLBACK: "${MAAP_NODE_FALLBACK:-0}"
       MCP_ENABLED: "1"
@@ -131,3 +134,4 @@ networks:
 
 volumes:
   pgdata:
+  route-history:

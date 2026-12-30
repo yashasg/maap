@@ -77,7 +77,15 @@ For manual setup or inspection on the host:
    docker compose logs --timestamps --since 24h umami | grep -E 'request latency:|slow request:'
    ```
 
-   Compare matching 24-hour windows before and after a release. Collect logs before rotation or container replacement; a restart loses the unfinished minute. Sum `counts` elementwise **per route**. The disjoint buckets have inclusive upper bounds in ms of `1,5,10,25,50,100,200,300,500,750,1000,2000,5000,10000,30000,+Inf`. Report volume and the first cumulative bucket reaching 50%, 95% and 99% of that volume (last bucket means >30s). Don't average percentiles or infer a distribution from slow lines. Flag gaps and changes in traffic mix.
+   For comparisons across releases, use the private `route-history` volume instead of container logs. Rust appends `[UTC flush timestamp, {route template: counts}]` as JSON lines every active minute and on graceful shutdown. Read them as the stack operator:
+
+   ```sh
+   docker compose exec -T umami sh -c 'cat "$MAAP_LATENCY_DIR"/routes-*.jsonl'
+   ```
+
+   The directory is mode `0700` and files are `0600`. Each write keeps today and the previous seven UTC dates, up to 32 MiB per day. A full file or write error logs a warning and drops that interval. A forced stop can lose the unfinished minute. Node and older releases do not write history. Don't count the same interval from both logs and history.
+
+   Compare matching 24-hour windows before and after a release. Sum `counts` elementwise **per route**. The disjoint buckets have inclusive upper bounds in ms of `1,5,10,25,50,100,200,300,500,750,1000,2000,5000,10000,30000,+Inf`. Report volume and the first cumulative bucket reaching 50%, 95% and 99% of that volume (last bucket means >30s). Don't average percentiles or infer a distribution from slow lines. Flag gaps and changes in traffic mix.
 
    **Optional Rust self-monitoring:** Create a dedicated personal website. Set `MAAP_TELEMETRY_WEBSITE_ID` to its UUID in GitHub Actions repository variables (or `.env` for standalone Compose). Blank disables reporting on the next deploy. Keep the website and board private. Writes stop if the website is deleted, transferred to a team or shared directly. Sharing does not erase earlier events.
 
@@ -155,7 +163,7 @@ Use the supplied protected URL, not a direct origin or a public port. These chec
 
 Agree on **destination, owner, encryption, off-host copy, retention and cost** before enabling backups. A dump on the same VM/volume is not disaster recovery; storage, transfer and recovery hosts can incur charges. Use an approved private filesystem directory that supports locking and atomic rename, outside the DB volume and build context. Make it mode `0700`, owned by the account running the job. A custom-format `pg_dump` is compressed, **not encrypted**.
 
-1. Set `BACKUP_DIR` to that absolute path. Run `bash /opt/maap/backup.sh` once with it exported. The job locks the directory, writes a private partial, checks the archive catalog and renames into place. Only on success does it prune completed Maap dumps older than seven days. It does not upload data or back up `.env`.
+1. Set `BACKUP_DIR` to that absolute path. Run `bash /opt/maap/backup.sh` once with it exported. The job locks the directory, writes a private partial, checks the archive catalog and renames into place. Deploy and scheduled dumps use Zstandard level 1 to reduce compression CPU. Use the matching `postgres:16-alpine` tools with Zstandard support for recovery. Only on success does the job prune completed Maap dumps older than seven days. It does not upload data or back up `.env`.
 2. Install a **nightly** job in the stack operator's crontab; substitute the agreed directory. This example runs at 02:15 in the host's time zone. Configure actual failure notification and alert when the newest completed dump is more than 26 hours old; check free space and verify the off-host copy. Match the destination's lifecycle to the agreed retention.
 
    ```cron

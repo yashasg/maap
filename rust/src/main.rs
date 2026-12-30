@@ -1095,7 +1095,8 @@ const LATENCY_MS: [u64; 15] = [
     1, 5, 10, 25, 50, 100, 200, 300, 500, 750, 1000, 2000, 5000, 10000, 30000,
 ];
 type Buckets = [u64; LATENCY_MS.len() + 1];
-static LATENCIES: LazyLock<Mutex<HashMap<String, Buckets>>> = LazyLock::new(Mutex::default);
+type RouteLatencies = HashMap<String, Buckets>;
+static LATENCIES: LazyLock<Mutex<RouteLatencies>> = LazyLock::new(Mutex::default);
 
 fn record_latency(route: &str, dur_ms: f64) {
     let bucket = LATENCY_MS.partition_point(|&limit| (limit as f64) < dur_ms);
@@ -1107,12 +1108,68 @@ fn record_latency(route: &str, dur_ms: f64) {
     }
 }
 
-async fn log_latencies() {
+fn archive_latencies(
+    dir: &FsPath,
+    now: DateTime<Utc>,
+    routes: &RouteLatencies,
+) -> std::io::Result<()> {
+    use std::fs::{self, DirBuilder, OpenOptions};
+    #[cfg(unix)]
+    use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+
+    let mut directory = DirBuilder::new();
+    let mut file = OpenOptions::new();
+    #[cfg(unix)]
+    {
+        directory.mode(0o700);
+        file.mode(0o600);
+    }
+    directory.recursive(true).create(dir)?;
+    let today = now.date_naive();
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        if let Ok(day) =
+            chrono::NaiveDate::parse_from_str(&name.to_string_lossy(), "routes-%F.jsonl")
+        {
+            if (today - day).num_days() > 7 && entry.file_type()?.is_file() {
+                fs::remove_file(entry.path())?;
+            }
+        }
+    }
+    let mut line = serde_json::to_vec(&(now, routes))?;
+    line.push(b'\n');
+    let mut file = file
+        .create(true)
+        .append(true)
+        .open(dir.join(format!("routes-{today}.jsonl")))?;
+    if file.metadata()?.len() + line.len() as u64 > 32 * 1024 * 1024 {
+        return Err(std::io::Error::other("daily route history limit reached"));
+    }
+    file.write_all(&line)
+}
+
+async fn log_latencies(mut shutdown: tokio::sync::oneshot::Receiver<()>) {
+    let history = env::var_os("MAAP_LATENCY_DIR").map(PathBuf::from);
     loop {
-        tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+        let stopping = tokio::select! {
+            _ = tokio::time::sleep(std::time::Duration::from_secs(60)) => false,
+            _ = &mut shutdown => true,
+        };
         let routes = std::mem::take(&mut *LATENCIES.lock().unwrap());
-        for (route, counts) in routes {
+        for (route, counts) in &routes {
             eprintln!("request latency: route={route} counts={counts:?}");
+        }
+        if let Some(dir) = history.clone().filter(|_| !routes.is_empty()) {
+            let now = Utc::now();
+            match tokio::task::spawn_blocking(move || archive_latencies(&dir, now, &routes)).await {
+                Ok(Ok(())) => (),
+                Ok(Err(err)) => eprintln!("route history write failed: {err}"),
+                Err(err) => eprintln!("route history task failed: {err}"),
+            }
+        }
+        if stopping {
+            break;
         }
     }
 }
@@ -1459,12 +1516,23 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .await
         .expect("bind listener");
     println!("maap-server (rust) listening on http://{addr}");
-    tokio::spawn(log_latencies());
+    let (stop, shutdown) = tokio::sync::oneshot::channel();
+    let logger = tokio::spawn(log_latencies(shutdown));
     if let Some(pool) = &state.db {
         tokio::spawn(app_overview::backfill_dimensions(pool.clone()));
         tokio::spawn(metrics::refresh_event_days(pool.clone()));
     }
-    axum::serve(listener, router).await?;
+    let server = axum::serve(listener, router);
+    #[cfg(unix)]
+    let server = {
+        let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
+        server.with_graceful_shutdown(async move {
+            term.recv().await;
+        })
+    };
+    server.await?;
+    let _ = stop.send(());
+    logger.await?;
     Ok(())
 }
 
@@ -2840,6 +2908,41 @@ mod tests {
         assert_eq!(routes[template].iter().sum::<u64>(), 4);
         assert_eq!(routes[template][LATENCY_MS.len() - 1], 1);
         assert_eq!(routes[template][LATENCY_MS.len()], 1);
+    }
+
+    #[test]
+    fn route_history_survives_replacement_and_expires_only_old_histograms() {
+        let dir = env::temp_dir().join(format!("maap-routes-{}", Uuid::new_v4()));
+        let now = Utc.with_ymd_and_hms(2026, 12, 29, 12, 0, 0).unwrap();
+        let routes = HashMap::from([("/v2/{*namespace}".to_owned(), [1; 16])]);
+        for days in [8, 7, 0, 0] {
+            archive_latencies(&dir, now - chrono::Duration::days(days), &routes).unwrap();
+        }
+        assert!(!dir.join("routes-2026-12-21.jsonl").exists());
+        assert!(dir.join("routes-2026-12-22.jsonl").exists());
+        let path = dir.join("routes-2026-12-29.jsonl");
+        let log = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(log.lines().count(), 2);
+        for line in log.lines() {
+            assert_eq!(
+                serde_json::from_str::<Value>(line).unwrap(),
+                json!([now, routes])
+            );
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(dir.metadata().unwrap().permissions().mode() & 0o777, 0o700);
+            assert_eq!(path.metadata().unwrap().permissions().mode() & 0o777, 0o600);
+        }
+        std::fs::File::options()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_len(32 * 1024 * 1024)
+            .unwrap();
+        assert!(archive_latencies(&dir, now, &routes).is_err());
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[tokio::test]
