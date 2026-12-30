@@ -1946,7 +1946,7 @@ export interface paths {
     };
     /**
      * Get event property values over time
-     * @description Counts occurrences of string values in the specified event property, grouped by value and time interval.
+     * @description Counts occurrences by property value and time interval. With errorCategories=true, each error ID contributes to overall and once per distinct matching category (thrown-exception, user-input, app-state).
      */
     get: operations['getEventDataPropertySeries'];
     put?: never;
@@ -17793,6 +17793,8 @@ export interface operations {
         distinctId?: string;
         /** @description End of the date range as a Unix timestamp in milliseconds. */
         endAt?: number;
+        /** @description Include overall and per-category counts for TelemetryDeck.Error.id on TelemetryDeck.Error.occurred. */
+        errorCategories?: 'true' | 'false';
         /** @description Filter by custom event name. */
         event?: string;
         /** @description Name of the custom event. */
@@ -17874,6 +17876,7 @@ export interface operations {
         };
         content: {
           'application/json': {
+            category?: 'overall' | 'thrown-exception' | 'user-input' | 'app-state';
             t: string;
             x: string;
             y: number;

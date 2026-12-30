@@ -91,6 +91,10 @@ export interface EventDataSeriesPoint {
   y: number;
 }
 
+export interface EventPropertySeriesPoint extends EventDataSeriesPoint {
+  category?: 'overall' | 'thrown-exception' | 'user-input' | 'app-state';
+}
+
 export interface EventDataDateSeriesPoint {
   t: string;
   y: number;

@@ -12,7 +12,7 @@ const operation1 = defineOperation({
     operationId: 'getEventDataPropertySeries',
     summary: 'Get event property values over time',
     description:
-      'Counts occurrences of string values in the specified event property, grouped by value and time interval.',
+      'Counts occurrences by property value and time interval. With errorCategories=true, each error ID contributes to overall and once per distinct matching category (thrown-exception, user-input, app-state).',
     tags: ['Websites'],
     parameters: [
       {
@@ -59,6 +59,17 @@ const operation1 = defineOperation({
           type: 'string',
         },
         description: 'Name of the custom event or session property.',
+      },
+      {
+        name: 'errorCategories',
+        in: 'query',
+        required: false,
+        schema: {
+          type: 'string',
+          enum: ['true', 'false'],
+        },
+        description:
+          'Include overall and per-category counts for TelemetryDeck.Error.id on TelemetryDeck.Error.occurred.',
       },
       {
         name: 'timezone',
@@ -345,6 +356,22 @@ const operation1 = defineOperation({
               items: {
                 type: 'object',
                 properties: {
+                  category: {
+                    anyOf: [
+                      {
+                        const: 'overall',
+                      },
+                      {
+                        const: 'thrown-exception',
+                      },
+                      {
+                        const: 'user-input',
+                      },
+                      {
+                        const: 'app-state',
+                      },
+                    ],
+                  },
                   x: {
                     type: 'string',
                   },

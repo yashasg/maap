@@ -292,16 +292,12 @@ async fn dimensions(
     summary_only: bool,
     properties: &PropertyPredicates,
 ) -> Result<Map<String, Value>, sqlx::Error> {
-    // Skip the per-event fallback aggregate for projected rows. A second scan costs
-    // more than it saves for SDK-only reads or when it repeats property predicates.
-    let split_projected = if summary_only || properties.has_event_filters() {
-        ""
+    // Omit unused keys so PostgreSQL can prune their ordered aggregates.
+    let keys = if summary_only {
+        "('sdkName', sdk_name)"
     } else {
-        r#"WHERE NOT e.dimensions_ready
-           UNION ALL
-           SELECT website_id, session_id, created_at, event_id, tag,
-                  sdk_name, sdk_version, app_version, build_number, system_version
-           FROM website_event WHERE dimensions_ready"#
+        "('sdkName', sdk_name), ('sdkVersion', sdk_version), ('appVersion', app_version),
+         ('buildNumber', build_number), ('systemVersion', system_version)"
     };
     let sql = format!(
         r#"
@@ -313,19 +309,23 @@ async fn dimensions(
                  coalesce(e.build_number, d.build_number) AS build_number,
                  coalesce(e.system_version, d.system_version) AS system_version
           FROM website_event e CROSS JOIN LATERAL ({RAW_DIMENSIONS}) d
-          {split_projected}
+          WHERE NOT e.dimensions_ready
+          UNION ALL
+          SELECT website_id, session_id, created_at, event_id, tag,
+                 sdk_name, sdk_version, app_version, build_number, system_version
+          FROM website_event WHERE dimensions_ready
         ), identities AS (
           SELECT
             (array_agg(e.sdk_name ORDER BY e.created_at DESC, e.event_id DESC)
               FILTER (WHERE e.sdk_name IS NOT NULL))[1] AS sdk_name,
             (array_agg(e.sdk_version ORDER BY e.created_at DESC, e.event_id DESC)
-              FILTER (WHERE NOT $5 AND e.sdk_version IS NOT NULL))[1] AS sdk_version,
+              FILTER (WHERE e.sdk_version IS NOT NULL))[1] AS sdk_version,
             (array_agg(e.app_version ORDER BY e.created_at DESC, e.event_id DESC)
-              FILTER (WHERE NOT $5 AND e.app_version IS NOT NULL))[1] AS app_version,
+              FILTER (WHERE e.app_version IS NOT NULL))[1] AS app_version,
             (array_agg(e.build_number ORDER BY e.created_at DESC, e.event_id DESC)
-              FILTER (WHERE NOT $5 AND e.build_number IS NOT NULL))[1] AS build_number,
+              FILTER (WHERE e.build_number IS NOT NULL))[1] AS build_number,
             (array_agg(e.system_version ORDER BY e.created_at DESC, e.event_id DESC)
-              FILTER (WHERE NOT $5 AND e.system_version IS NOT NULL))[1] AS system_version
+              FILTER (WHERE e.system_version IS NOT NULL))[1] AS system_version
           FROM events e
           JOIN session s
             ON s.website_id = e.website_id AND s.session_id = e.session_id
@@ -340,11 +340,7 @@ async fn dimensions(
           COALESCE(NULLIF(keys.val, ''), 'Unknown') AS value,
           count(*)::bigint AS users
         FROM identities
-        CROSS JOIN LATERAL (VALUES
-            ('sdkName', sdk_name), ('sdkVersion', sdk_version), ('appVersion', app_version),
-            ('buildNumber', build_number), ('systemVersion', system_version)
-        ) keys(dimension, val)
-        WHERE NOT $5 OR keys.dimension = 'sdkName'
+        CROSS JOIN LATERAL (VALUES {keys}) keys(dimension, val)
         GROUP BY keys.dimension, COALESCE(NULLIF(keys.val, ''), 'Unknown')
         ORDER BY keys.dimension, users DESC, value
         "#
@@ -354,8 +350,7 @@ async fn dimensions(
         .bind(website_id)
         .bind(start)
         .bind(end)
-        .bind(test_mode)
-        .bind(summary_only);
+        .bind(test_mode);
     let rows = properties.fetch_report(pool, report).await?;
 
     let mut result = empty_dimensions();
@@ -372,7 +367,7 @@ async fn dimensions(
 }
 
 const RETENTION_SQL: &str = r#"
-        WITH bounds AS (
+        WITH bounds AS NOT MATERIALIZED (
           SELECT
             ($2::timestamptz AT TIME ZONE $4)::date AS start_day,
             ($3::timestamptz AT TIME ZONE $4)::date AS end_day,
@@ -383,7 +378,9 @@ const RETENTION_SQL: &str = r#"
             s.distinct_id,
             e.created_at,
             (e.created_at AT TIME ZONE $4)::date AS activity_day
-          FROM bounds
+          -- Keep the range scan parameterized for property filters, but let the
+          -- prior-event anti-join below use the inlined date bound.
+          FROM (SELECT start_day_ts FROM bounds OFFSET 0) bounds
           JOIN website_event e
             ON e.website_id = $1
            AND e.created_at >= GREATEST(
@@ -422,6 +419,7 @@ const RETENTION_SQL: &str = r#"
                 AND (($5 AND e_prev.tag = 'test') OR (NOT $5 AND COALESCE(e_prev.tag, '') != 'test'))
             )
         ),
+        intervals(day) AS (VALUES (1), (7), (14)),
         activity AS (
           SELECT DISTINCT
             r.distinct_id,
@@ -431,8 +429,8 @@ const RETENTION_SQL: &str = r#"
             ON c.distinct_id = r.distinct_id
           WHERE r.created_at >= $2
             AND r.created_at <= $3
-        ),
-        intervals(day) AS (VALUES (1), (7), (14))
+            AND r.activity_day - c.cohort_day IN (SELECT day FROM intervals)
+        )
         SELECT
           intervals.day,
           count(cohort.distinct_id) FILTER (
@@ -1049,7 +1047,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn summary_and_daily_count_distinct_users_across_local_days() {
+    async fn summary_daily_and_retention_count_distinct_users_across_local_days() {
         let Ok(url) = std::env::var("MAAP_PROPERTIES_TEST_DATABASE_URL") else {
             return;
         };
@@ -1073,7 +1071,11 @@ mod tests {
                 (5, '2026-03-09 04:00Z', NULL, NULL),
                 (1, '2026-03-09 04:00Z', 'test', 'Opened'),
                 (1, '2026-03-10 11:29Z', NULL, 'Opened'),
-                (3, '2026-03-10 11:30Z', NULL, 'Opened')
+                (3, '2026-03-10 11:30Z', NULL, 'Opened'),
+                (2, '2026-03-14 04:00Z', NULL, 'Opened'),
+                (1, '2026-03-14 04:01Z', NULL, 'Opened'),
+                (3, '2026-03-15 04:00Z', NULL, 'Opened'),
+                (3, '2026-03-22 04:00Z', NULL, 'Opened')
               ) e(session_id, ts, tag, event_name) USING (session_id);
             "#,
         )
@@ -1107,6 +1109,26 @@ mod tests {
             json!([
                 {"x":"2026-03-07","y":1}, {"x":"2026-03-08","y":2}, {"x":"2026-03-09","y":0}
             ])
+        );
+        let retained = retention(
+            &pool,
+            Uuid::nil(),
+            start,
+            "2026-03-22T04:00:00Z".parse().unwrap(),
+            None,
+            "America/New_York",
+            false,
+            &properties,
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            retained,
+            vec![
+                json!({"day":1,"eligibleUsers":2,"returningUsers":1,"percentage":50.0}),
+                json!({"day":7,"eligibleUsers":2,"returningUsers":2,"percentage":100.0}),
+                json!({"day":14,"eligibleUsers":2,"returningUsers":1,"percentage":50.0}),
+            ]
         );
         let reset = now - Duration::minutes(30);
         let (empty, daily) = read(reset, end, Some(reset)).await.unwrap();
@@ -1195,6 +1217,10 @@ mod tests {
         )]));
         let before = read(false, false, ios.clone()).await;
         let mixed = read(false, false, PropertyPredicates::default()).await;
+        let summary = read(false, true, ios.clone()).await;
+        assert_eq!(summary["sdkName"], json!([{"value":"Swift","users":1}]));
+        assert_eq!(most_used_sdk(&summary), "Swift");
+        assert_eq!(summary["sdkVersion"], json!([]));
         assert_eq!(
             mixed["systemVersion"],
             json!([{"value":"17","users":1},{"value":"Unknown","users":1}])
@@ -1204,7 +1230,8 @@ mod tests {
         assert_eq!(before["buildNumber"], json!([{"value":"99","users":1}]));
         assert!(backfill_batch(&pool, Uuid::nil()).await.unwrap().is_some());
         assert!(backfill_batch(&pool, Uuid::nil()).await.unwrap().is_none());
-        assert_eq!(before, read(false, false, ios).await);
+        assert_eq!(before, read(false, false, ios.clone()).await);
+        assert_eq!(summary, read(false, true, ios).await);
         let test = read(true, true, PropertyPredicates::default()).await;
         assert_eq!(test["sdkName"], json!([{"value":"test-only","users":1}]));
         assert_eq!(test["sdkVersion"], json!([]));

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { parseEventPropertyFilters } from '@/lib/params';
 import { getQueryFilters, parseRequest } from '@/lib/request';
-import { json, unauthorized } from '@/lib/response';
+import { badRequest, json, unauthorized } from '@/lib/response';
 import { filterParams, timezoneParam, unitParam, withPeriodDateRange } from '@/lib/schema';
 import { canViewWebsiteSection } from '@/permissions';
 import { getEventDataPropertySeries } from '@/queries/sql/events/getEventDataPropertySeries';
@@ -15,6 +15,7 @@ export async function GET(
     endAt: z.coerce.number().int(),
     eventName: z.string(),
     propertyName: z.string(),
+    errorCategories: z.enum(['true', 'false']).optional(),
     timezone: timezoneParam.optional(),
     unit: unitParam.optional(),
     ...filterParams,
@@ -32,7 +33,13 @@ export async function GET(
     return unauthorized();
   }
 
-  const { eventName, propertyName, ...rest } = query;
+  const { eventName, propertyName, errorCategories, ...rest } = query;
+  if (
+    errorCategories === 'true' &&
+    (eventName !== 'TelemetryDeck.Error.occurred' || propertyName !== 'TelemetryDeck.Error.id')
+  ) {
+    return badRequest();
+  }
   const filters = await getQueryFilters(rest, websiteId);
   const eventFilters = parseEventPropertyFilters(query);
   const data = await getEventDataPropertySeries(
@@ -41,6 +48,7 @@ export async function GET(
     propertyName,
     filters,
     eventFilters,
+    errorCategories === 'true',
   );
 
   return json(data);

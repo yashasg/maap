@@ -61,6 +61,13 @@ READS = {
         AND d.data_key = 'custom.checkout.property.9' GROUP BY 1 ORDER BY 1""",
     "named": f"""SELECT d.string_value, count(*) {JOIN}
         AND e.event_name = 'Checkout' AND d.data_key = 'tier' GROUP BY 1 ORDER BY 1""",
+    "platform": f"""SELECT count(*) FROM website_event e WHERE e.website_id = {SITE}
+        AND e.created_at {WINDOW} AND e.event_type = 2
+        AND CASE WHEN e.dimensions_ready THEN e.platforms && ARRAY['iOS']::varchar[] ELSE true END
+        AND EXISTS (SELECT 1 FROM event_filter_data d WHERE d.website_id = e.website_id
+          AND d.website_event_id = e.event_id AND d.created_at {WINDOW}
+          AND d.data_key = 'platform' AND d.data_type = 1 AND d.string_value = ANY(ARRAY['iOS'])
+          OFFSET 0)""",
     "filtered": f"""SELECT count(*) FROM website_event e WHERE website_id = {SITE}
         AND e.created_at {WINDOW} AND EXISTS (
           SELECT 1 FROM event_filter_data d WHERE d.website_id = e.website_id
@@ -69,7 +76,7 @@ READS = {
           HAVING bool_or(d.data_key = 'tier' AND d.string_value = 'paid')
              AND bool_or(d.data_key = 'platform' AND d.string_value = 'iOS'))""",
 }
-for label in ("values", "named"):
+for label in ("values", "named", "platform"):
     READS[label + "-30d"] = READS[label].replace("2026-01-28", "2026-01-05")
 
 
@@ -113,12 +120,14 @@ def benchmark(tmp):
         sql("VACUUM ANALYZE")
         require(sql("SELECT count(*), count(DISTINCT data_key) FROM event_data"), "1862000|124")
         expected = {}
+        no_prefix = (MIGRATIONS / "38_drop_event_data_time_prefix/migration.sql").read_text()
         for layout, ddl in {
             "baseline": "",
             "key-first": """CREATE INDEX event_data_website_id_data_key_created_at_idx
                             ON event_data (website_id, data_key, created_at);
                             DROP INDEX event_data_website_id_created_at_data_key_idx;""",
-            "no-prefix": (MIGRATIONS / "38_drop_event_data_time_prefix/migration.sql").read_text(),
+            "no-prefix": no_prefix,
+            "platform-probe": no_prefix + "\n" + (MIGRATIONS / "39_event_platform_probe/migration.sql").read_text(),
         }.items():
             sql("CREATE DATABASE trial TEMPLATE postgres STRATEGY FILE_COPY")
 

@@ -448,7 +448,7 @@ if [[ "$*" == "compose up "*umami && -f fail-migration ]]; then exit 1; fi
     }
 
     const sha = 'f335d2b06f275c3c6fa9552bfbb3cf546f4e95cd';
-    await writeFile(join(dir, 'backup.sh'), 'echo backup >> docker.log\n');
+    await writeFile(join(dir, 'backup.sh'), 'echo backup >> docker.log\n[[ ! -f fail-backup ]]\n');
     const telemetryId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
     const deploy = (websiteId = telemetryId) =>
       execFileSync('bash', [script, sha], {
@@ -463,6 +463,12 @@ if [[ "$*" == "compose up "*umami && -f fail-migration ]]; then exit 1; fi
         encoding: 'utf8',
       });
     assert.throws(() => deploy('not-a-uuid'));
+    await writeFile(join(dir, 'fail-backup'), '');
+    assert.throws(deploy);
+    const backupLog = await readFile(join(dir, 'docker.log'), 'utf8');
+    assert.match(backupLog, /backup\n$/);
+    assert.doesNotMatch(backupLog, /compose up .*umami/);
+    await rm(join(dir, 'fail-backup'));
     await writeFile(join(dir, 'fail-migration'), '');
     assert.throws(deploy);
     assert.doesNotMatch(

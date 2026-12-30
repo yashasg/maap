@@ -116,9 +116,9 @@ test('returns one ordered result per requested website from one batch metrics qu
 
   const [sql, params] = rawQuery.mock.calls[0];
   expect(sql).toContain("e.event_name = 'TelemetryDeck.Error.occurred'");
-  expect(sql).toContain('having count(distinct user_id) = 1');
+  expect(sql).toContain('having min(user_id) = max(user_id)');
   expect(sql).toContain('from error_event ee');
-  expect(sql).toContain("greatest({{startDate}}, coalesce(w.reset_at, 'epoch'::timestamptz))");
+  expect(sql).toContain("e.created_at >= coalesce(w.reset_at, 'epoch'::timestamptz)");
   expect(sql).toContain("ee.created_at > coalesce(w.reset_at, 'epoch'::timestamptz)");
   expect(sql).not.toContain('TelemetryDeck.Error.id');
   expect(params).toMatchObject({

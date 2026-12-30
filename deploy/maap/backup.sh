@@ -14,7 +14,7 @@ final="$BACKUP_DIR/maap-$(date -u +%Y%m%dT%H%M%SZ).dump"
 trap 'rm -f -- "$partial"' EXIT
 trap 'exit 1' HUP INT TERM
 
-docker compose exec -T db pg_dump -Fc -U umami -d umami > "$partial"
+docker compose exec -T db pg_dump -Fc --compress=zstd:1 -U umami -d umami > "$partial"
 docker compose exec -T db pg_restore --list < "$partial" > /dev/null
 mv -T -- "$partial" "$final"
 # Expire only this job's completed files, and only after publishing a new one.

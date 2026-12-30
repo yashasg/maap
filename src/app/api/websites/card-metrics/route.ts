@@ -120,46 +120,42 @@ export async function POST(request: Request) {
     const rows = (await prisma.rawQuery(
       `
       with identity_candidates as (
-        select website_id, session_id, nullif(distinct_id, '') as user_id
+        select website_id, session_id, distinct_id as user_id
         from session
-        where website_id = any({{websiteIds}}::uuid[])
-          and nullif(distinct_id, '') is not null
+        where website_id = any({{nativeWebsiteIds}}::uuid[]) and distinct_id <> ''
         union all
-        select website_id, session_id, nullif(distinct_id, '') as user_id
+        select website_id, session_id, distinct_id as user_id
         from session_link
-        where website_id = any({{websiteIds}}::uuid[])
-          and nullif(distinct_id, '') is not null
+        where website_id = any({{nativeWebsiteIds}}::uuid[]) and distinct_id <> ''
       ),
       identity_sessions as (
         select website_id, session_id, min(user_id) as user_id
         from identity_candidates
         group by website_id, session_id
-        having count(distinct user_id) = 1
+        having min(user_id) = max(user_id)
       ),
-      event_metrics as (
-        select
-          e.website_id,
-          count(distinct case
-            when e.website_id = any({{nativeWebsiteIds}}::uuid[]) then identities.user_id
-            when e.event_type not in (2, 5) then e.session_id::text
-          end)::bigint as users,
-          count(*) filter (
-            where e.website_id = any({{nativeWebsiteIds}}::uuid[])
-              and e.event_name = '${NATIVE_ERROR_EVENT}'
-          )::bigint as app_errors
+      event_sessions as (
+        select e.website_id, e.session_id,
+          count(*) filter (where e.event_name = '${NATIVE_ERROR_EVENT}') as app_errors
         from website_event e
         join website w on w.website_id = e.website_id
-        left join identity_sessions identities
-          on identities.website_id = e.website_id
-         and identities.session_id = e.session_id
         where e.website_id = any({{websiteIds}}::uuid[])
-          and e.created_at between
-            greatest({{startDate}}, coalesce(w.reset_at, 'epoch'::timestamptz))
-            and {{endDate}}
+          and e.created_at between {{startDate}} and {{endDate}}
+          and e.created_at >= coalesce(w.reset_at, 'epoch'::timestamptz)
           and (
             ({{testMode}} and e.tag = 'test')
             or (not {{testMode}} and coalesce(e.tag, '') != 'test')
           )
+          and (e.website_id = any({{nativeWebsiteIds}}::uuid[]) or e.event_type not in (2, 5))
+        group by e.website_id, e.session_id
+      ),
+      event_metrics as (
+        select e.website_id,
+          case when e.website_id = any({{nativeWebsiteIds}}::uuid[]) then count(distinct identities.user_id)
+               else count(*) end as users,
+          sum(e.app_errors)::bigint as app_errors
+        from event_sessions e
+        left join identity_sessions identities using (website_id, session_id)
         group by e.website_id
       ),
       website_errors as (

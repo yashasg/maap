@@ -76,18 +76,7 @@ pub(crate) async fn resolve_scope(
     })
 }
 
-/// Starts a query with two reusable CTEs:
-///
-/// - `identified_events` contains only events that can be tied to exactly one SDK app-user
-///   identity (`clientUser`, persisted as `distinct_id`).
-/// - `first_seen_users` contains one row per app user, attributed to their first stored signal.
-///
-/// The CTE deliberately has no selected-range predicate. Lifecycle reports need history before
-/// the visible range to distinguish an active existing user from a genuinely new user.
-pub(crate) fn push_identified_events_cte(
-    query: &mut QueryBuilder<'_, Postgres>,
-    scope: &LifecycleScope,
-) {
+fn push_identified_sessions(query: &mut QueryBuilder<'_, Postgres>, scope: &LifecycleScope) {
     query
         .push(
             r#"
@@ -116,14 +105,10 @@ pub(crate) fn push_identified_events_cte(
                 GROUP BY website_id, session_id
                 HAVING count(DISTINCT user_id) = 1
             ),
-            identified_events AS MATERIALIZED (
+            identified_sessions AS (
                 SELECT
                     identities.user_id,
-                    e.event_id,
-                    e.session_id,
-                    e.created_at,
-                    e.event_type,
-                    e.tag,
+                    s.session_id,
                     s.device,
                     CASE
                         WHEN lower(COALESCE(s.os, '')) LIKE '%android%' THEN 'Android'
@@ -133,48 +118,117 @@ pub(crate) fn push_identified_events_cte(
                         ELSE 'Unknown'
                     END AS platform,
                     s.language,
-                    s.country,
                     s.region
-                FROM website_event e
-                JOIN identity_sessions identities
-                  ON identities.website_id = e.website_id
-                 AND identities.session_id = e.session_id
+                FROM identity_sessions identities
                 JOIN session s
-                  ON s.website_id = e.website_id
-                 AND s.session_id = e.session_id
-                WHERE e.website_id = "#,
-        )
-        .push_bind(scope.website_id)
-        .push(if scope.minimum.is_some() {
-            " AND e.created_at >= "
-        } else {
-            ""
-        });
+                  ON s.website_id = identities.website_id
+                 AND s.session_id = identities.session_id
+            )"#,
+        );
+}
+
+fn push_event_scope(query: &mut QueryBuilder<'_, Postgres>, scope: &LifecycleScope) {
+    query
+        .push(" WHERE e.website_id = ")
+        .push_bind(scope.website_id);
     if let Some(minimum) = scope.minimum {
-        query.push_bind(minimum);
+        query.push(" AND e.created_at >= ").push_bind(minimum);
     }
     query
         .push(" AND ((")
         .push_bind(scope.test_mode)
         .push(" AND e.tag = 'test') OR (NOT ")
         .push_bind(scope.test_mode)
+        .push(" AND COALESCE(e.tag, '') <> 'test'))");
+}
+
+pub(crate) fn push_identified_events_cte(
+    query: &mut QueryBuilder<'_, Postgres>,
+    scope: &LifecycleScope,
+) {
+    push_identified_sessions(query, scope);
+    query.push(
+        r#", identified_events AS MATERIALIZED (
+            SELECT s.*, e.event_id, e.created_at
+            FROM identified_sessions s JOIN website_event e USING (session_id)"#,
+    );
+    push_event_scope(query, scope);
+    query.push(") ");
+}
+
+/// Look up the first qualifying signal per session before restricting activity to report windows.
+pub(crate) fn push_lifecycle_events_cte(
+    query: &mut QueryBuilder<'_, Postgres>,
+    scope: &LifecycleScope,
+    activity_start: DateTime<Utc>,
+) {
+    push_identified_sessions(query, scope);
+    query.push(
+        r#", session_history AS (
+            SELECT s.*, min(first_signal.created_at) OVER (PARTITION BY s.user_id) AS first_seen
+            FROM identified_sessions s
+            CROSS JOIN LATERAL (
+                SELECT e.created_at FROM website_event e"#,
+    );
+    push_event_scope(query, scope);
+    query
+        .push(" AND e.session_id = s.session_id AND e.created_at <= ")
+        .push_bind(scope.end)
         .push(
-            r#" AND COALESCE(e.tag, '') <> 'test'))
-            ),
-            first_seen_users AS MATERIALIZED (
-                SELECT DISTINCT ON (user_id)
-                    user_id,
-                    created_at AS first_seen,
-                    device,
-                    platform,
-                    language,
-                    country,
-                    region
-                FROM identified_events
-                ORDER BY user_id, created_at, event_id
-            )
-            "#,
+            r#" ORDER BY e.created_at LIMIT 1
+            ) first_signal
+        ), identified_events AS MATERIALIZED (
+            SELECT h.user_id, h.first_seen, h.device, h.platform, h.language, h.region,
+                   e.event_id, e.created_at
+            FROM session_history h JOIN website_event e USING (session_id)"#,
         );
+    push_event_scope(query, scope);
+    query
+        .push(" AND e.created_at >= ")
+        .push_bind(activity_start)
+        .push(" AND e.created_at <= ")
+        .push_bind(scope.end)
+        .push(") ");
+}
+
+#[cfg(test)]
+pub(crate) async fn lifecycle_test_pool() -> Option<PgPool> {
+    let url = std::env::var("MAAP_PROPERTIES_TEST_DATABASE_URL").ok()?;
+    let pool = sqlx::postgres::PgPoolOptions::new()
+        .max_connections(1)
+        .connect(&url)
+        .await
+        .unwrap();
+    sqlx::raw_sql(
+        r#"
+        CREATE TEMP TABLE session AS
+        SELECT '00000000-0000-0000-0000-000000000000'::uuid AS website_id,
+               NULL::text AS os, NULL::text AS language, NULL::text AS region, *
+        FROM (VALUES (1, 'old', 'phone'), (2, NULL, 'desktop'), (3, 'new', 'phone'),
+                     (4, 'new', 'tablet'), (5, 'conflict', NULL), (6, 'earlier', NULL))
+             s(session_id, distinct_id, device);
+        CREATE TEMP TABLE session_link AS
+        SELECT website_id, session_id, 'old'::text AS distinct_id FROM session WHERE session_id IN (2, 5);
+        CREATE TEMP TABLE website_event AS
+        SELECT website_id, session_id, event_id, ts::timestamptz AS created_at, tag
+        FROM session JOIN (VALUES
+            (1, 1, '2022-01-01 00:00Z', NULL),
+            (2, 2, '2023-11-14 23:00Z', NULL),
+            (3, 2, '2023-11-15 08:15Z', NULL),
+            (4, 3, '2023-11-15 07:59Z', NULL),
+            (5, 4, '2023-11-15 07:59Z', NULL),
+            (6, 3, '2023-11-15 08:00Z', NULL),
+            (7, 4, '2023-11-15 08:00Z', NULL),
+            (8, 5, '2023-11-15 08:00Z', NULL),
+            (9, 3, '2023-11-13 08:00Z', 'test'),
+            (10, 6, '2023-10-01 08:00Z', NULL)
+        ) e(event_id, session_id, ts, tag) USING (session_id);
+        "#,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    Some(pool)
 }
 
 #[cfg(test)]
@@ -202,7 +256,6 @@ mod tests {
         assert!(sql.contains("NULLIF(distinct_id, '') AS user_id"));
         assert!(sql.contains("session_link"));
         assert!(sql.contains("HAVING count(DISTINCT user_id) = 1"));
-        assert!(sql.contains("first_seen_users"));
         assert!(!sql.contains("created_at BETWEEN"));
         assert!(!sql.contains("session_id AS user_id"));
     }
