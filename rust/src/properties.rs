@@ -325,6 +325,7 @@ async fn handle(
                 website_id,
                 event_name.as_deref().expect("validated eventName"),
                 property_name.as_deref().expect("validated propertyName"),
+                params.get("errorCategories").is_some_and(|v| v == "true"),
             )
             .await
         }
@@ -526,6 +527,21 @@ fn validate_params(
 
     let controls = controls(source, operation);
     for key in params.keys() {
+        if key == "errorCategories"
+            && source == Source::Event
+            && operation == Operation::PropertySeries
+        {
+            match params[key].as_str() {
+                "false" => continue,
+                "true"
+                    if params["eventName"] == "TelemetryDeck.Error.occurred"
+                        && params["propertyName"] == "TelemetryDeck.Error.id" =>
+                {
+                    continue
+                }
+                _ => return Err(QueryIssue::bad("Invalid errorCategories")),
+            }
+        }
         let base = key.trim_end_matches(|character: char| character.is_ascii_digit());
         if controls.contains(&key.as_str())
             || FILTER_NAMES.contains(&base)
@@ -1431,14 +1447,36 @@ async fn event_property_query(
     website_id: Uuid,
     event_name: &str,
     property_name: &str,
+    error_categories: bool,
 ) -> Result<Value, sqlx::Error> {
     let mut query = event_series_prefix(context, website_id, event_name);
     query.push("SELECT d.string_value AS x, ");
     push_bucket(&mut query, "d.created_at", context.unit, &context.timezone);
+    query.push(" AS t, count(*)::bigint AS y");
+    if error_categories {
+        query.push(", categories.category");
+    }
+    query.push(" FROM event_data d JOIN filtered_events f ON f.event_id = d.website_event_id");
+    if error_categories {
+        // UNION gives each ID one overall row and the old EXISTS semantics per category.
+        query
+            .push(
+                " CROSS JOIN LATERAL (
+                SELECT 'overall' AS category
+                UNION
+                SELECT c.string_value FROM event_data c
+                WHERE c.website_id = d.website_id AND c.website_event_id = d.website_event_id
+                  AND c.data_key = 'TelemetryDeck.Error.category' AND c.data_type = 1
+                  AND c.string_value IN ('thrown-exception', 'user-input', 'app-state')
+                  AND c.created_at BETWEEN ",
+            )
+            .push_bind(context.range.start)
+            .push(" AND ")
+            .push_bind(context.range.end)
+            .push(") categories");
+    }
     query
-        .push(
-            " AS t, count(*)::bigint AS y FROM event_data d JOIN filtered_events f ON f.event_id = d.website_event_id WHERE d.website_id = ",
-        )
+        .push(" WHERE d.website_id = ")
         .push_bind(website_id)
         .push(" AND d.created_at BETWEEN ")
         .push_bind(context.range.start)
@@ -1446,16 +1484,24 @@ async fn event_property_query(
         .push_bind(context.range.end)
         .push(" AND d.data_key = ")
         .push_bind(property_name.to_string())
-        .push(" AND d.data_type IN (1, 3) GROUP BY 1, 2 ORDER BY 2");
+        .push(" AND d.data_type IN (1, 3) GROUP BY 1, 2");
+    if error_categories {
+        query.push(", categories.category");
+    }
+    query.push(" ORDER BY 2");
     let rows = query.build().fetch_all(&context.pool).await?;
     Ok(Value::Array(
         rows.into_iter()
             .map(|row| {
-                json!({
+                let mut point = json!({
                     "x": row.get::<String, _>("x"),
                     "t": row.get::<String, _>("t"),
                     "y": row.get::<i64, _>("y"),
-                })
+                });
+                if error_categories {
+                    point["category"] = json!(row.get::<String, _>("category"));
+                }
+                point
             })
             .collect(),
     ))
@@ -1754,6 +1800,18 @@ mod tests {
         ]);
         assert!(validate_params(&valid, Source::Event, Operation::NumericSeries).is_ok());
 
+        let mut errors = params(&[
+            ("startAt", "1000"),
+            ("endAt", "2000"),
+            ("eventName", "TelemetryDeck.Error.occurred"),
+            ("propertyName", "TelemetryDeck.Error.id"),
+            ("errorCategories", "true"),
+        ]);
+        assert!(validate_params(&errors, Source::Event, Operation::PropertySeries).is_ok());
+        assert!(validate_params(&errors, Source::Event, Operation::ArraySeries).is_err());
+        errors.insert("propertyName".into(), "other".into());
+        assert!(validate_params(&errors, Source::Event, Operation::PropertySeries).is_err());
+
         let mut invalid = valid.clone();
         invalid.insert("metric".to_string(), "max".to_string());
         assert_eq!(
@@ -1936,6 +1994,54 @@ mod tests {
             audience: Default::default(),
             property_filters: vec![],
         };
+
+        sqlx::query(
+            "WITH errors AS (
+                INSERT INTO website_event
+                SELECT gen_random_uuid(), $1, $2, $3, $4, path, 2, 'TelemetryDeck.Error.occurred', tag
+                FROM (VALUES ('/legacy',NULL),('/multi',NULL),('/test','test')) v(path,tag)
+                RETURNING *
+             )
+             INSERT INTO event_data
+             SELECT gen_random_uuid(), website_id, event_id, 'TelemetryDeck.Error.' || key,
+                    value, NULL, NULL, 1, created_at + age
+             FROM errors CROSS JOIN (VALUES
+                ('id','E',interval '0'),
+                ('category','user-input',interval '0'),
+                ('category','user-input',interval '0'),
+                ('category','app-state',interval '0'),
+                ('category','thrown-exception',interval '2 hours')
+             ) d(key,value,age)
+             WHERE key = 'id' OR url_path = '/multi'",
+        )
+        .bind(website_id)
+        .bind(session_id)
+        .bind(visit_id)
+        .bind(created_at)
+        .execute(&pool)
+        .await
+        .unwrap();
+        let context = base_context();
+        let series = |grouped| {
+            event_property_query(
+                &context,
+                website_id,
+                "TelemetryDeck.Error.occurred",
+                "TelemetryDeck.Error.id",
+                grouped,
+            )
+        };
+        let day = "2023-11-14T00:00:00Z";
+        assert_eq!(
+            series(false).await.unwrap(),
+            json!([{"x":"E","t":day,"y":2}])
+        );
+        let grouped = series(true).await.unwrap();
+        let rows = grouped.as_array().unwrap();
+        assert_eq!(rows.len(), 3);
+        for (category, count) in [("overall", 2), ("user-input", 1), ("app-state", 1)] {
+            assert!(rows.contains(&json!({"category":category,"x":"E","t":day,"y":count})));
+        }
 
         let event_stats =
             event_numeric_stats_query(&base_context(), website_id, "purchase", "revenue")

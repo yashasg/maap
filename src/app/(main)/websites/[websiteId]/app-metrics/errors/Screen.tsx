@@ -11,14 +11,12 @@ import { ExternalLink } from '@/components/icons';
 import { ListTable } from '@/components/metrics/ListTable';
 import { renderDateLabels } from '@/lib/charts';
 import { getSeriesColors } from '@/lib/colors';
-import { DATA_TYPE, OPERATORS } from '@/lib/constants';
 import { generateTimeSeries } from '@/lib/date';
-import type { EventDataSeriesPoint, PropertyFilter } from '@/lib/types';
+import type { EventPropertySeriesPoint } from '@/lib/types';
 import layout from '../ReportLayout.module.css';
 
 const ERROR_EVENT = 'TelemetryDeck.Error.occurred';
 const ERROR_ID_PROPERTY = 'TelemetryDeck.Error.id';
-const ERROR_CATEGORY_PROPERTY = 'TelemetryDeck.Error.category';
 const ERROR_DOCUMENTATION = 'https://telemetrydeck.com/docs/articles/preset-errors/';
 
 const ERROR_REPORTS = [
@@ -30,24 +28,15 @@ const ERROR_REPORTS = [
 
 type ErrorCategory = (typeof ERROR_REPORTS)[number]['key'];
 
-function categoryFilters(category: ErrorCategory): PropertyFilter[] {
-  if (category === 'overall') return [];
-
-  return [
-    {
-      propertyName: ERROR_CATEGORY_PROPERTY,
-      dataType: DATA_TYPE.string,
-      operator: OPERATORS.equals,
-      value: category,
-    },
-  ];
-}
-
-export function buildErrorReport(rows: EventDataSeriesPoint[] = []) {
+export function buildErrorReport(
+  rows: EventPropertySeriesPoint[] = [],
+  category: ErrorCategory = 'overall',
+) {
   const frequency = new Map<string, number>();
   const history = new Map<string, number>();
 
   for (const row of rows) {
+    if ((row.category ?? 'overall') !== category) continue;
     const count = Number(row.y);
     if (!row.x || !row.t || !Number.isFinite(count) || count <= 0) continue;
     frequency.set(row.x, (frequency.get(row.x) ?? 0) + count);
@@ -70,21 +59,9 @@ export function buildErrorReport(rows: EventDataSeriesPoint[] = []) {
 }
 
 export default function ErrorsScreen({ websiteId }: { websiteId: string }) {
-  const overall = useNativeErrorQuery(websiteId, 'overall');
-  const thrownException = useNativeErrorQuery(websiteId, 'thrown-exception');
-  const userInput = useNativeErrorQuery(websiteId, 'user-input');
-  const appState = useNativeErrorQuery(websiteId, 'app-state');
-  const reports = [
-    { definition: ERROR_REPORTS[0], query: overall },
-    { definition: ERROR_REPORTS[1], query: thrownException },
-    { definition: ERROR_REPORTS[2], query: userInput },
-    { definition: ERROR_REPORTS[3], query: appState },
-  ];
-  const isRefreshing = reports.some(({ query }) => query.isFetching);
-
-  const refresh = () => {
-    for (const { query } of reports) void query.refetch();
-  };
+  const query = usePropertySeriesQuery('event', websiteId, ERROR_ID_PROPERTY, [], ERROR_EVENT, {
+    errorCategories: true,
+  });
 
   return (
     <Stack direction="column" gap={2} minWidth={0}>
@@ -98,10 +75,10 @@ export default function ErrorsScreen({ websiteId }: { websiteId: string }) {
             icon="sync"
             variant="secondary"
             fill="text"
-            disabled={isRefreshing}
-            onClick={refresh}
+            disabled={query.isFetching}
+            onClick={() => void query.refetch()}
           >
-            {isRefreshing ? 'Refreshing' : 'Refresh'}
+            {query.isFetching ? 'Refreshing' : 'Refresh'}
           </Button>
           <LinkButton href={ERROR_DOCUMENTATION} target="_blank" asAnchor variant="outline">
             <ExternalLink size={16} aria-hidden />
@@ -120,36 +97,28 @@ export default function ErrorsScreen({ websiteId }: { websiteId: string }) {
       </div>
 
       <Stack direction="column" gap={3}>
-        {reports.map(({ definition, query }) => (
-          <ErrorReportPair key={definition.key} label={definition.label} query={query} />
+        {ERROR_REPORTS.map(({ key, label }) => (
+          <ErrorReportPair key={key} category={key} label={label} query={query} />
         ))}
       </Stack>
     </Stack>
   );
 }
 
-function useNativeErrorQuery(websiteId: string, category: ErrorCategory) {
-  return usePropertySeriesQuery(
-    'event',
-    websiteId,
-    ERROR_ID_PROPERTY,
-    categoryFilters(category),
-    ERROR_EVENT,
-  );
-}
-
 function ErrorReportPair({
+  category,
   label,
   query,
 }: {
+  category: ErrorCategory;
   label: string;
-  query: ReturnType<typeof useNativeErrorQuery>;
+  query: ReturnType<typeof usePropertySeriesQuery>;
 }) {
   const { startAt, endAt, unit } = useDateParameters();
   const { locale, dateLocale } = useLocale();
   const startDate = useMemo(() => new Date(startAt), [startAt]);
   const endDate = useMemo(() => new Date(endAt), [endAt]);
-  const report = useMemo(() => buildErrorReport(query.data), [query.data]);
+  const report = useMemo(() => buildErrorReport(query.data, category), [query.data, category]);
   const renderXLabel = useCallback(renderDateLabels(unit, locale), [locale, unit]);
   const theme = useTheme2();
   const seriesColors = useMemo(() => getSeriesColors(theme), [theme]);
@@ -217,7 +186,7 @@ function ReportPanel({
 }: {
   title: string;
   total: number;
-  query: ReturnType<typeof useNativeErrorQuery>;
+  query: ReturnType<typeof usePropertySeriesQuery>;
   emptyMessage: string;
   children: React.ReactNode;
 }) {
@@ -256,6 +225,7 @@ function ReportPanel({
       </div>
       <LoadingPanel
         data={query.data}
+        isEmpty={total === 0}
         error={query.error}
         isLoading={query.isLoading}
         isFetching={query.isFetching && !query.data}

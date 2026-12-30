@@ -1,21 +1,28 @@
-import { render, screen } from '@testing-library/react';
-import { beforeEach, expect, test, vi } from 'vitest';
-import type { EventDataSeriesPoint } from '@/lib/types';
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { expect, test, vi } from 'vitest';
+import type { EventPropertySeriesPoint } from '@/lib/types';
 import ErrorsScreen, { buildErrorReport } from './Screen';
 
-const usePropertySeriesQueryMock = vi.fn();
+const get = vi.fn();
 
-vi.mock('@/components/hooks', () => ({
+vi.mock('@/components/hooks/useApi', () => ({ useApi: () => ({ get, useQuery }) }));
+vi.mock('@/components/hooks/useFilterParameters', () => ({
+  useFilterParameters: () => ({ tag: 'test', epf0: '1.eq.platform.iOS' }),
+}));
+vi.mock('@/components/hooks/useDateParameters', () => ({
   useDateParameters: () => ({
     startAt: Date.parse('2026-11-16T00:00:00Z'),
     endAt: Date.parse('2026-11-18T00:00:00Z'),
-    startDate: new Date('2026-11-16T00:00:00Z'),
-    endDate: new Date('2026-11-18T00:00:00Z'),
     unit: 'day',
     timezone: 'UTC',
   }),
+}));
+vi.mock('@/components/hooks', async () => ({
+  ...(await import('@/components/hooks/useDateParameters')),
+  ...(await import('@/components/hooks/queries/usePropertySeriesQuery')),
   useLocale: () => ({ locale: 'en-US', dateLocale: undefined }),
-  usePropertySeriesQuery: (...args: unknown[]) => usePropertySeriesQueryMock(...args),
+  useMessages: () => ({ t: () => 'Error', messages: {} }),
 }));
 
 vi.mock('@/components/charts/BarChart', () => ({
@@ -34,45 +41,20 @@ vi.mock('@/components/metrics/ListTable', () => ({
   ),
 }));
 
-const rowsByCategory: Record<string, EventDataSeriesPoint[]> = {
-  overall: [
-    { x: 'Import.decode', t: '2026-11-16T00:00:00Z', y: 2 },
-    { x: 'Import.decode', t: '2026-11-17T00:00:00Z', y: 1 },
-    { x: 'Form.invalid', t: '2026-11-17T00:00:00Z', y: 2 },
-    { x: 'State.invalid', t: '2026-11-17T00:00:00Z', y: 1 },
-    { x: 'Legacy.uncategorized', t: '2026-11-17T00:00:00Z', y: 1 },
-  ],
-  'thrown-exception': [
-    { x: 'Import.decode', t: '2026-11-16T00:00:00Z', y: 2 },
-    { x: 'Import.decode', t: '2026-11-17T00:00:00Z', y: 1 },
-  ],
-  'user-input': [{ x: 'Form.invalid', t: '2026-11-17T00:00:00Z', y: 2 }],
-  'app-state': [{ x: 'State.invalid', t: '2026-11-17T00:00:00Z', y: 1 }],
-};
-
-beforeEach(() => {
-  usePropertySeriesQueryMock.mockReset();
-  usePropertySeriesQueryMock.mockImplementation(
-    (
-      _source: string,
-      _websiteId: string,
-      _propertyName: string,
-      filters: Array<{ value: string }>,
-    ) => {
-      const category = filters[0]?.value ?? 'overall';
-      return {
-        data: rowsByCategory[category],
-        error: null,
-        isLoading: false,
-        isFetching: false,
-        refetch: vi.fn(),
-      };
-    },
-  );
-});
+const rows: EventPropertySeriesPoint[] = [
+  { category: 'overall', x: 'Import.decode', t: '2026-11-16T00:00:00Z', y: 2 },
+  { category: 'overall', x: 'Import.decode', t: '2026-11-17T00:00:00Z', y: 1 },
+  { category: 'overall', x: 'Form.invalid', t: '2026-11-17T00:00:00Z', y: 2 },
+  { category: 'overall', x: 'State.invalid', t: '2026-11-17T00:00:00Z', y: 1 },
+  { category: 'overall', x: 'Legacy.uncategorized', t: '2026-11-17T00:00:00Z', y: 1 },
+  { category: 'thrown-exception', x: 'Import.decode', t: '2026-11-16T00:00:00Z', y: 2 },
+  { category: 'thrown-exception', x: 'Import.decode', t: '2026-11-17T00:00:00Z', y: 1 },
+  { category: 'user-input', x: 'Form.invalid', t: '2026-11-17T00:00:00Z', y: 2 },
+  { category: 'app-state', x: 'State.invalid', t: '2026-11-17T00:00:00Z', y: 1 },
+];
 
 test('reconciles frequency and history totals from the same complete aggregate', () => {
-  const report = buildErrorReport(rowsByCategory.overall);
+  const report = buildErrorReport(rows);
 
   expect(report.total).toBe(7);
   expect(report.frequency).toEqual([
@@ -84,59 +66,43 @@ test('reconciles frequency and history totals from the same complete aggregate',
   expect(report.history.reduce((sum, point) => sum + point.y, 0)).toBe(report.total);
 });
 
-test('queries only the documented native signal and category values', () => {
-  render(<ErrorsScreen websiteId="website-1" />);
+test('loads and refreshes all four reports with one scoped request apiece', async () => {
+  get
+    .mockResolvedValueOnce(rows)
+    .mockResolvedValueOnce(rows.filter(row => row.category === 'overall'))
+    .mockRejectedValueOnce(new Error('Unavailable'));
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <ErrorsScreen websiteId="website-1" />
+    </QueryClientProvider>,
+  );
 
-  expect(usePropertySeriesQueryMock).toHaveBeenCalledTimes(4);
-  expect(usePropertySeriesQueryMock.mock.calls).toEqual([
-    ['event', 'website-1', 'TelemetryDeck.Error.id', [], 'TelemetryDeck.Error.occurred'],
-    [
-      'event',
-      'website-1',
-      'TelemetryDeck.Error.id',
-      [
-        {
-          propertyName: 'TelemetryDeck.Error.category',
-          dataType: 1,
-          operator: 'eq',
-          value: 'thrown-exception',
-        },
-      ],
-      'TelemetryDeck.Error.occurred',
-    ],
-    [
-      'event',
-      'website-1',
-      'TelemetryDeck.Error.id',
-      [
-        {
-          propertyName: 'TelemetryDeck.Error.category',
-          dataType: 1,
-          operator: 'eq',
-          value: 'user-input',
-        },
-      ],
-      'TelemetryDeck.Error.occurred',
-    ],
-    [
-      'event',
-      'website-1',
-      'TelemetryDeck.Error.id',
-      [
-        {
-          propertyName: 'TelemetryDeck.Error.category',
-          dataType: 1,
-          operator: 'eq',
-          value: 'app-state',
-        },
-      ],
-      'TelemetryDeck.Error.occurred',
-    ],
-  ]);
-
-  expect(screen.getAllByText('7 occurrences')).toHaveLength(2);
+  expect(screen.getAllByRole('status', { name: 'Loading' })).toHaveLength(8);
+  expect(await screen.findAllByText('7 occurrences')).toHaveLength(2);
+  expect(get).toHaveBeenCalledTimes(1);
+  expect(get).toHaveBeenCalledWith('/websites/website-1/event-data-pivot/property-series', {
+    eventName: 'TelemetryDeck.Error.occurred',
+    propertyName: 'TelemetryDeck.Error.id',
+    errorCategories: true,
+    startAt: Date.parse('2026-11-16T00:00:00Z'),
+    endAt: Date.parse('2026-11-18T00:00:00Z'),
+    unit: 'day',
+    timezone: 'UTC',
+    tag: 'test',
+    epf0: '1.eq.platform.iOS',
+  });
   expect(screen.getAllByText('3 occurrences')).toHaveLength(2);
   expect(screen.getAllByText('2 occurrences')).toHaveLength(2);
   expect(screen.getAllByText('1 occurrence')).toHaveLength(2);
   expect(screen.getByText(/Browser JavaScript issue reports are not included/)).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+  expect(await screen.findAllByText(/with a stored error ID were reported/)).toHaveLength(6);
+  expect(screen.getAllByText('7 occurrences')).toHaveLength(2);
+  expect(get).toHaveBeenCalledTimes(2);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+  expect(await screen.findAllByRole('alert')).toHaveLength(8);
+  expect(get).toHaveBeenCalledTimes(3);
 });

@@ -1078,6 +1078,7 @@ export const operations = {
       'endAt',
       'eventName',
       'propertyName',
+      'errorCategories',
       'timezone',
       'unit',
       'path',
@@ -4402,7 +4403,7 @@ export abstract class GeneratedUmamiClient {
 
   /**
    * Get event property values over time
-   * Counts occurrences of string values in the specified event property, grouped by value and time interval.
+   * Counts occurrences by property value and time interval. With errorCategories=true, each error ID contributes to overall and once per distinct matching category (thrown-exception, user-input, app-state).
    * `GET /api/websites/{websiteId}/event-data-pivot/property-series`
    */
   getEventDataPropertySeries(

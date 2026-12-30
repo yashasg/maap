@@ -1,5 +1,5 @@
 import { serializePropertyFilters } from '@/lib/params';
-import type { EventDataSeriesPoint, PropertyFilter, ReactQueryOptions } from '@/lib/types';
+import type { EventPropertySeriesPoint, PropertyFilter, ReactQueryOptions } from '@/lib/types';
 import { useApi } from '../useApi';
 import { useDateParameters } from '../useDateParameters';
 import { useFilterParameters } from '../useFilterParameters';
@@ -11,19 +11,20 @@ export function usePropertySeriesQuery(
   propertyName: string,
   propertyFilters: PropertyFilter[] = [],
   eventName?: string,
-  options?: ReactQueryOptions,
+  { errorCategories, ...options }: ReactQueryOptions & { errorCategories?: true } = {},
 ) {
   const { get, useQuery } = useApi();
   const { startAt, endAt, unit, timezone } = useDateParameters();
   const params = useFilterParameters({ includePagination: false });
 
-  return useQuery<EventDataSeriesPoint[]>({
+  return useQuery<EventPropertySeriesPoint[]>({
     queryKey: [
       `websites:${source}-data:property-series`,
       {
         websiteId,
         propertyName,
         eventName,
+        errorCategories,
         propertyFilters,
         startAt,
         endAt,
@@ -38,7 +39,7 @@ export function usePropertySeriesQuery(
           ? `/websites/${websiteId}/event-data-pivot/property-series`
           : `/websites/${websiteId}/session-data/property-series`,
         {
-          ...(source === 'event' ? { eventName } : {}),
+          ...(source === 'event' ? { eventName, errorCategories } : {}),
           propertyName,
           startAt,
           endAt,
