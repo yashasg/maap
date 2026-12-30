@@ -1644,14 +1644,21 @@ async fn event_data_values(
     if batch {
         query.push(", counts AS (");
     }
-    query.push(
-        r#"
-        SELECT d.data_key, CASE
+    // The platform picker can use an index-only scan if it only reads the string value.
+    let single_string = !batch && data_type == Some(1);
+    if single_string {
+        query.push("SELECT d.string_value AS value, ");
+    } else {
+        query.push(
+            r#"SELECT d.data_key, CASE
                  WHEN d.data_type = 2 THEN replace(d.number_value::text, '.0000', '')
                  WHEN d.data_type = 4 THEN to_char(date_trunc('hour', d.date_value), 'YYYY-MM-DD HH24:MI:SS')
                  ELSE d.string_value
-               END AS value,
-               count(*)::bigint AS total
+               END AS value, "#,
+        );
+    }
+    query.push(
+        r#"count(*)::bigint AS total
         FROM event_filter_data d
         JOIN filtered_events e ON e.event_id = d.website_event_id AND e.website_id = d.website_id
         WHERE d.website_id =
@@ -1669,7 +1676,11 @@ async fn event_data_values(
     if let Some(kind) = data_type {
         query.push(" AND d.data_type = ").push_bind(kind);
     }
-    query.push(" GROUP BY d.data_key, value ");
+    query.push(if single_string {
+        " GROUP BY value "
+    } else {
+        " GROUP BY d.data_key, value "
+    });
     if batch {
         query.push(
             r#"), ranked AS (
@@ -2575,6 +2586,47 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(remaining, (vec![2, 4, 5], vec![3], vec![4, 5], vec![4, 5]));
+    }
+
+    #[tokio::test]
+    async fn string_picker_counts_raw_and_synthetic_platforms_in_the_property_window() {
+        let Some((state, headers, site, _)) = session_fixture().await else {
+            return;
+        };
+        let pool = state.db.as_ref().unwrap();
+        sqlx::raw_sql(
+            r#"CREATE TEMP TABLE browser_pageview AS SELECT event_id FROM website_event WHERE visit_id = 1;
+            CREATE TEMP TABLE event_data AS
+                SELECT website_id, event_id AS website_event_id, created_at + age AS created_at,
+                       'platform'::varchar AS data_key, kind AS data_type, value::varchar AS string_value,
+                       NULL::numeric AS number_value, NULL::timestamptz AS date_value
+                FROM website_event CROSS JOIN (VALUES
+                    (1, 'web', interval '0'), (1, 'iOS', interval '0'),
+                    (1, 'old', interval '-2 days'), (3, 'true', interval '0')
+                ) p(kind, value, age) WHERE visit_id = 2;"#,
+        )
+        .execute(pool)
+        .await
+        .unwrap();
+        sqlx::raw_sql(include_str!(
+            "../../prisma/migrations/35_event_filter_data/migration.sql"
+        ))
+        .execute(pool)
+        .await
+        .unwrap();
+        let params = HashMap::from([
+            ("startAt".into(), "2025-12-31T00:00:00Z".into()),
+            ("endAt".into(), "2026-01-02T00:00:00Z".into()),
+            ("propertyName".into(), "platform".into()),
+            ("dataType".into(), "1".into()),
+        ]);
+        let res = event_data_values(State(state), Path(site), Query(params), headers).await;
+        assert_eq!(res.status(), StatusCode::OK);
+        let bytes = axum::body::to_bytes(res.into_body(), 8192).await.unwrap();
+        assert_eq!(
+            serde_json::from_slice::<Value>(&bytes).unwrap(),
+            json!([{"value": "web", "total": 2}, {"value": "iOS", "total": 1}])
+        );
     }
 
     #[tokio::test]
