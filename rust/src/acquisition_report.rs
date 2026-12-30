@@ -67,8 +67,6 @@ fn push_breakdown(
         WHERE first_seen >= "#,
         )
         .push_bind(scope.start)
-        .push(" AND first_seen <= ")
-        .push_bind(scope.end)
         .push(
             r#"
         GROUP BY 3
@@ -132,8 +130,6 @@ fn acquisition_query(scope: &LifecycleScope) -> QueryBuilder<'static, sqlx::Post
             WHERE created_at >= "#,
         )
         .push_bind(scope.start)
-        .push(" AND created_at <= ")
-        .push_bind(scope.end)
         .push(" UNION ALL ");
 
     push_complete_series(&mut query, scope, "hourly", "hour", hourly_start);
@@ -168,8 +164,6 @@ fn acquisition_query(scope: &LifecycleScope) -> QueryBuilder<'static, sqlx::Post
                 WHERE first_seen >= "#,
             )
             .push_bind(start)
-            .push(" AND first_seen <= ")
-            .push_bind(scope.end)
             .push(" GROUP BY 3");
     }
     for (metric, bucket_sql, start) in [
@@ -197,8 +191,6 @@ fn acquisition_query(scope: &LifecycleScope) -> QueryBuilder<'static, sqlx::Post
                 WHERE first_seen >= "#,
             )
             .push_bind(start)
-            .push(" AND first_seen <= ")
-            .push_bind(scope.end)
             .push(" GROUP BY 3");
     }
     for (metric, start) in [
@@ -217,8 +209,6 @@ fn acquisition_query(scope: &LifecycleScope) -> QueryBuilder<'static, sqlx::Post
                 WHERE first_seen >= "#,
             )
             .push_bind(start)
-            .push(" AND first_seen <= ")
-            .push_bind(scope.end)
             .push(" GROUP BY 3");
     }
     for (metric, field) in [
@@ -252,8 +242,7 @@ fn push_complete_series(
 ) {
     let format = match unit {
         "hour" => r#"YYYY-MM-DD"T"HH24:00:00"Z""#,
-        "day" => r#"YYYY-MM-DD"T"00:00:00"Z""#,
-        "week" | "month" => r#"YYYY-MM-DD"T"00:00:00"Z""#,
+        "day" | "week" | "month" => r#"YYYY-MM-DD"T"00:00:00"Z""#,
         _ => unreachable!("validated acquisition grain"),
     };
     query
