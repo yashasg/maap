@@ -191,6 +191,8 @@ jobs:
           MAAP_SERVER=node docker compose up --wait --wait-timeout 240 --pull never umami
           docker compose exec -T umami sh scripts/container-health.sh |
             jq -e '.ok and .server == "node" and .node_processes > 0'
+          docker compose exec -T umami sh -c 'cat "$MAAP_LATENCY_DIR"/routes-*.jsonl' |
+            jq -es 'any(.[]; .[1]["/api/heartbeat"] | length == 16)'
           test "$(count_events)" = "$events"
       - name: Gate release on Playwright suites
         # PRs and manual runs gate both Rust and Node parity; pushes to the default branch rely on the PR gate + smoke/restore drill above.
